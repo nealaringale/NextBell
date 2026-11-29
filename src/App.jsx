@@ -786,7 +786,7 @@ export default function App() {
           <div className="brand-mark">⌁</div>
           <div>
             <div className="brand-name">NextBell</div>
-            <div className="brand-sub">NMIET · FE Div B</div>
+            <div className="brand-sub">STUDENT COMMAND CENTER</div>
           </div>
         </div>
 
@@ -803,6 +803,8 @@ export default function App() {
             <button
               key={tab}
               className={`nav-item ${activeTab === tab ? 'active' : ''}`}
+              type="button"
+              aria-current={activeTab === tab ? 'page' : undefined}
               onClick={() => setActiveTab(tab)}
             >
               <span className="nav-icon">{icon}</span>
@@ -825,7 +827,7 @@ export default function App() {
           <span className="apk-icon">🤖</span>
           <div className="apk-text">
             <strong>NextBell for Android</strong>
-            <span>v0.5.0 · Get APK</span>
+            <span>Android companion · Builds</span>
           </div>
           <span className="apk-arrow">↗</span>
         </a>
@@ -866,6 +868,7 @@ export default function App() {
               {profile.college} · {profile.year} · {profile.division} DIVISION
             </div>
             <h1>{activeTab === 'Today' ? selectedDay : activeTab}</h1>
+            <p className="topbar-subtitle">Your schedule, study goals and student life — in one place.</p>
           </div>
 
           <div className="topbar-right">
