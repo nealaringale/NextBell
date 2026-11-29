@@ -349,8 +349,7 @@ public class MainActivity extends ComponentActivity {
     private String getDivision() {
         String saved = preferences.getString(KEY_DIVISION, "B");
         String division = saved == null ? "B" : saved.trim().toUpperCase(Locale.ENGLISH);
-        return CollegeScheduleData.supportsDivision(getCollegeId(), division) ? division
-                : (CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId()) ? "A" : "B");
+        return CollegeScheduleData.supportsDivision(getCollegeId(), division) ? division : "B";
     }
 
     private String getBatch() {
@@ -691,7 +690,7 @@ public class MainActivity extends ComponentActivity {
         page.addView(title);
 
         TextView subtitle = text(
-                "Choose your college and NextBell will load the academic tools available for it.",
+                "Set up your NMIET profile once. NextBell will personalise your timetable, attendance and reminders.",
                 13, MUTED
         );
         subtitle.setGravity(Gravity.CENTER);
@@ -705,13 +704,11 @@ public class MainActivity extends ComponentActivity {
 
         final String[] selectedCollege = {CollegeCatalog.NMIET};
         final String[] selectedDivision = {""};
-        String[] collegeIds = CollegeCatalog.ids();
-        String[] collegeNames = CollegeCatalog.names();
-
         card.addView(sectionLabel("YOUR COLLEGE"));
-        TextView collegePicker = actionButton(collegeNames[0], false);
+        TextView collegePicker = actionButton(CollegeCatalog.name(selectedCollege[0]), false);
         collegePicker.setGravity(Gravity.CENTER_VERTICAL);
         collegePicker.setPadding(dp(16), 0, dp(16), 0);
+        collegePicker.setEnabled(false);
         LinearLayout.LayoutParams collegePickerParams = fieldParams();
         collegePickerParams.setMargins(0, dp(8), 0, 0);
         card.addView(collegePicker, collegePickerParams);
@@ -750,24 +747,6 @@ public class MainActivity extends ComponentActivity {
         batchHint.setGravity(Gravity.CENTER);
         batchHint.setPadding(0, dp(9), 0, dp(18));
         card.addView(batchHint);
-
-        collegePicker.setOnClickListener(v -> {
-            tap(v);
-            new AlertDialog.Builder(this)
-                    .setTitle("Choose your college")
-                    .setItems(collegeNames, (dialog, which) -> {
-                        selectedCollege[0] = collegeIds[which];
-                        selectedDivision[0] = "";
-                        collegePicker.setText(collegeNames[which]);
-                        divisionPicker.setText("Select your division");
-                        divisionPicker.setError(null);
-                        batchHint.setText(CollegeCatalog.DYPIIT_PIMPRI.equals(selectedCollege[0])
-                                ? "This D. Y. Patil PDF does not specify practical batches."
-                                : "Your NMIET practical batch is assigned from division and roll number.");
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
 
         divisionPicker.setOnClickListener(v -> {
             tap(v);
@@ -1062,11 +1041,7 @@ public class MainActivity extends ComponentActivity {
         weekDayTitle.setLetterSpacing(0.09f);
         selectedHeader.addView(weekDayTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView hours = text(
-                CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())
-                        ? "09:00  →  15:30" : "08:20  →  15:30",
-                9, MUTED
-        );
+        TextView hours = text("08:20  →  15:30", 9, MUTED);
         selectedHeader.addView(hours);
         page.addView(selectedHeader);
 
@@ -3792,19 +3767,7 @@ public class MainActivity extends ComponentActivity {
         timetableTitle.setTypeface(Typeface.DEFAULT_BOLD);
         timetableCard.addView(timetableTitle);
 
-        String coverage;
-        if (CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())) {
-            StringBuilder dates = new StringBuilder();
-            for (LocalDate date : DypitTimetableData.dates()) {
-                if (dates.length() > 0) dates.append("  ·  ");
-                dates.append(date.format(dateFormatter));
-            }
-            coverage = "Date-specific timetable imported for " + DypitTimetableData.publishedDateCount()
-                    + " dates: " + dates + ". The PDF has " + DypitTimetableData.divisionCount(
-                            DypitTimetableData.dates()[0]) + " divisions (A–T). It is not treated as a repeating weekly timetable.";
-        } else {
-            coverage = "Weekly timetable available Monday to Friday for First Year divisions A–P. Practical groups are selected from your division and roll number.";
-        }
+        String coverage = "NMIET First Year timetable available Monday to Friday for divisions A–P. Practical groups are selected from your division and roll number.";
         TextView coverageText = text(coverage, 10, MUTED);
         coverageText.setPadding(0, dp(6), 0, dp(13));
         timetableCard.addView(coverageText);
@@ -3818,11 +3781,11 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("PERSONALISED FEATURES"), sectionParams(0, 8));
         LinearLayout features = cardColumn();
-        String featureCopy = "• Home screen and Week use the selected college timetable\n"
-                + "• Next-class countdown follows its published class dates\n"
+        String featureCopy = "• Home and Week use your NMIET division timetable\n"
+                + "• Next-class countdown follows your weekly schedule\n"
                 + "• Class reminders and the home-screen widget use the same schedule\n"
-                + "• Attendance course lists are built from this college's subjects\n"
-                + "• Changing college keeps your expenses and planner, while attendance stays separated by college";
+                + "• Attendance course lists are built from your subjects\n"
+                + "• Your roll number selects the correct practical batch";
         TextView featureText = text(featureCopy, 10, MUTED);
         featureText.setLineSpacing(dp(5), 1f);
         features.addView(featureText);
@@ -3832,9 +3795,7 @@ public class MainActivity extends ComponentActivity {
         TextView campusTitle = text("Campus information", 13, TEXT);
         campusTitle.setTypeface(Typeface.DEFAULT_BOLD);
         campusInfo.addView(campusTitle);
-        String campusDescription = CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())
-                ? "Address printed on the timetable: Pimpri, Pune – 411018. Classroom labels are shown as listed in the PDF; a detailed campus map has not been supplied."
-                : "Campus room and map details are not yet part of this college's timetable package.";
+        String campusDescription = "Campus room and map details can be added as verified NMIET information becomes available.";
         TextView campusText = text(campusDescription, 9, MUTED);
         campusText.setPadding(0, dp(5), 0, 0);
         campusInfo.addView(campusText);
@@ -4453,12 +4414,10 @@ public class MainActivity extends ComponentActivity {
 
         final String[] selectedCollege = {getCollegeId()};
         final String[] selectedDivision = {getDivision()};
-        String[] collegeIds = CollegeCatalog.ids();
-        String[] collegeNames = CollegeCatalog.names();
-
         TextView collegePicker = actionButton(CollegeCatalog.name(selectedCollege[0]), false);
         collegePicker.setGravity(Gravity.CENTER_VERTICAL);
         collegePicker.setPadding(dp(16), 0, dp(16), 0);
+        collegePicker.setEnabled(false);
         sheet.addView(collegePicker, new LinearLayout.LayoutParams(-1, dp(50)));
 
         EditText nameInput = field("Your name", false);
@@ -4489,33 +4448,13 @@ public class MainActivity extends ComponentActivity {
             } catch (NumberFormatException ignored) {}
             String batch = CollegeScheduleData.batchForRoll(
                     selectedCollege[0], selectedDivision[0], previewRoll);
-            String description;
-            if (CollegeCatalog.DYPIIT_PIMPRI.equals(selectedCollege[0])) {
-                description = "The uploaded PDF does not specify a practical batch.";
-            } else {
-                description = batch.isEmpty()
-                        ? "Enter a roll number within this division’s published range."
-                        : "Your batch: " + batch + "  •  " +
-                                CollegeScheduleData.rollRangeForBatch(
-                                        selectedCollege[0], selectedDivision[0], batch);
-            }
+            String description = batch.isEmpty()
+                    ? "Enter a roll number within this division’s published range."
+                    : "Your batch: " + batch + "  •  " +
+                            CollegeScheduleData.rollRangeForBatch(
+                                    selectedCollege[0], selectedDivision[0], batch);
             if (batchSummary[0] != null) batchSummary[0].setText(description);
         };
-
-        collegePicker.setOnClickListener(v -> {
-            tap(v);
-            new AlertDialog.Builder(this)
-                    .setTitle("Choose your college")
-                    .setItems(collegeNames, (pickerDialog, which) -> {
-                        selectedCollege[0] = collegeIds[which];
-                        selectedDivision[0] = "";
-                        collegePicker.setText(collegeNames[which]);
-                        divisionPicker.setText("Select your division");
-                        updateBatchSummary.run();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
 
         divisionPicker.setOnClickListener(v -> {
             tap(v);
@@ -4618,35 +4557,14 @@ public class MainActivity extends ComponentActivity {
     private void refreshHome() {
         if (homeSchedule == null || homeHero == null) return;
 
-        boolean dypit = CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId());
         LocalDate scheduleDate = LocalDate.now(zone);
         String today = todayName();
-        boolean isWeekend = !dypit && today.isEmpty();
-        boolean futurePreview = false;
-        String day = dypit ? CollegeScheduleData.dayName(scheduleDate)
-                : (isWeekend ? "Monday" : today);
+        boolean isWeekend = today.isEmpty();
+        String day = isWeekend ? "Monday" : today;
+        List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
+                getCollegeId(), getDivision(), getRollNumber(), day, scheduleDate);
 
-        List<TimetableData.ClassItem> entries;
-        if (dypit) {
-            entries = CollegeScheduleData.forDate(
-                    getCollegeId(), getDivision(), getRollNumber(), scheduleDate);
-            if (entries.isEmpty()) {
-                LocalDate nextPublished = CollegeScheduleData.nextPublishedDate(
-                        getCollegeId(), scheduleDate.plusDays(1));
-                if (nextPublished != null) {
-                    scheduleDate = nextPublished;
-                    day = CollegeScheduleData.dayName(scheduleDate);
-                    entries = CollegeScheduleData.forDate(
-                            getCollegeId(), getDivision(), getRollNumber(), scheduleDate);
-                    futurePreview = !entries.isEmpty();
-                }
-            }
-        } else {
-            entries = CollegeScheduleData.forDay(
-                    getCollegeId(), getDivision(), getRollNumber(), day, scheduleDate);
-        }
-
-        int now = (isWeekend || futurePreview) ? -1 : nowSeconds();
+        int now = isWeekend ? -1 : nowSeconds();
         TimetableData.ClassItem currentClass = null;
         TimetableData.ClassItem currentBreak = null;
         TimetableData.ClassItem next = null;
@@ -4654,28 +4572,17 @@ public class MainActivity extends ComponentActivity {
         for (TimetableData.ClassItem item : entries) {
             int start = toSeconds(item.start);
             int end = toSeconds(item.end);
-            if (!futurePreview && !isWeekend && start <= now && now < end) {
+            if (!isWeekend && start <= now && now < end) {
                 if (item.isBreak()) currentBreak = item;
                 else if (item.isAcademic()) currentClass = item;
-            } else if ((isWeekend || futurePreview) && item.isAcademic() && next == null) {
+            } else if (isWeekend && item.isAcademic() && next == null) {
                 next = item;
-            } else if (!isWeekend && !futurePreview
-                    && item.isAcademic() && start > now && next == null) {
+            } else if (!isWeekend && item.isAcademic() && start > now && next == null) {
                 next = item;
             }
         }
 
-        if (dypit && entries.isEmpty()) {
-            heroLabel.setText("TIMETABLE NOT AVAILABLE");
-            heroLabel.setTextColor(ACCENT);
-            heroSubject.setText("No classes published for this date.");
-            heroMeta.setText("Add the next timetable from your college when it is released.");
-            heroTimeRange.setText("—");
-            clearHeroLocation();
-            heroCountdown.setText("—");
-            heroCountdownLabel.setText("No upcoming published date");
-            animateHero("no-published-timetable", SURFACE_2, BORDER);
-        } else if (currentBreak != null) {
+        if (currentBreak != null) {
             int minutes = Math.max(1,
                     (toSeconds(currentBreak.end) - toSeconds(currentBreak.start)) / 60);
             boolean lunch = currentBreak.kind == TimetableData.Kind.LUNCH;
@@ -4714,14 +4621,7 @@ public class MainActivity extends ComponentActivity {
             heroTimeRange.setText(formatTime(next.start) + " → " + formatTime(next.end));
             setHeroLocation(next);
 
-            if (futurePreview) {
-                long secondsUntil = java.time.Duration.between(
-                        java.time.LocalDateTime.now(zone),
-                        scheduleDate.atTime(LocalTime.parse(next.start))
-                ).getSeconds();
-                heroCountdown.setText(formatHumanCountdown(Math.max(0, secondsUntil)));
-                heroCountdownLabel.setText("on " + scheduleDate.format(dateFormatter));
-            } else if (isWeekend) {
+            if (isWeekend) {
                 long secondsUntil = secondsUntilNextWeekendClass(next);
                 heroCountdown.setText(formatHumanCountdown(secondsUntil));
                 heroCountdownLabel.setText("until Monday · " + getStudentGroupLabel());
@@ -4743,15 +4643,8 @@ public class MainActivity extends ComponentActivity {
             animateHero("done", SURFACE_2, BORDER);
         }
 
-        if (dypit) {
-            homeDayLabel.setText(futurePreview
-                    ? "NEXT PUBLISHED  •  " + scheduleDate.format(dateFormatter).toUpperCase(Locale.ENGLISH)
-                    : (entries.isEmpty() ? "TIMETABLE UPDATE NEEDED"
-                    : "TODAY  •  " + scheduleDate.format(dateFormatter).toUpperCase(Locale.ENGLISH)));
-        } else {
-            homeDayLabel.setText(isWeekend
-                    ? "MONDAY PREVIEW" : "TODAY  •  " + formatTodayDate());
-        }
+        homeDayLabel.setText(isWeekend
+                ? "MONDAY PREVIEW" : "TODAY  •  " + formatTodayDate());
 
         int academicBlocks = 0;
         int breakBlocks = 0;
@@ -4770,7 +4663,7 @@ public class MainActivity extends ComponentActivity {
         if (currentBreak != null) signatureBuilder.append("B:").append(currentBreak.id);
         for (TimetableData.ClassItem item : entries) {
             signatureBuilder.append(';').append(item.id).append(':').append(item.isBreak());
-            if (!isWeekend && !futurePreview && item.isAcademic()) {
+            if (!isWeekend && item.isAcademic()) {
                 signatureBuilder.append(':').append(toSeconds(item.end) <= now);
             }
         }
@@ -4782,7 +4675,7 @@ public class MainActivity extends ComponentActivity {
             int index = 0;
             for (TimetableData.ClassItem item : entries) {
                 boolean isCurrent = currentClass != null && currentClass.id.equals(item.id);
-                boolean isDone = !isWeekend && !futurePreview
+                boolean isDone = !isWeekend
                         && item.isAcademic() && toSeconds(item.end) <= now;
                 View row = item.isBreak()
                         ? breakRow(item)
@@ -4797,25 +4690,11 @@ public class MainActivity extends ComponentActivity {
         if (weekSchedule == null) return;
 
         LocalDate todayDate = LocalDate.now(zone);
-        boolean dypit = CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId());
-        LocalDate selectedDate = dypit
-                ? CollegeScheduleData.dateForDay(getCollegeId(), weekSelectedDay, todayDate)
-                : null;
         List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
                 getCollegeId(), getDivision(), getRollNumber(), weekSelectedDay, todayDate);
-
         String today = todayName();
-        boolean viewingToday = dypit
-                ? selectedDate != null && selectedDate.equals(todayDate)
-                : weekSelectedDay.equals(today) && !today.isEmpty();
+        boolean viewingToday = weekSelectedDay.equals(today) && !today.isEmpty();
         int now = viewingToday ? nowSeconds() : -1;
-
-        if (dypit && weekDayTitle != null) {
-            weekDayTitle.setText(selectedDate == null
-                    ? weekSelectedDay.toUpperCase(Locale.ENGLISH) + "  •  NO DATE IN UPLOAD"
-                    : weekSelectedDay.toUpperCase(Locale.ENGLISH) + "  •  "
-                            + selectedDate.format(dateFormatter).toUpperCase(Locale.ENGLISH));
-        }
 
         TimetableData.ClassItem current = null;
         if (viewingToday) {
@@ -4831,8 +4710,8 @@ public class MainActivity extends ComponentActivity {
         }
 
         StringBuilder signatureBuilder = new StringBuilder();
-        signatureBuilder.append(getCollegeId()).append('|').append(getRollNumber())
-                .append('|').append(weekSelectedDay).append('|').append(selectedDate).append('|');
+        signatureBuilder.append(getDivision()).append('|').append(getRollNumber())
+                .append('|').append(weekSelectedDay).append('|');
         if (current != null) signatureBuilder.append("C:").append(current.id);
         for (TimetableData.ClassItem item : entries) {
             signatureBuilder.append(';').append(item.id).append(':').append(item.isBreak());
@@ -4846,10 +4725,7 @@ public class MainActivity extends ComponentActivity {
 
         weekSchedule.removeAllViews();
         if (entries.isEmpty()) {
-            String message = dypit
-                    ? "No timetable is published for " + weekSelectedDay
-                            + (selectedDate == null ? " in the uploaded PDF." : " on " + selectedDate.format(dateFormatter) + ".")
-                    : "No classes scheduled.";
+            String message = "No classes scheduled.";
             TextView empty = text(message, 13, MUTED);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(dp(16), dp(30), dp(16), dp(30));
@@ -5143,8 +5019,7 @@ public class MainActivity extends ComponentActivity {
         heroRoomText.setText(
                 roomValue.isEmpty() ? "ROOM\nNot listed" : "ROOM\n" + roomValue
         );
-        String locationKind = CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())
-                ? "BLOCK" : "WING";
+        String locationKind = "WING";
         heroWingText.setText(
                 wingValue.isEmpty() ? locationKind + "\nNot listed"
                         : locationKind + "\n" + wingValue
@@ -5306,12 +5181,6 @@ public class MainActivity extends ComponentActivity {
                 java.util.regex.Pattern.compile("Wing\\s+[A-Z]", java.util.regex.Pattern.CASE_INSENSITIVE)
                         .matcher(item.room);
         if (matcher.find()) return matcher.group().replace("wing", "Wing");
-
-        if (CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())) {
-            java.util.regex.Matcher blockMatcher = java.util.regex.Pattern
-                    .compile("^([A-Z])\\s*\\d{3}$").matcher(item.room.trim());
-            if (blockMatcher.find()) return "Block " + blockMatcher.group(1);
-        }
 
         // The official timetable is headed Wing C; room-only three-digit
         // common classrooms therefore use Wing C as the displayed default.
@@ -5958,10 +5827,6 @@ public class MainActivity extends ComponentActivity {
     }
 
     private String todayNameOrMonday() {
-        if (CollegeCatalog.DYPIIT_PIMPRI.equals(getCollegeId())) {
-            LocalDate next = CollegeScheduleData.nextPublishedDate(getCollegeId(), LocalDate.now(zone));
-            return next == null ? "Tuesday" : CollegeScheduleData.dayName(next);
-        }
         String today = todayName();
         return today.isEmpty() ? "Monday" : today;
     }
