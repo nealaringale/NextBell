@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -40,6 +42,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private SharedPreferences preferences;
     private LinearLayout content;
     private Spinner groupSpinner;
+    private EditText identifierInput;
+    private TextView groupMatchStatus;
+    private JSONArray draftGroupRules = new JSONArray();
     private TextView importStatus;
     private ProgressBar progress;
     private List<CustomTimetableStore.Entry> draftEntries = new ArrayList<>();
@@ -135,8 +140,30 @@ public final class CustomTimetableActivity extends ComponentActivity {
         meta.setPadding(0, dp(5), 0, dp(10));
         addTo(review, meta);
 
+        if (draftGroupRules.length() > 0) {
+            TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, 0xFF8BF0BE, true);
+            identifierTitle.setPadding(0, dp(8), 0, dp(4));
+            addTo(review, identifierTitle);
+            identifierInput = field("Enter your roll number or PRN");
+            addTo(review, identifierInput);
+            groupMatchStatus = label(
+                    "NextBell will match this with the ranges printed in your timetable.",
+                    10, 0xFF9DAABD, false);
+            groupMatchStatus.setPadding(0, dp(3), 0, dp(6));
+            addTo(review, groupMatchStatus);
+            identifierInput.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable value) {
+                    resolveStudentGroup(value == null ? "" : value.toString());
+                }
+            });
+        }
+
         if (!draftGroups.isEmpty()) {
-            TextView groupTitle = label("WHICH GROUP ARE YOU IN?", 10, 0xFF8BF0BE, true);
+            TextView groupTitle = label(
+                    draftGroupRules.length() > 0 ? "OR CHOOSE YOUR GROUP MANUALLY" : "WHICH GROUP ARE YOU IN?",
+                    10, 0xFF8BF0BE, true);
             groupTitle.setPadding(0, dp(8), 0, dp(4));
             addTo(review, groupTitle);
             groupSpinner = new Spinner(this);
@@ -203,6 +230,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         discard.setOnClickListener(v -> {
             draftEntries.clear();
             draftGroups.clear();
+            draftGroupRules = new JSONArray();
             buildScreen();
         });
         addTo(review, discard);
@@ -307,6 +335,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void buildDraft(JSONObject result) {
         draftEntries.clear();
         draftGroups.clear();
+        draftGroupRules = result.optJSONArray("groupRules") == null
+                ? new JSONArray() : result.optJSONArray("groupRules");
         draftInstitution = result.optString("institution", "");
         draftProgramme = result.optString("programme", "");
         draftTerm = result.optString("term", "");
@@ -316,6 +346,12 @@ public final class CustomTimetableActivity extends ComponentActivity {
         JSONArray groups = result.optJSONArray("groups");
         if (groups != null) for (int i = 0; i < groups.length(); i++) {
             addGroup(draftGroups, groups.optString(i, ""));
+        }
+
+        for (int i = 0; i < draftGroupRules.length(); i++) {
+            JSONObject rule = draftGroupRules.optJSONObject(i);
+            if (rule != null) addGroup(draftGroups,
+                    rule.optString("label", rule.optString("id", "")));
         }
 
         JSONArray rows = result.optJSONArray("entries");
@@ -365,6 +401,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     CustomTimetableImportParser.parse(new String(output.toByteArray(), StandardCharsets.UTF_8));
             draftEntries.clear();
             draftGroups.clear();
+            draftGroupRules = new JSONArray();
             for (CustomTimetableImportParser.ParsedEntry item : parsed) {
                 CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
                         "", item.day, item.start, item.end, item.subject, "",
@@ -388,7 +425,36 @@ public final class CustomTimetableActivity extends ComponentActivity {
         }
     }
 
+    private void resolveStudentGroup(String identifier) {
+        String matched = CustomTimetableStore.matchGroup(draftGroupRules, identifier);
+        if (matched.isEmpty()) {
+            if (groupMatchStatus != null) {
+                groupMatchStatus.setText(identifier == null || identifier.trim().isEmpty()
+                        ? "Enter your roll number or PRN to detect your group."
+                        : "No printed range matched. You can select your group manually below.");
+                groupMatchStatus.setTextColor(0xFFFFC47A);
+            }
+            return;
+        }
+        CustomTimetableStore.setSelectedGroup(preferences, matched);
+        if (groupSpinner != null && groupSpinner.getAdapter() != null) {
+            for (int i = 0; i < groupSpinner.getAdapter().getCount(); i++) {
+                if (matched.equalsIgnoreCase(groupSpinner.getAdapter().getItem(i).toString())) {
+                    groupSpinner.setSelection(i);
+                    break;
+                }
+            }
+        }
+        if (groupMatchStatus != null) {
+            groupMatchStatus.setText("Matched automatically: " + matched);
+            groupMatchStatus.setTextColor(0xFF8BF0BE);
+        }
+    }
+
     private void activateDraft() {
+        if (identifierInput != null) {
+            resolveStudentGroup(identifierInput.getText().toString());
+        }
         if (draftEntries.isEmpty()) {
             showStatus("No complete classes are ready to activate.");
             return;
@@ -430,6 +496,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 ? "My college" : draftInstitution.trim();
         CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,
                 draftTerm, timezone, allGroups);
+        CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
 
         String error = CustomTimetableStore.replaceEntries(preferences, draftEntries);
         if (!error.isEmpty()) {
@@ -443,6 +510,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         LiveStatusReceiver.updateNow(this);
         draftEntries.clear();
         draftGroups.clear();
+        draftGroupRules = new JSONArray();
         Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
                 Toast.LENGTH_LONG).show();
         setResult(RESULT_OK);
