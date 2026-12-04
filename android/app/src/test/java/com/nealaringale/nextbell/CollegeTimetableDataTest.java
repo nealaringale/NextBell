@@ -7,13 +7,22 @@ import java.util.List;
 import org.junit.Test;
 /** Regression tests for the supported NMIET First Year timetable package. */
 public class CollegeTimetableDataTest {
-    @Test public void catalogExposesOnlyNMIET() {
+    @Test public void catalogExposesNMIETAndCustomTimetables() {
         assertEquals(CollegeCatalog.NMIET, CollegeCatalog.normalize(CollegeCatalog.NMIET));
         assertTrue(CollegeCatalog.isSupported(CollegeCatalog.NMIET));
+        assertEquals(CollegeCatalog.CUSTOM, CollegeCatalog.normalize(CollegeCatalog.CUSTOM));
+        assertTrue(CollegeCatalog.isSupported(CollegeCatalog.CUSTOM));
         assertFalse(CollegeCatalog.isSupported("UNKNOWN"));
-        assertEquals(1, CollegeCatalog.ids().length);
-        assertEquals(1, CollegeCatalog.names().length);
+        assertEquals(2, CollegeCatalog.ids().length);
+        assertEquals(2, CollegeCatalog.names().length);
     }
+    @Test public void customTimetableExposesSevenDaysAndDoesNotRequireRollOrDivision() {
+        assertEquals(7, CollegeScheduleData.days(CollegeCatalog.CUSTOM).length);
+        assertEquals(0, CollegeScheduleData.divisions(CollegeCatalog.CUSTOM).length);
+        assertFalse(CollegeScheduleData.supportsDivision(CollegeCatalog.CUSTOM, "B"));
+        assertTrue(CollegeScheduleData.isValidRoll(CollegeCatalog.CUSTOM, "", 0));
+    }
+
     @Test public void timetableExposesSixteenFirstYearDivisions() {
         assertEquals(5, CollegeScheduleData.days(CollegeCatalog.NMIET).length);
         assertEquals(16, CollegeScheduleData.divisions(CollegeCatalog.NMIET).length);
