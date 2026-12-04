@@ -117,6 +117,7 @@ public class MainActivity extends ComponentActivity {
 
     private LinearLayout weekSchedule;
     private TextView weekDayTitle;
+    private TextView weekHoursLabel;
     private String weekSelectedDay;
 
     private LinearLayout expenseListHost;
@@ -1086,16 +1087,8 @@ public class MainActivity extends ComponentActivity {
         weekDayTitle.setLetterSpacing(0.09f);
         selectedHeader.addView(weekDayTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        List<TimetableData.ClassItem> selectedDayClasses = CollegeScheduleData.forDay(
-                getCollegeId(), getDivision(), getRollNumber(),
-                weekSelectedDay, LocalDate.now(zone));
-        String hoursLabel = "No classes";
-        if (!selectedDayClasses.isEmpty()) {
-            hoursLabel = selectedDayClasses.get(0).start + "  →  "
-                    + selectedDayClasses.get(selectedDayClasses.size() - 1).end;
-        }
-        TextView hours = text(hoursLabel, 9, MUTED);
-        selectedHeader.addView(hours);
+        weekHoursLabel = text("No classes", 9, MUTED);
+        selectedHeader.addView(weekHoursLabel);
         page.addView(selectedHeader);
 
         TextView helper = text("Tap a day above to browse the full schedule.", 10, MUTED);
@@ -4797,6 +4790,11 @@ public class MainActivity extends ComponentActivity {
         LocalDate todayDate = LocalDate.now(zone);
         List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
                 getCollegeId(), getDivision(), getRollNumber(), weekSelectedDay, todayDate);
+        if (weekHoursLabel != null) {
+            String hoursLabel = entries.isEmpty() ? "No classes"
+                    : entries.get(0).start + "  →  " + entries.get(entries.size() - 1).end;
+            weekHoursLabel.setText(hoursLabel);
+        }
         String today = todayName();
         boolean viewingToday = weekSelectedDay.equals(today) && !today.isEmpty();
         int now = viewingToday ? nowSeconds() : -1;
