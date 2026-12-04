@@ -257,6 +257,16 @@ public final class NotificationScheduler {
                 .apply();
     }
 
+    /** Backward-compatible entry point used by the daily expense alert receiver. */
+    public static void scheduleDailyMoneyAlert(Context context, AlarmManager alarmManager) {
+        SharedPreferences preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String collegeId = CollegeCatalog.normalize(
+                preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
+        ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
+                ? CustomTimetableStore.zone(preferences) : ZONE;
+        scheduleDailyMoneyAlert(context, alarmManager, activeZone);
+    }
+
     public static void scheduleDailyMoneyAlert(Context context, AlarmManager alarmManager, ZoneId activeZone) {
         if (alarmManager == null) return;
 
