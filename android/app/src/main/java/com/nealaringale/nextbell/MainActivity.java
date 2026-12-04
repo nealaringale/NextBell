@@ -246,6 +246,9 @@ public class MainActivity extends ComponentActivity {
 
                     @Override
                     public void onRemoteDataChanged() {
+                        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+                            zone = CustomTimetableStore.zone(preferences);
+                        }
                         themeIndex = clampTheme(preferences.getInt(KEY_THEME, themeIndex));
                         applyTheme();
                         NotificationScheduler.scheduleUpcoming(MainActivity.this);
