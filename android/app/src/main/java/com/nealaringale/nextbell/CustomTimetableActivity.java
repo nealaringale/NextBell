@@ -460,9 +460,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
     }
 
     private void activateDraft() {
-        if (identifierInput != null) {
-            resolveStudentGroup(identifierInput.getText().toString());
-        }
+        // TextWatcher already resolved a valid PRN as the student typed it.
+        // Do not overwrite a manual group choice when the entered identifier is unknown.
         if (draftEntries.isEmpty()) {
             showStatus("No complete classes are ready to activate.");
             return;
