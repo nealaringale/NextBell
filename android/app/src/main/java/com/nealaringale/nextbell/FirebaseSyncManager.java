@@ -195,6 +195,9 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 .putBoolean("expense_alert_enabled", true)
                 .putString("expense_merchant_categories", "{}");
 
+        editor.remove(CustomTimetableStore.PREF_KEY)
+                .remove(CustomTimetableStore.GROUP_KEY);
+
         for (String key : new ArrayList<>(preferences.getAll().keySet())) {
             if (key.startsWith("expense_budget_")) editor.remove(key);
         }
@@ -354,7 +357,10 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             }
             return;
         }
-        if ("name".equals(key) || "roll_number".equals(key)
+        if (CustomTimetableStore.PREF_KEY.equals(key)
+                || CustomTimetableStore.GROUP_KEY.equals(key)) {
+            writeSingleton("settings", localSettings());
+        } else if ("name".equals(key) || "roll_number".equals(key)
                 || "division".equals(key) || "college_id".equals(key)) {
             writeSingleton("profile", localProfile());
         } else if ("theme".equals(key) || "attendance_target_percent".equals(key)
@@ -455,9 +461,16 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             String collegeId = CollegeCatalog.normalize(
                     profile.optString("collegeId", CollegeCatalog.NMIET));
             editor.putString("college_id", collegeId);
-            String division = profile.optString("division", "B").trim().toUpperCase(java.util.Locale.ENGLISH);
-            if (CollegeScheduleData.supportsDivision(collegeId, division)) {
-                editor.putString("division", division);
+            if (CollegeCatalog.CUSTOM.equals(collegeId)) {
+                editor.remove("roll_number").remove("division");
+            } else {
+                int roll = profile.optInt("rollNo", profile.optInt("roll_number", 0));
+                if (roll > 0 && roll <= 999) editor.putInt("roll_number", roll);
+                String division = profile.optString("division", "B").trim()
+                        .toUpperCase(java.util.Locale.ENGLISH);
+                if (CollegeScheduleData.supportsDivision(collegeId, division)) {
+                    editor.putString("division", division);
+                }
             }
             editor.putString("firebase_profile_extras_v1", extras.toString());
             editor.commit();
@@ -470,6 +483,14 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         applyingRemote = true;
         try {
             SharedPreferences.Editor editor = preferences.edit();
+            JSONObject customTimetable = settings.optJSONObject("customTimetable");
+            if (customTimetable != null) {
+                editor.putString(CustomTimetableStore.PREF_KEY, customTimetable.toString());
+            }
+            if (settings.has("customTimetableGroup")) {
+                editor.putString(CustomTimetableStore.GROUP_KEY,
+                        settings.optString("customTimetableGroup", "ALL"));
+            }
             if (settings.has("themeIndex")) {
                 editor.putInt("theme", Math.max(0, Math.min(5, settings.optInt("themeIndex", 0))));
             }
@@ -518,6 +539,8 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             extras.remove("attendanceTarget");
             extras.remove("dailyLimitPaise");
             extras.remove("weeklyAllowancePaise");
+            extras.remove("customTimetable");
+            extras.remove("customTimetableGroup");
             editor.putString("firebase_settings_extras_v1", extras.toString());
             editor.commit();
         } finally {
@@ -534,10 +557,16 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         }
         try {
             value.put("name", preferences.getString("name", ""));
-            value.put("rollNo", preferences.getInt("roll_number", 34));
-            value.put("division", preferences.getString("division", "B"));
-            value.put("collegeId", CollegeCatalog.normalize(
-                    preferences.getString("college_id", CollegeCatalog.NMIET)));
+            String collegeId = CollegeCatalog.normalize(
+                    preferences.getString("college_id", CollegeCatalog.NMIET));
+            value.put("collegeId", collegeId);
+            if (CollegeCatalog.CUSTOM.equals(collegeId)) {
+                value.remove("rollNo");
+                value.remove("division");
+            } else {
+                value.put("rollNo", preferences.getInt("roll_number", 34));
+                value.put("division", preferences.getString("division", "B"));
+            }
         } catch (Exception ignored) {}
         return value;
     }
@@ -556,6 +585,14 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             value.put("weeklyAllowancePaise", preferences.getLong("expense_weekly_allowance", 0L));
             value.put("dailyAlertThresholdPaise", preferences.getLong("expense_alert_threshold", 5000L));
             value.put("dailyAlertsEnabled", preferences.getBoolean("expense_alert_enabled", true));
+            if (preferences.contains(CustomTimetableStore.PREF_KEY)) {
+                try {
+                    value.put("customTimetable",
+                            new JSONObject(preferences.getString(CustomTimetableStore.PREF_KEY, "{}")));
+                } catch (Exception ignored) {}
+            }
+            value.put("customTimetableGroup",
+                    preferences.getString(CustomTimetableStore.GROUP_KEY, "ALL"));
 
             JSONObject monthlyBudgets = new JSONObject();
             for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
