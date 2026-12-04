@@ -46,6 +46,7 @@ public final class TimetableAiExtractor {
             + "GRID: identify weekday column headers, the time column, each row boundary, merged cells and the text inside each cell. A vertically merged cell spanning two or more time rows is ONE event from the first row's start to the final row's end. Process every day and every page. Empty cells are not events. Do not discard content because a separate legend or course table appears elsewhere on the page.\n\n"
             + "LEGEND: cross-reference the course-code / subject-name / abbreviation / faculty table. Expand abbreviations into full subject names wherever the legend provides a mapping. Put the exact code in courseCode, faculty in teacher only when printed, and room numbers in room. Never mistake room numbers, course codes, group labels or teacher names for subjects. The legend explains subjects; it is not a timetable.\n\n"
             + "GROUPS AND LABS: identify section, division, subgroup and lab batch labels. Common classes have an empty group. Assign a subgroup only when the cell clearly applies to that subgroup. If a combined practical cell clearly maps different courses, groups and rooms, split it into simultaneous group-specific events only when the mapping is unambiguous. Otherwise preserve the combined activity as one practical and explain uncertainty in notes. Never invent a group-to-room or course-to-group mapping. Add detected group labels to groups.\n\n"
+            + "ROLL / PRN MAPPING: inspect the entire bottom legend and side notes for explicit roll-number or PRN ranges assigned to groups. For every printed range, create a groupRules item with label (for example F1), identifierType (ROLL or PRN), rangeStart and rangeEnd as digit strings, and section when printed. Copy the exact endpoints. Do not infer missing endpoints or invent a batch allocation. The student will enter their roll number or PRN once; NextBell will use these ranges to select the correct group automatically.\\n\\n"
             + "TIME: use exact 24-hour HH:mm. Respect each printed slot boundary. An afternoon 1:30 slot is 13:30, never 01:30. If one event spans adjacent rows, combine its duration. Do not create events from blank cells.\n\n"
             + "RECURRENCE: use WEEKLY by default. If the heading says Saturday 2nd and 4th, use SECOND_AND_FOURTH_SATURDAY for those Saturday entries. If it says first and third, use FIRST_AND_THIRD_SATURDAY. Never turn a restricted Saturday timetable into a weekly Saturday schedule.\n\n"
             + "QUALITY: deduplicate repeated OCR fragments, preserve every distinct occupied day/time cell, use empty strings for unknown values, and do not create sessions from the legend alone. Return JSON only; no markdown or prose.";
@@ -88,6 +89,15 @@ public final class TimetableAiExtractor {
     root.put("term", Schema.str());
     root.put("timezone", Schema.str());
     root.put("groups", Schema.array(Schema.str()));
+
+    Map<String, Schema> groupRule = new LinkedHashMap<>();
+    groupRule.put("label", Schema.str());
+    groupRule.put("identifierType", Schema.str());
+    groupRule.put("rangeStart", Schema.str());
+    groupRule.put("rangeEnd", Schema.str());
+    groupRule.put("section", Schema.str());
+    root.put("groupRules", Schema.array(Schema.obj(groupRule, List.of())));
+
     root.put("entries", Schema.array(Schema.obj(event, List.of())));
     return Schema.obj(root, List.of());
   }
