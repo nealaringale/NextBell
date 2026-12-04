@@ -112,7 +112,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         TextView manual = label("+ Add a class manually", 11, 0xFF9DAABD, true);
         manual.setGravity(Gravity.CENTER);
         manual.setPadding(0, dp(17), 0, dp(14));
-        manual.setOnClickListener(v -> showManualEntry(null));
+        manual.setOnClickListener(v -> {
+            if (draftEntries.isEmpty()) showManualEntry(null);
+            else showDraftEntryDialog(-1);
+        });
         content.addView(manual);
     }
 
@@ -170,9 +173,17 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 if (!"WEEKLY".equals(entry.recurrence)) {
                     line += "   ·   " + entry.recurrence.replace('_', ' ').toLowerCase(Locale.ENGLISH);
                 }
+                LinearLayout entryRow = new LinearLayout(this);
+                entryRow.setGravity(Gravity.CENTER_VERTICAL);
                 TextView row = label(line, 10, 0xFFD2DCE8, false);
-                row.setPadding(dp(2), dp(3), 0, dp(3));
-                addTo(review, row);
+                row.setPadding(dp(2), dp(5), dp(4), dp(5));
+                entryRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView edit = label("EDIT", 9, 0xFF8BF0BE, true);
+                edit.setGravity(Gravity.CENTER);
+                edit.setPadding(dp(8), dp(7), dp(4), dp(7));
+                edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
+                entryRow.addView(edit);
+                addTo(review, entryRow);
             }
         }
 
@@ -436,6 +447,90 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 Toast.LENGTH_LONG).show();
         setResult(RESULT_OK);
         buildScreen();
+    }
+
+    /** Edit the pending import only. The active timetable is not changed until activation. */
+    private void showDraftEntryDialog(int index) {
+        CustomTimetableStore.Entry old = index >= 0 && index < draftEntries.size()
+                ? draftEntries.get(index) : null;
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
+        List<String> kinds = Arrays.asList("CLASS", "PRACTICAL", "TUTORIAL", "LIBRARY",
+                "SPECIAL", "SELF_LEARNING", "SHORT_BREAK", "LUNCH");
+        Spinner kind = spinner(kinds);
+        EditText subject = field("Subject / activity");
+        EditText start = field("Start time, e.g. 09:00");
+        EditText end = field("End time, e.g. 10:00");
+        EditText teacher = field("Teacher (optional)");
+        EditText room = field("Room (optional)");
+        EditText group = field("Group / batch (optional)");
+        if (old != null) {
+            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            kind.setSelection(Math.max(0, kinds.indexOf(old.kind.name())));
+            subject.setText(old.subject);
+            start.setText(old.start);
+            end.setText(old.end);
+            teacher.setText(old.teacher);
+            room.setText(old.room);
+            group.setText(old.group);
+        } else {
+            start.setText("09:00");
+            end.setText("10:00");
+        }
+        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
+        addTo(form, day);
+        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
+        addTo(form, kind);
+        addTo(form, subject);
+        addTo(form, start);
+        addTo(form, end);
+        addTo(form, teacher);
+        addTo(form, room);
+        addTo(form, group);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(old == null ? "Add to timetable draft" : "Edit detected class")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null)
+                .create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    TimetableData.Kind selectedKind;
+                    try { selectedKind = TimetableData.Kind.valueOf(
+                            kind.getSelectedItem().toString()); }
+                    catch (Exception ignoredError) { selectedKind = TimetableData.Kind.CLASS; }
+                    CustomTimetableStore.Entry edited = new CustomTimetableStore.Entry(
+                            old == null ? "" : old.id,
+                            day.getSelectedItem().toString(), start.getText().toString(),
+                            end.getText().toString(), subject.getText().toString(),
+                            old == null ? "" : old.code,
+                            teacher.getText().toString(), room.getText().toString(),
+                            group.getText().toString(), selectedKind,
+                            old == null ? "WEEKLY" : old.recurrence);
+                    String error = CustomTimetableStore.validate(edited);
+                    if (!error.isEmpty()) {
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (index >= 0 && index < draftEntries.size()) {
+                        draftEntries.set(index, edited);
+                    } else {
+                        draftEntries.add(edited);
+                    }
+                    addGroup(draftGroups, edited.group);
+                    draftEntries.sort((a, b) -> {
+                        int dayOrder = Integer.compare(
+                                Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
+                                Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
+                        return dayOrder != 0 ? dayOrder : a.start.compareTo(b.start);
+                    });
+                    dialog.dismiss();
+                    buildScreen();
+                }));
+        dialog.show();
     }
 
     private void showManualEntry(CustomTimetableStore.Entry old) {
