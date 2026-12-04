@@ -185,8 +185,9 @@ public final class CustomTimetableStore {
         List<TimetableData.ClassItem> result = new ArrayList<>();
         for (Entry entry : entries(prefs)) {
             if (!normalized.equals(entry.day)) continue;
-            if (filterGroup && !entry.group.isEmpty() && !"ALL".equalsIgnoreCase(selected)
-                    && !entry.group.equalsIgnoreCase(selected)) continue;
+            if (filterGroup && !entry.group.isEmpty()
+                    && ("ALL".equalsIgnoreCase(selected)
+                    || !entry.group.equalsIgnoreCase(selected))) continue;
             result.add(entry.toClassItem());
         }
         result.sort(Comparator.comparing(item -> item.start));
