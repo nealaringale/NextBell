@@ -316,6 +316,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
             return;
         }
         try {
+            java.time.ZoneId.of(timezone.isEmpty()
+                    ? java.time.ZoneId.systemDefault().getId() : timezone);
             syncMetadata();
             CustomTimetableStore.setMetadata(preferences, institution,
                     programmeInput.getText().toString(), termInput.getText().toString(),
