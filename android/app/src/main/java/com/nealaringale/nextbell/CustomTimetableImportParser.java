@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Conservative parser: never invents a class without an explicit day and time range. */
+/** Conservative parser: only creates classes when day and both times are explicit. */
 public final class CustomTimetableImportParser {
     private static final Pattern DAY_ROW = Pattern.compile(
         "(?i)^\\s*(Monday|Mon|Tuesday|Tue|Tues|Wednesday|Wed|Thursday|Thu|Thur|Thurs|Friday|Fri|Saturday|Sat|Sunday|Sun)\\s*[,|;\\t ]+"
@@ -18,6 +18,7 @@ public final class CustomTimetableImportParser {
 
     public static final class ParsedEntry {
         public final String day, start, end, subject, teacher, room, group, kind;
+
         ParsedEntry(String day, String start, String end, String subject,
                     String teacher, String room, String group, String kind) {
             this.day = day;
@@ -36,8 +37,8 @@ public final class CustomTimetableImportParser {
     public static List<ParsedEntry> parse(String source) {
         List<ParsedEntry> result = new ArrayList<>();
         if (source == null || source.trim().isEmpty()) return result;
-        String[] lines = source.replace("\\r", "").split("\\n");
-        if (source.indexOf(',') >= 0 || source.indexOf('\\t') >= 0) {
+        String[] lines = source.replace("\r", "").split("\n");
+        if (source.indexOf(',') >= 0 || source.indexOf('\t') >= 0) {
             parseDelimited(lines, result);
         }
         if (result.isEmpty()) parseDayRows(lines, result);
@@ -48,6 +49,7 @@ public final class CustomTimetableImportParser {
         int day = 0, start = 1, end = 2, subject = 3;
         int teacher = 4, room = 5, group = 6, kind = 7;
         int firstDataRow = 0;
+
         if (lines.length > 0) {
             String[] header = splitDelimited(lines[0]);
             String joined = String.join(" ", header).toLowerCase(Locale.ENGLISH);
@@ -67,13 +69,16 @@ public final class CustomTimetableImportParser {
                 firstDataRow = 1;
             }
         }
+
         int required = Math.max(Math.max(day, start), Math.max(end, subject));
         for (int row = firstDataRow; row < lines.length; row++) {
             if (lines[row].trim().isEmpty()) continue;
             String[] cells = splitDelimited(lines[row]);
             if (cells.length <= required) continue;
             String normalizedDay = CustomTimetableStore.normalizeDay(cell(cells, day));
-            String from = cell(cells, start), until = cell(cells, end), course = cell(cells, subject);
+            String from = cell(cells, start);
+            String until = cell(cells, end);
+            String course = cell(cells, subject);
             if (normalizedDay.isEmpty() || course.isEmpty() || !validRange(from, until)) continue;
             result.add(new ParsedEntry(normalizedDay, from, until, course,
                     cell(cells, teacher), cell(cells, room), cell(cells, group), cell(cells, kind)));
@@ -100,11 +105,13 @@ public final class CustomTimetableImportParser {
         try {
             return LocalTime.parse(CustomTimetableStore.normalizeTime(from))
                     .isBefore(LocalTime.parse(CustomTimetableStore.normalizeTime(until)));
-        } catch (Exception ignored) { return false; }
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static String[] splitDelimited(String line) {
-        char delimiter = line.indexOf('\\t') >= 0 ? '\\t' : ',';
+        char delimiter = line.indexOf('\t') >= 0 ? '\t' : ',';
         List<String> cells = new ArrayList<>();
         StringBuilder cell = new StringBuilder();
         boolean quoted = false;
@@ -114,11 +121,15 @@ public final class CustomTimetableImportParser {
                 if (quoted && i + 1 < line.length() && line.charAt(i + 1) == '"') {
                     cell.append('"');
                     i++;
-                } else quoted = !quoted;
+                } else {
+                    quoted = !quoted;
+                }
             } else if (c == delimiter && !quoted) {
                 cells.add(cell.toString().trim());
                 cell.setLength(0);
-            } else cell.append(c);
+            } else {
+                cell.append(c);
+            }
         }
         cells.add(cell.toString().trim());
         return cells.toArray(new String[0]);
@@ -127,5 +138,8 @@ public final class CustomTimetableImportParser {
     private static String cell(String[] values, int index) {
         return index >= 0 && index < values.length ? clean(values[index]) : "";
     }
-    private static String clean(String value) { return value == null ? "" : value.trim(); }
+
+    private static String clean(String value) {
+        return value == null ? "" : value.trim();
+    }
 }
