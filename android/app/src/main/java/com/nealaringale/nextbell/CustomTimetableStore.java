@@ -196,8 +196,6 @@ public final class CustomTimetableStore {
         for (int i = 0; i < rules.length(); i++) {
             JSONObject rule = rules.optJSONObject(i);
             if (rule == null) continue;
-            java.math.BigInteger first = numericValue(rule.optString("rangeStart", ""));
-            java.math.BigInteger last = numericValue(rule.optString("rangeEnd", ""));
             if (isIdentifierInRange(identifier, rule.optString("rangeStart", ""),
                     rule.optString("rangeEnd", ""))) {
                 return rule.optString("label", rule.optString("id", "")).trim();
