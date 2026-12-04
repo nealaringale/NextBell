@@ -24,12 +24,18 @@ public final class CustomTimetableStore {
     private CustomTimetableStore() {}
 
     public static final class Entry {
-        public final String id, day, start, end, subject, code, teacher, room, group;
+        public final String id, day, start, end, subject, code, teacher, room, group, recurrence;
         public final TimetableData.Kind kind;
 
         public Entry(String id, String day, String start, String end, String subject,
                      String code, String teacher, String room, String group,
                      TimetableData.Kind kind) {
+            this(id, day, start, end, subject, code, teacher, room, group, kind, "WEEKLY");
+        }
+
+        public Entry(String id, String day, String start, String end, String subject,
+                     String code, String teacher, String room, String group,
+                     TimetableData.Kind kind, String recurrence) {
             this.id = blank(id) ? "custom-" + UUID.randomUUID() : id.trim();
             this.day = normalizeDay(day);
             this.start = normalizeTime(start);
@@ -40,6 +46,7 @@ public final class CustomTimetableStore {
             this.room = clean(room);
             this.group = normalizeGroup(group);
             this.kind = kind == null ? TimetableData.Kind.CLASS : kind;
+            this.recurrence = normalizeRecurrence(recurrence);
         }
 
         public TimetableData.ClassItem toClassItem() {
@@ -59,6 +66,7 @@ public final class CustomTimetableStore {
             value.put("room", room);
             value.put("group", group);
             value.put("kind", kind.name());
+            value.put("recurrence", recurrence);
             return value;
         }
     }
@@ -67,7 +75,8 @@ public final class CustomTimetableStore {
         if (prefs == null) return new JSONObject();
         try {
             JSONObject value = new JSONObject(prefs.getString(PREF_KEY, "{}"));
-            if (value.optInt("schemaVersion", 0) == 1) return value;
+            int version = value.optInt("schemaVersion", 0);
+            if (version == 1 || version == 2) return value;
         } catch (Exception ignored) {}
         return new JSONObject();
     }
@@ -75,7 +84,7 @@ public final class CustomTimetableStore {
     public static JSONObject ensure(SharedPreferences prefs) {
         JSONObject value = load(prefs);
         try {
-            value.put("schemaVersion", 1);
+            value.put("schemaVersion", 2);
             if (!value.has("id")) value.put("id", "timetable-" + UUID.randomUUID());
             if (!value.has("institution")) value.put("institution", "");
             if (!value.has("programme")) value.put("programme", "");
@@ -92,7 +101,7 @@ public final class CustomTimetableStore {
     public static void save(SharedPreferences prefs, JSONObject value) {
         if (prefs == null || value == null) return;
         try {
-            value.put("schemaVersion", 1);
+            value.put("schemaVersion", 2);
             value.put("updatedAtMs", System.currentTimeMillis());
             prefs.edit().putString(PREF_KEY, value.toString()).apply();
         } catch (Exception ignored) {}
@@ -247,6 +256,50 @@ public final class CustomTimetableStore {
         } catch (Exception ignored) {}
     }
 
+    /** Replaces a complete reviewed import in one write, so a partial parse never activates. */
+    public static String replaceEntries(SharedPreferences prefs, List<Entry> entries) {
+        if (prefs == null || entries == null || entries.isEmpty()) return "No classes were found.";
+        JSONArray array = new JSONArray();
+        for (Entry entry : entries) {
+            String error = validate(entry);
+            if (!error.isEmpty()) return error;
+            try { array.put(entry.toJson()); }
+            catch (Exception ignored) { return "Could not encode a timetable class."; }
+        }
+        JSONObject document = ensure(prefs);
+        try {
+            document.put("entries", array);
+            save(prefs, document);
+            return "";
+        } catch (Exception ignored) {
+            return "Could not save the imported timetable.";
+        }
+    }
+
+    /** Date-aware schedule lookup supports first/second/fourth Saturday rules. */
+    public static List<TimetableData.ClassItem> forDate(
+            SharedPreferences prefs, java.time.LocalDate date, boolean filterGroup) {
+        if (date == null) return Collections.emptyList();
+        String day = date.getDayOfWeek().getDisplayName(
+                java.time.format.TextStyle.FULL, Locale.ENGLISH);
+        String selected = selectedGroup(prefs);
+        List<TimetableData.ClassItem> result = new ArrayList<>();
+        int saturdayOccurrence = (date.getDayOfMonth() - 1) / 7 + 1;
+        for (Entry entry : entries(prefs)) {
+            if (!day.equals(entry.day)) continue;
+            if ("SECOND_AND_FOURTH_SATURDAY".equals(entry.recurrence)
+                    && (saturdayOccurrence != 2 && saturdayOccurrence != 4)) continue;
+            if ("FIRST_AND_THIRD_SATURDAY".equals(entry.recurrence)
+                    && (saturdayOccurrence != 1 && saturdayOccurrence != 3)) continue;
+            if (filterGroup && !entry.group.isEmpty()
+                    && ("ALL".equalsIgnoreCase(selected)
+                    || !entry.group.equalsIgnoreCase(selected))) continue;
+            result.add(entry.toClassItem());
+        }
+        result.sort(Comparator.comparing(item -> item.start));
+        return result;
+    }
+
     public static String validate(Entry entry) {
         if (entry.day.isEmpty()) return "Choose a valid day.";
         if (entry.subject.isEmpty()) return "Enter a subject or activity name.";
@@ -306,9 +359,18 @@ public final class CustomTimetableStore {
                     value.optString("start", ""), value.optString("end", ""),
                     value.optString("subject", ""), value.optString("code", ""),
                     value.optString("teacher", ""), value.optString("room", ""),
-                    value.optString("group", ""), kind);
+                    value.optString("group", ""), kind,
+                    value.optString("recurrence", "WEEKLY"));
             return validate(entry).isEmpty() ? entry : null;
         } catch (Exception ignored) { return null; }
+    }
+
+    private static String normalizeRecurrence(String value) {
+        String recurrence = clean(value).toUpperCase(Locale.ENGLISH).replace(' ', '_');
+        if ("SECOND_AND_FOURTH_SATURDAY".equals(recurrence)
+                || "FIRST_AND_THIRD_SATURDAY".equals(recurrence)
+                || "WEEKLY".equals(recurrence)) return recurrence;
+        return "WEEKLY";
     }
 
     private static String normalizeGroup(String value) {
