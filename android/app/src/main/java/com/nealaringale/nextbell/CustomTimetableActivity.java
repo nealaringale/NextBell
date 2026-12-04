@@ -3,12 +3,8 @@ package com.nealaringale.nextbell;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.Matrix;
-import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +12,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -23,37 +20,35 @@ import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 
-import com.google.android.gms.tasks.Task;
-import com.google.android.gms.tasks.Tasks;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.Text;
-import com.google.mlkit.vision.text.TextRecognition;
-import com.google.mlkit.vision.text.TextRecognizer;
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/** Import, review and manage the personal timetable that powers NextBell. */
+/** One-upload timetable onboarding with an editable, validated AI draft. */
 public final class CustomTimetableActivity extends ComponentActivity {
     private static final int REQUEST_IMPORT = 7421;
-    private static final int MAX_TEXT_BYTES = 1_500_000;
-    private static final int MAX_PDF_PAGES = 5;
+    private static final int MAX_TEXT_BYTES = 1500000;
 
     private SharedPreferences preferences;
     private LinearLayout content;
-    private EditText institutionInput;
-    private EditText programmeInput;
-    private EditText termInput;
-    private EditText timezoneInput;
-    private EditText groupsInput;
     private Spinner groupSpinner;
-    private TextView countLabel;
+    private TextView importStatus;
+    private ProgressBar progress;
+    private List<CustomTimetableStore.Entry> draftEntries = new ArrayList<>();
+    private List<String> draftGroups = new ArrayList<>();
+    private String draftInstitution = "";
+    private String draftProgramme = "";
+    private String draftTerm = "";
+    private String draftTimezone = "";
+    private String draftSource = "";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -66,301 +61,179 @@ public final class CustomTimetableActivity extends ComponentActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xFF0B111B);
-
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(20), dp(20), dp(30));
+        content.setPadding(dp(20), dp(18), dp(20), dp(28));
         scroll.addView(content);
         setContentView(scroll);
 
-        TextView back = action("‹  Back", false);
+        TextView back = label("‹  Back", 13, 0xFFADB9C9, true);
+        back.setPadding(0, dp(8), 0, dp(8));
         back.setOnClickListener(v -> finish());
         content.addView(back);
 
-        TextView title = label("Your timetable", 28, 0xFFF5F8FC, true);
-        title.setPadding(0, dp(18), 0, dp(5));
+        TextView title = label("Your timetable.", 29, 0xFFF5F8FC, true);
+        title.setPadding(0, dp(12), 0, dp(4));
         content.addView(title);
-        TextView intro = label(
-                "Import your college schedule or create it manually. After activation, the same timetable drives Home, Week, attendance, class reminders and the home-screen widget.",
+        TextView subtitle = label(
+                "One upload. NextBell reads the timetable, connects the course legend, finds the class times and prepares your week.",
                 12, 0xFF9DAABD, false);
-        intro.setPadding(0, 0, 0, dp(15));
-        content.addView(intro);
+        subtitle.setPadding(0, 0, 0, dp(18));
+        content.addView(subtitle);
 
-        section("COLLEGE DETAILS");
-        institutionInput = field("College / university name");
-        programmeInput = field("Course / programme");
-        termInput = field("Semester / term / academic year");
-        timezoneInput = field("IANA time zone, e.g. Asia/Kolkata");
-        institutionInput.setText(CustomTimetableStore.institution(preferences));
-        programmeInput.setText(CustomTimetableStore.programme(preferences));
-        termInput.setText(CustomTimetableStore.term(preferences));
-        timezoneInput.setText(CustomTimetableStore.zone(preferences).getId());
-        LinearLayout details = card();
-        addTo(details, institutionInput);
-        addTo(details, programmeInput);
-        addTo(details, termInput);
-        addTo(details, timezoneInput);
-        content.addView(details);
+        LinearLayout uploadCard = card();
+        TextView eyebrow = label("AI TIMETABLE IMPORT", 10, 0xFF8BF0BE, true);
+        addTo(uploadCard, eyebrow);
+        TextView explanation = label(
+                "Upload the original PDF or a clear photo. You don't need to enter your college, semester, subjects or timings manually.",
+                12, 0xFFD2DCE8, false);
+        explanation.setPadding(0, dp(7), 0, dp(12));
+        addTo(uploadCard, explanation);
+        TextView upload = action("Choose timetable  ↑", true);
+        upload.setOnClickListener(v -> pickFile());
+        addTo(uploadCard, upload);
+        progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.GONE);
+        addTo(uploadCard, progress);
+        importStatus = label("", 11, 0xFF9DAABD, false);
+        importStatus.setPadding(0, dp(6), 0, 0);
+        addTo(uploadCard, importStatus);
+        content.addView(uploadCard, sectionParams(0, 12));
 
-        section("STUDENT GROUPS");
-        groupsInput = field("Comma-separated groups, e.g. B1, B2, B3");
-        groupsInput.setText(join(CustomTimetableStore.groups(preferences)));
-        addTo(content, groupsInput);
-        TextView groupHint = label(
-                "Leave groups empty for a timetable shared by everyone. Classes can also be assigned to a specific group or batch.",
+        TextView formats = label("PDF  ·  JPG  ·  PNG  ·  WEBP  ·  CSV  ·  TXT", 9,
+                0xFF77879A, true);
+        formats.setPadding(dp(3), 0, 0, dp(15));
+        content.addView(formats);
+
+        if (!draftEntries.isEmpty()) renderReview();
+        else renderActiveTimetable();
+
+        TextView manual = label("+ Add a class manually", 11, 0xFF9DAABD, true);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(17), 0, dp(14));
+        manual.setOnClickListener(v -> showManualEntry(null));
+        content.addView(manual);
+    }
+
+    private void renderReview() {
+        section("REVIEW YOUR NEW TIMETABLE");
+        LinearLayout review = card();
+        TextView count = label(draftEntries.size() + " class slots detected", 18,
+                0xFFF5F8FC, true);
+        addTo(review, count);
+
+        int dayCount = countDays(draftEntries);
+        TextView meta = label(
+                safe(draftInstitution, "College not identified")
+                        + "  ·  " + dayCount + " days"
+                        + (draftTerm.isEmpty() ? "" : "  ·  " + draftTerm),
                 10, 0xFF9DAABD, false);
-        groupHint.setPadding(0, dp(4), 0, dp(7));
-        content.addView(groupHint);
+        meta.setPadding(0, dp(5), 0, dp(10));
+        addTo(review, meta);
 
-        section("YOUR GROUP");
-        groupSpinner = new Spinner(this);
-        content.addView(groupSpinner, matchWrap());
-        refreshGroups();
+        if (!draftGroups.isEmpty()) {
+            TextView groupTitle = label("WHICH GROUP ARE YOU IN?", 10, 0xFF8BF0BE, true);
+            groupTitle.setPadding(0, dp(8), 0, dp(4));
+            addTo(review, groupTitle);
+            groupSpinner = new Spinner(this);
+            List<String> options = new ArrayList<>();
+            options.add("ALL");
+            options.addAll(draftGroups);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_item, options);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            groupSpinner.setAdapter(adapter);
+            String saved = CustomTimetableStore.selectedGroup(preferences);
+            groupSpinner.setSelection(Math.max(0, options.indexOf(saved)));
+            addTo(review, groupSpinner);
+        }
 
-        section("IMPORT OR CREATE");
-        LinearLayout actions = card();
-        TextView importButton = action("Import PDF / timetable photo / CSV / TXT", true);
-        importButton.setOnClickListener(v -> pickFile());
-        addTo(actions, importButton);
-
-        TextView manualButton = action("+  Add class manually", false);
-        manualButton.setOnClickListener(v -> showEntryDialog(null));
-        addTo(actions, manualButton);
-
-        TextView saveButton = action("Save and use this timetable", true);
-        saveButton.setOnClickListener(v -> activate());
-        addTo(actions, saveButton);
-        content.addView(actions);
-
-        section("TIMETABLE ENTRIES");
-        countLabel = label("", 11, 0xFF9DAABD, false);
-        content.addView(countLabel);
-        renderEntries();
-    }
-
-    private void refreshGroups() {
-        if (groupSpinner == null) return;
-        List<String> options = new ArrayList<>();
-        options.add("ALL");
-        options.addAll(CustomTimetableStore.groups(preferences));
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_item, options);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        groupSpinner.setAdapter(adapter);
-        int selected = options.indexOf(CustomTimetableStore.selectedGroup(preferences));
-        groupSpinner.setSelection(Math.max(0, selected));
-        groupSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view,
-                                                 int position, long id) {
-                CustomTimetableStore.setSelectedGroup(preferences, options.get(position));
-                if (countLabel != null) renderEntries();
-                NotificationScheduler.scheduleUpcoming(CustomTimetableActivity.this);
-                NextClassWidgetProvider.refreshAll(CustomTimetableActivity.this);
+        TextView listTitle = label("CLASSES FOUND", 10, 0xFF8BF0BE, true);
+        listTitle.setPadding(0, dp(13), 0, dp(6));
+        addTo(review, listTitle);
+        for (String day : CustomTimetableStore.DAYS) {
+            List<CustomTimetableStore.Entry> dayEntries = new ArrayList<>();
+            for (CustomTimetableStore.Entry entry : draftEntries) {
+                if (day.equals(entry.day)) dayEntries.add(entry);
             }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
+            if (dayEntries.isEmpty()) continue;
+            TextView dayTitle = label(day.toUpperCase(Locale.ENGLISH), 9,
+                    0xFF8BF0BE, true);
+            dayTitle.setPadding(0, dp(8), 0, dp(3));
+            addTo(review, dayTitle);
+            for (CustomTimetableStore.Entry entry : dayEntries) {
+                String line = entry.start + "–" + entry.end + "   " + entry.subject;
+                if (!entry.code.isEmpty()) line += "  ·  " + entry.code;
+                String detail = detail(entry);
+                if (!detail.isEmpty()) line += "   (" + detail + ")";
+                if (!"WEEKLY".equals(entry.recurrence)) {
+                    line += "   ·   " + entry.recurrence.replace('_', ' ').toLowerCase(Locale.ENGLISH);
+                }
+                TextView row = label(line, 10, 0xFFD2DCE8, false);
+                row.setPadding(dp(2), dp(3), 0, dp(3));
+                addTo(review, row);
+            }
+        }
+
+        TextView info = label(
+                "Check the classes and group before activating. Unknown rooms or teachers stay blank instead of being guessed.",
+                10, 0xFF9DAABD, false);
+        info.setPadding(0, dp(12), 0, dp(10));
+        addTo(review, info);
+
+        TextView activate = action("Use this timetable", true);
+        activate.setOnClickListener(v -> activateDraft());
+        addTo(review, activate);
+        TextView discard = label("Discard and upload another file", 10,
+                0xFF9DAABD, true);
+        discard.setGravity(Gravity.CENTER);
+        discard.setPadding(0, dp(12), 0, dp(4));
+        discard.setOnClickListener(v -> {
+            draftEntries.clear();
+            draftGroups.clear();
+            buildScreen();
         });
+        addTo(review, discard);
+        content.addView(review, sectionParams(0, 12));
     }
 
-    private void renderEntries() {
-        if (content == null || countLabel == null) return;
-        int marker = content.indexOfChild(countLabel);
-        if (marker < 0) return;
-        while (content.getChildCount() > marker + 1) {
-            content.removeViewAt(content.getChildCount() - 1);
-        }
-
+    private void renderActiveTimetable() {
         List<CustomTimetableStore.Entry> entries = CustomTimetableStore.entries(preferences);
-        countLabel.setText(entries.size() + " saved class slots  ·  "
-                + CustomTimetableStore.groupLabel(preferences));
-
         if (entries.isEmpty()) {
-            TextView empty = label(
-                    "Nothing added yet. Import a timetable or tap Add class manually. CSV format: day,start,end,subject,teacher,room,group,type.",
-                    11, 0xFF9DAABD, false);
-            empty.setPadding(0, dp(10), 0, dp(12));
-            content.addView(empty);
+            TextView hint = label("Your weekly schedule will appear here after the first import.",
+                    10, 0xFF718196, false);
+            content.addView(hint);
             return;
         }
 
-        for (CustomTimetableStore.Entry entry : entries) {
-            LinearLayout row = card();
-            TextView heading = label(entry.day + "  ·  " + entry.start + "–" + entry.end
-                    + "\n" + entry.subject, 13, 0xFFF5F8FC, true);
-            TextView details = label(entryDetails(entry), 10, 0xFF9DAABD, false);
-            details.setPadding(0, dp(5), 0, dp(8));
-            addTo(row, heading);
-            addTo(row, details);
+        section("CURRENT TIMETABLE");
+        LinearLayout current = card();
+        addTo(current, label(CustomTimetableStore.institution(preferences), 16,
+                0xFFF5F8FC, true));
+        addTo(current, label(entries.size() + " saved class slots  ·  "
+                + CustomTimetableStore.groupLabel(preferences), 10, 0xFF9DAABD, false));
+        TextView replace = action("Replace with a new upload", false);
+        replace.setOnClickListener(v -> pickFile());
+        addTo(current, replace);
+        content.addView(current, sectionParams(0, 12));
 
-            LinearLayout buttons = new LinearLayout(this);
-            buttons.setGravity(Gravity.CENTER_VERTICAL);
-            TextView edit = action("Edit", false);
-            edit.setOnClickListener(v -> showEntryDialog(entry));
-            TextView delete = action("Delete", false);
-            delete.setOnClickListener(v -> new AlertDialog.Builder(this)
-                    .setTitle("Delete class?")
-                    .setMessage(entry.subject + " · " + entry.day)
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete", (dialog, which) -> {
-                        CustomTimetableStore.removeEntry(preferences, entry.id);
-                        syncMetadata();
-                        renderEntries();
-                        NotificationScheduler.scheduleUpcoming(this);
-                        NextClassWidgetProvider.refreshAll(this);
-                    }).show());
-            buttons.addView(edit, new LinearLayout.LayoutParams(0, dp(42), 1f));
-            buttons.addView(delete, new LinearLayout.LayoutParams(0, dp(42), 1f));
-            addTo(row, buttons);
-            content.addView(row, sectionParams(0, 8));
-        }
-    }
-
-    private void showEntryDialog(CustomTimetableStore.Entry old) {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(18), dp(8), dp(18), dp(4));
-
-        Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
-        List<String> kinds = Arrays.asList("CLASS", "PRACTICAL", "TUTORIAL", "LIBRARY",
-                "SPECIAL", "SELF_LEARNING", "SHORT_BREAK", "LUNCH");
-        Spinner kind = spinner(kinds);
-        EditText subject = field("Subject / activity name");
-        EditText start = field("Start time (e.g. 09:00 or 9:00 AM)");
-        EditText end = field("End time (e.g. 10:00 or 10:00 AM)");
-        EditText teacher = field("Teacher / faculty (optional)");
-        EditText room = field("Room / location (optional)");
-        EditText group = field("Group / batch (blank means everyone)");
-
-        if (old != null) {
-            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
-            kind.setSelection(Math.max(0, kinds.indexOf(old.kind.name())));
-            subject.setText(old.subject);
-            start.setText(old.start);
-            end.setText(old.end);
-            teacher.setText(old.teacher);
-            room.setText(old.room);
-            group.setText(old.group);
-        } else {
-            start.setText("09:00");
-            end.setText("10:00");
-        }
-
-        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
-        addTo(form, day);
-        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
-        addTo(form, kind);
-        addTo(form, subject);
-        addTo(form, start);
-        addTo(form, end);
-        addTo(form, teacher);
-        addTo(form, room);
-        addTo(form, group);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(old == null ? "Add class" : "Edit class")
-                .setView(form)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", null)
-                .create();
-        dialog.setOnShowListener(ignored ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    TimetableData.Kind selectedKind;
-                    try { selectedKind = TimetableData.Kind.valueOf(kind.getSelectedItem().toString()); }
-                    catch (Exception error) { selectedKind = TimetableData.Kind.CLASS; }
-
-                    CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
-                            old == null ? "" : old.id,
-                            day.getSelectedItem().toString(),
-                            start.getText().toString(), end.getText().toString(),
-                            subject.getText().toString(), "",
-                            teacher.getText().toString(), room.getText().toString(),
-                            group.getText().toString(), selectedKind);
-
-                    String error = CustomTimetableStore.putEntry(preferences, entry);
-                    if (!error.isEmpty()) {
-                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    syncMetadata();
-                    refreshGroups();
-                    renderEntries();
-                    dialog.dismiss();
-                    NotificationScheduler.scheduleUpcoming(this);
-                    NextClassWidgetProvider.refreshAll(this);
-                }));
-        dialog.show();
-    }
-
-    private void activate() {
-        String institution = institutionInput.getText().toString().trim();
-        String timezone = timezoneInput.getText().toString().trim();
-        if (institution.isEmpty()) {
-            institutionInput.setError("Enter your college or university.");
-            return;
-        }
-        if (!CustomTimetableStore.hasEntries(preferences)) {
-            Toast.makeText(this, "Add at least one class before activating.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        boolean hasGroupSpecificClasses = false;
-        for (CustomTimetableStore.Entry entry : CustomTimetableStore.entries(preferences)) {
-            if (!entry.group.isEmpty()) {
-                hasGroupSpecificClasses = true;
-                break;
+        section("SAVED CLASSES");
+        for (String day : CustomTimetableStore.DAYS) {
+            for (CustomTimetableStore.Entry entry : entries) {
+                if (!day.equals(entry.day)) continue;
+                LinearLayout row = card();
+                addTo(row, label(entry.start + "–" + entry.end + "   " + entry.subject,
+                        12, 0xFFF5F8FC, true));
+                String details = detail(entry);
+                if (!details.isEmpty()) addTo(row, label(details, 9, 0xFF9DAABD, false));
+                TextView edit = label("Edit", 9, 0xFF8BF0BE, true);
+                edit.setGravity(Gravity.RIGHT);
+                edit.setOnClickListener(v -> showManualEntry(entry));
+                addTo(row, edit);
+                content.addView(row, sectionParams(0, 5));
             }
         }
-        if (hasGroupSpecificClasses
-                && "ALL".equalsIgnoreCase(CustomTimetableStore.selectedGroup(preferences))) {
-            Toast.makeText(this, "Choose your student group before activating the timetable.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        try {
-            java.time.ZoneId.of(timezone.isEmpty()
-                    ? java.time.ZoneId.systemDefault().getId() : timezone);
-            syncMetadata();
-            CustomTimetableStore.setMetadata(preferences, institution,
-                    programmeInput.getText().toString(), termInput.getText().toString(),
-                    timezone.isEmpty() ? java.time.ZoneId.systemDefault().getId() : timezone,
-                    collectGroups());
-            preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
-                    .remove("roll_number").remove("division").apply();
-            NotificationScheduler.scheduleUpcoming(this);
-            NextClassWidgetProvider.refreshAll(this);
-            LiveStatusReceiver.updateNow(this);
-            Toast.makeText(this, "Your custom timetable is now active.", Toast.LENGTH_LONG).show();
-            setResult(RESULT_OK);
-            finish();
-        } catch (Exception error) {
-            timezoneInput.setError("Use a valid time zone such as Asia/Kolkata.");
-        }
-    }
-
-    private void syncMetadata() {
-        String timezone = timezoneInput.getText().toString().trim();
-        CustomTimetableStore.setMetadata(preferences,
-                institutionInput.getText().toString(),
-                programmeInput.getText().toString(),
-                termInput.getText().toString(),
-                timezone.isEmpty() ? java.time.ZoneId.systemDefault().getId() : timezone,
-                collectGroups());
-    }
-
-    private List<String> collectGroups() {
-        List<String> values = new ArrayList<>();
-        String raw = groupsInput.getText().toString();
-        for (String part : raw.split(",")) addGroup(values, part);
-        for (CustomTimetableStore.Entry entry : CustomTimetableStore.entries(preferences)) {
-            addGroup(values, entry.group);
-        }
-        return values;
-    }
-
-    private void addGroup(List<String> values, String raw) {
-        String group = raw == null ? "" : raw.trim();
-        if (group.isEmpty() || "ALL".equalsIgnoreCase(group)) return;
-        for (String existing : values) if (existing.equalsIgnoreCase(group)) return;
-        values.add(group);
     }
 
     private void pickFile() {
@@ -385,20 +258,88 @@ public final class CustomTimetableActivity extends ComponentActivity {
         String name = displayName(uri).toLowerCase(Locale.ENGLISH);
         if ((mime != null && (mime.startsWith("text/") || mime.contains("csv")))
                 || name.endsWith(".csv") || name.endsWith(".txt") || name.endsWith(".tsv")) {
-            readTextFile(uri);
+            importText(uri);
         } else if ("application/pdf".equals(mime) || name.endsWith(".pdf")) {
-            readPdf(uri);
+            importWithAi(uri, "application/pdf");
         } else if ((mime != null && mime.startsWith("image/"))
                 || name.endsWith(".jpg") || name.endsWith(".jpeg")
                 || name.endsWith(".png") || name.endsWith(".webp")) {
-            readImage(uri);
+            importWithAi(uri, mime == null ? "image/jpeg" : mime);
         } else {
-            Toast.makeText(this, "Supported formats: PDF, JPG, PNG, WEBP, CSV and TXT.",
-                    Toast.LENGTH_LONG).show();
+            showStatus("This file type isn't supported yet. Choose a PDF, photo, CSV or TXT.");
         }
     }
 
-    private void readTextFile(Uri uri) {
+    private void importWithAi(Uri uri, String mime) {
+        setLoading(true, "Reading the table, connecting its legend and rebuilding your week…");
+        TimetableAiExtractor.extract(this, uri, mime, new TimetableAiExtractor.Callback() {
+            @Override public void onSuccess(JSONObject result) {
+                setLoading(false, "");
+                try {
+                    buildDraft(result);
+                    if (draftEntries.isEmpty()) {
+                        showStatus("No complete classes were found. Try the original PDF or a sharper image.");
+                        return;
+                    }
+                    buildScreen();
+                } catch (Exception error) {
+                    showStatus("I couldn't validate the timetable. Try a clearer image or PDF.");
+                }
+            }
+            @Override public void onError(String message) {
+                setLoading(false, "");
+                showStatus(message);
+            }
+        });
+    }
+
+    private void buildDraft(JSONObject result) {
+        draftEntries.clear();
+        draftGroups.clear();
+        draftInstitution = result.optString("institution", "");
+        draftProgramme = result.optString("programme", "");
+        draftTerm = result.optString("term", "");
+        draftTimezone = result.optString("timezone", "");
+        draftSource = result.optString("source", "");
+
+        JSONArray groups = result.optJSONArray("groups");
+        if (groups != null) for (int i = 0; i < groups.length(); i++) {
+            addGroup(draftGroups, groups.optString(i, ""));
+        }
+
+        JSONArray rows = result.optJSONArray("entries");
+        if (rows == null) return;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String day = CustomTimetableStore.normalizeDay(row.optString("day", ""));
+            String start = CustomTimetableStore.normalizeTime(row.optString("start", ""));
+            String end = CustomTimetableStore.normalizeTime(row.optString("end", ""));
+            String subject = row.optString("subject", "").trim();
+            if (day.isEmpty() || subject.isEmpty() || !validTimeRange(start, end)) continue;
+
+            String code = row.optString("courseCode", row.optString("code", ""));
+            String group = row.optString("group", "");
+            TimetableData.Kind kind = parseKind(row.optString("kind", "CLASS"));
+            String recurrence = row.optString("recurrence", "WEEKLY");
+            CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                    "", day, start, end, subject, code,
+                    row.optString("teacher", ""), row.optString("room", ""),
+                    group, kind, recurrence);
+            if (CustomTimetableStore.validate(entry).isEmpty()) {
+                draftEntries.add(entry);
+                addGroup(draftGroups, entry.group);
+            }
+        }
+        draftEntries.sort((a, b) -> {
+            int dayCompare = Integer.compare(
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
+            return dayCompare != 0 ? dayCompare : a.start.compareTo(b.start);
+        });
+    }
+
+    private void importText(Uri uri) {
         try (InputStream input = getContentResolver().openInputStream(uri);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             if (input == null) throw new IllegalStateException("Could not open the selected file.");
@@ -406,131 +347,147 @@ public final class CustomTimetableActivity extends ComponentActivity {
             int count, total = 0;
             while ((count = input.read(buffer)) != -1) {
                 total += count;
-                if (total > MAX_TEXT_BYTES) throw new IllegalStateException("File is larger than 1.5 MB.");
+                if (total > MAX_TEXT_BYTES) throw new IllegalStateException("The text file is larger than 1.5 MB.");
                 output.write(buffer, 0, count);
             }
-            handleExtractedText(new String(output.toByteArray(), StandardCharsets.UTF_8),
-                    "CSV / text file");
-        } catch (Exception error) {
-            showError(error);
-        }
-    }
-
-    private void readImage(Uri uri) {
-        TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-        try {
-            recognizer.process(InputImage.fromFilePath(this, uri))
-                    .addOnSuccessListener(this, result -> {
-                        recognizer.close();
-                        handleExtractedText(result.getText(), "Timetable image OCR");
-                    })
-                    .addOnFailureListener(this, error -> {
-                        recognizer.close();
-                        showError(error);
-                    });
-        } catch (Exception error) {
-            recognizer.close();
-            showError(error);
-        }
-    }
-
-    private void readPdf(Uri uri) {
-        TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-        List<Bitmap> bitmaps = new ArrayList<>();
-        try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(uri, "r")) {
-            if (descriptor == null) throw new IllegalStateException("Could not open the selected PDF.");
-            PdfRenderer renderer = new PdfRenderer(descriptor);
-            int pageCount = Math.min(renderer.getPageCount(), MAX_PDF_PAGES);
-            List<Task<Text>> tasks = new ArrayList<>();
-
-            for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
-                PdfRenderer.Page page = renderer.openPage(pageIndex);
-                int scale = Math.max(1, Math.min(2, 1400 / Math.max(1, page.getWidth())));
-                Bitmap bitmap = Bitmap.createBitmap(
-                        Math.max(1, page.getWidth() * scale),
-                        Math.max(1, page.getHeight() * scale),
-                        Bitmap.Config.ARGB_8888);
-                Matrix matrix = new Matrix();
-                matrix.setScale(scale, scale);
-                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-                page.close();
-                bitmaps.add(bitmap);
-                tasks.add(recognizer.process(InputImage.fromBitmap(bitmap, 0)));
-            }
-            renderer.close();
-
-            if (tasks.isEmpty()) throw new IllegalStateException("The PDF has no pages to read.");
-            Tasks.whenAllSuccess(tasks).addOnSuccessListener(this, values -> {
-                StringBuilder extracted = new StringBuilder();
-                for (Object value : values) {
-                    if (value instanceof Text) extracted.append(((Text) value).getText()).append("\n");
-                }
-                recycle(bitmaps);
-                recognizer.close();
-                handleExtractedText(extracted.toString(),
-                        "PDF OCR (" + pageCount + " page(s) scanned)");
-            }).addOnFailureListener(this, error -> {
-                recycle(bitmaps);
-                recognizer.close();
-                showError(error);
-            });
-        } catch (Exception error) {
-            recycle(bitmaps);
-            recognizer.close();
-            showError(error);
-        }
-    }
-
-    private void recycle(List<Bitmap> bitmaps) {
-        for (Bitmap bitmap : bitmaps) if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
-        bitmaps.clear();
-    }
-
-    private void handleExtractedText(String source, String origin) {
-        List<CustomTimetableImportParser.ParsedEntry> rows =
-                CustomTimetableImportParser.parse(source);
-        if (!rows.isEmpty()) {
-            int added = 0;
-            int rejected = 0;
-            for (CustomTimetableImportParser.ParsedEntry row : rows) {
-                TimetableData.Kind kind = parseKind(row.kind);
+            List<CustomTimetableImportParser.ParsedEntry> parsed =
+                    CustomTimetableImportParser.parse(new String(output.toByteArray(), StandardCharsets.UTF_8));
+            draftEntries.clear();
+            draftGroups.clear();
+            for (CustomTimetableImportParser.ParsedEntry item : parsed) {
                 CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
-                        "", row.day, row.start, row.end, row.subject, "",
-                        row.teacher, row.room, row.group, kind);
-                if (CustomTimetableStore.putEntry(preferences, entry).isEmpty()) added++;
-                else rejected++;
+                        "", item.day, item.start, item.end, item.subject, "",
+                        item.teacher, item.room, item.group, parseKind(item.kind));
+                if (CustomTimetableStore.validate(entry).isEmpty()) {
+                    draftEntries.add(entry);
+                    addGroup(draftGroups, entry.group);
+                }
             }
-            syncMetadata();
-            refreshGroups();
-            renderEntries();
-            NotificationScheduler.scheduleUpcoming(this);
-            NextClassWidgetProvider.refreshAll(this);
-            String message = added + " class row(s) imported.";
-            if (rejected > 0) message += " " + rejected + " row(s) need correction.";
-            message += " Review the entries below before using the timetable.";
-            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-        } else {
-            String preview = source == null ? "" : source.trim();
-            if (preview.length() > 5500) preview = preview.substring(0, 5500) + "\n…";
-            if (preview.isEmpty()) preview = "No readable text was detected.";
-            new AlertDialog.Builder(this)
-                    .setTitle(origin + " captured")
-                    .setMessage("The file was read, but its table layout could not be mapped safely "
-                            + "to day / start / end / subject. No classes were guessed. You can add "
-                            + "the rows manually, or use a CSV with columns "
-                            + "day,start,end,subject,teacher,room,group,type.\n\n"
-                            + "Extracted text:\n" + preview)
-                    .setPositiveButton("Add a class", (dialog, which) -> showEntryDialog(null))
-                    .setNegativeButton("Close", null)
-                    .show();
+            draftInstitution = CustomTimetableStore.institution(preferences);
+            draftProgramme = CustomTimetableStore.programme(preferences);
+            draftTerm = CustomTimetableStore.term(preferences);
+            draftTimezone = CustomTimetableStore.zone(preferences).getId();
+            if (draftEntries.isEmpty()) {
+                showStatus("This CSV/TXT doesn't contain rows with day, start, end and subject columns.");
+                return;
+            }
+            buildScreen();
+        } catch (Exception error) {
+            showStatus(error.getMessage() == null ? "Could not read that file." : error.getMessage());
         }
     }
 
-    private TimetableData.Kind parseKind(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return TimetableData.Kind.CLASS;
-        String normalized = raw.trim().toUpperCase(Locale.ENGLISH).replace(' ', '_');
-        try { return TimetableData.Kind.valueOf(normalized); }
-        catch (Exception ignored) { return TimetableData.Kind.CLASS; }
+    private void activateDraft() {
+        if (draftEntries.isEmpty()) {
+            showStatus("No complete classes are ready to activate.");
+            return;
+        }
+        boolean groupSpecific = false;
+        for (CustomTimetableStore.Entry entry : draftEntries) {
+            if (!entry.group.isEmpty()) { groupSpecific = true; break; }
+        }
+        if (groupSpecific && (groupSpinner == null
+                || groupSpinner.getSelectedItem() == null
+                || "ALL".equalsIgnoreCase(groupSpinner.getSelectedItem().toString()))) {
+            List<String> options = new ArrayList<>(draftGroups);
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose your group")
+                    .setMessage("This timetable contains subgroup-specific practicals. Which group should NextBell use?")
+                    .setItems(options.toArray(new String[0]), (dialog, which) -> {
+                        CustomTimetableStore.setSelectedGroup(preferences, options.get(which));
+                        saveAndActivate();
+                    }).setNegativeButton("Cancel", null).show();
+            return;
+        }
+        if (groupSpinner != null && groupSpinner.getSelectedItem() != null) {
+            CustomTimetableStore.setSelectedGroup(preferences, groupSpinner.getSelectedItem().toString());
+        } else {
+            CustomTimetableStore.setSelectedGroup(preferences, "ALL");
+        }
+        saveAndActivate();
+    }
+
+    private void saveAndActivate() {
+        String timezone = draftTimezone.trim().isEmpty()
+                ? ZoneId.systemDefault().getId() : draftTimezone.trim();
+        try { ZoneId.of(timezone); }
+        catch (Exception error) { timezone = ZoneId.systemDefault().getId(); }
+
+        List<String> allGroups = new ArrayList<>(draftGroups);
+        for (CustomTimetableStore.Entry entry : draftEntries) addGroup(allGroups, entry.group);
+        String institution = draftInstitution.trim().isEmpty()
+                ? "My college" : draftInstitution.trim();
+        CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,
+                draftTerm, timezone, allGroups);
+
+        String error = CustomTimetableStore.replaceEntries(preferences, draftEntries);
+        if (!error.isEmpty()) {
+            showStatus(error);
+            return;
+        }
+        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
+                .remove("roll_number").remove("division").apply();
+        NotificationScheduler.scheduleUpcoming(this);
+        NextClassWidgetProvider.refreshAll(this);
+        LiveStatusReceiver.updateNow(this);
+        draftEntries.clear();
+        draftGroups.clear();
+        Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
+                Toast.LENGTH_LONG).show();
+        setResult(RESULT_OK);
+        buildScreen();
+    }
+
+    private void showManualEntry(CustomTimetableStore.Entry old) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
+        EditText subject = field("Subject / activity");
+        EditText start = field("Start time, e.g. 09:00");
+        EditText end = field("End time, e.g. 10:00");
+        EditText teacher = field("Teacher (optional)");
+        EditText room = field("Room (optional)");
+        EditText group = field("Group / batch (optional)");
+        if (old != null) {
+            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            subject.setText(old.subject); start.setText(old.start); end.setText(old.end);
+            teacher.setText(old.teacher); room.setText(old.room); group.setText(old.group);
+        } else { start.setText("09:00"); end.setText("10:00"); }
+        addTo(form, day); addTo(form, subject); addTo(form, start);
+        addTo(form, end); addTo(form, teacher); addTo(form, room); addTo(form, group);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(old == null ? "Add class" : "Edit class")
+                .setView(form).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                            old == null ? "" : old.id,
+                            day.getSelectedItem().toString(), start.getText().toString(),
+                            end.getText().toString(), subject.getText().toString(), "",
+                            teacher.getText().toString(), room.getText().toString(),
+                            group.getText().toString(), TimetableData.Kind.CLASS);
+                    String error = CustomTimetableStore.putEntry(preferences, entry);
+                    if (!error.isEmpty()) { Toast.makeText(this, error, Toast.LENGTH_LONG).show(); return; }
+                    dialog.dismiss();
+                    buildScreen();
+                }));
+        dialog.show();
+    }
+
+    private void setLoading(boolean loading, String message) {
+        if (progress != null) progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+        if (importStatus != null) importStatus.setText(message);
+    }
+
+    private void showStatus(String message) {
+        if (importStatus != null) {
+            importStatus.setText(message);
+            importStatus.setTextColor(0xFFFFC47A);
+        } else {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        }
     }
 
     private String displayName(Uri uri) {
@@ -544,26 +501,42 @@ public final class CustomTimetableActivity extends ComponentActivity {
         return uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment();
     }
 
-    private void showError(Exception error) {
-        String message = error.getLocalizedMessage();
-        Toast.makeText(this, "Import failed: " +
-                (message == null ? error.getClass().getSimpleName() : message),
-                Toast.LENGTH_LONG).show();
+    private TimetableData.Kind parseKind(String raw) {
+        String value = raw == null ? "" : raw.trim().toUpperCase(Locale.ENGLISH).replace(' ', '_');
+        if (value.contains("LUNCH")) return TimetableData.Kind.LUNCH;
+        if (value.contains("LIBRARY")) return TimetableData.Kind.LIBRARY;
+        if (value.contains("BREAK") || value.contains("SPORT") || value.contains("OFFICE")) return TimetableData.Kind.SHORT_BREAK;
+        if (value.contains("PRACTICAL") || value.contains("LAB")) return TimetableData.Kind.PRACTICAL;
+        if (value.contains("TUTORIAL")) return TimetableData.Kind.TUTORIAL;
+        try { return TimetableData.Kind.valueOf(value); }
+        catch (Exception ignored) { return TimetableData.Kind.CLASS; }
     }
 
-    private void showError(Throwable error) {
-        String message = error.getLocalizedMessage();
-        Toast.makeText(this, "Import failed: " +
-                (message == null ? error.getClass().getSimpleName() : message),
-                Toast.LENGTH_LONG).show();
+    private boolean validTimeRange(String start, String end) {
+        try { return java.time.LocalTime.parse(start).isBefore(java.time.LocalTime.parse(end)); }
+        catch (Exception ignored) { return false; }
     }
 
-    private String entryDetails(CustomTimetableStore.Entry entry) {
-        String value = entry.kind.name().replace('_', ' ');
-        if (!entry.teacher.isEmpty()) value += " · " + entry.teacher;
-        if (!entry.room.isEmpty()) value += " · " + entry.room;
-        if (!entry.group.isEmpty()) value += " · " + entry.group;
+    private int countDays(List<CustomTimetableStore.Entry> entries) {
+        List<String> days = new ArrayList<>();
+        for (CustomTimetableStore.Entry entry : entries) if (!days.contains(entry.day)) days.add(entry.day);
+        return days.size();
+    }
+
+    private String detail(CustomTimetableStore.Entry entry) {
+        String value = entry.code;
+        if (!entry.teacher.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.teacher;
+        if (!entry.room.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.room;
+        if (!entry.group.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.group;
         return value;
+    }
+
+    private void addGroup(List<String> groups, String raw) {
+        if (raw == null) return;
+        String group = raw.trim();
+        if (group.isEmpty() || "ALL".equalsIgnoreCase(group)) return;
+        for (String current : groups) if (current.equalsIgnoreCase(group)) return;
+        groups.add(group);
     }
 
     private Spinner spinner(List<String> values) {
@@ -581,7 +554,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         view.setSingleLine(true);
         view.setTextSize(14);
         view.setPadding(dp(12), dp(5), dp(12), dp(5));
-        view.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(50)));
+        view.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         return view;
     }
 
@@ -598,7 +571,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private TextView action(String value, boolean primary) {
         TextView view = label(value, 13, primary ? 0xFF09131E : 0xFFF5F8FC, true);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(12), dp(10), dp(12), dp(10));
+        view.setPadding(dp(14), dp(13), dp(14), dp(13));
         view.setBackgroundColor(primary ? 0xFF8BF0BE : 0xFF1A2635);
         view.setClickable(true);
         view.setFocusable(true);
@@ -607,36 +580,32 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
     private void section(String value) {
         TextView heading = label(value, 10, 0xFF8BF0BE, true);
-        heading.setPadding(0, dp(19), 0, dp(7));
+        heading.setPadding(0, dp(17), 0, dp(8));
         content.addView(heading);
     }
 
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(14), dp(12), dp(14), dp(12));
+        view.setPadding(dp(14), dp(13), dp(14), dp(13));
         view.setBackgroundColor(0xFF111A27);
         return view;
     }
 
     private void addTo(LinearLayout parent, View child) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, dp(4), 0, dp(4));
+        params.setMargins(0, dp(3), 0, dp(3));
         parent.addView(child, params);
-    }
-
-    private LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(-1, -2);
     }
 
     private LinearLayout.LayoutParams sectionParams(int left, int bottom) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, dp(4), 0, dp(bottom));
+        params.setMargins(0, dp(3), 0, dp(bottom));
         return params;
     }
 
-    private String join(List<String> values) {
-        return values == null ? "" : String.join(", ", values);
+    private String safe(String value, String fallback) {
+        return value == null || value.trim().isEmpty() ? fallback : value.trim();
     }
 
     private int dp(int value) {
