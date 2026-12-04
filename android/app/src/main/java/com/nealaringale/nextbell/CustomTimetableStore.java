@@ -198,12 +198,21 @@ public final class CustomTimetableStore {
             if (rule == null) continue;
             java.math.BigInteger first = numericValue(rule.optString("rangeStart", ""));
             java.math.BigInteger last = numericValue(rule.optString("rangeEnd", ""));
-            if (first != null && last != null && first.compareTo(last) <= 0
-                    && value.compareTo(first) >= 0 && value.compareTo(last) <= 0) {
+            if (isIdentifierInRange(identifier, rule.optString("rangeStart", ""),
+                    rule.optString("rangeEnd", ""))) {
                 return rule.optString("label", rule.optString("id", "")).trim();
             }
         }
         return "";
+    }
+
+    public static boolean isIdentifierInRange(String identifier, String rangeStart, String rangeEnd) {
+        java.math.BigInteger value = numericValue(identifier);
+        java.math.BigInteger first = numericValue(rangeStart);
+        java.math.BigInteger last = numericValue(rangeEnd);
+        return value != null && first != null && last != null
+                && first.compareTo(last) <= 0
+                && value.compareTo(first) >= 0 && value.compareTo(last) <= 0;
     }
 
     private static java.math.BigInteger numericValue(String raw) {
