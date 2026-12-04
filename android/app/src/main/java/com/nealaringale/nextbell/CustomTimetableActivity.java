@@ -436,7 +436,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             }
             return;
         }
-        CustomTimetableStore.setSelectedGroup(preferences, matched);
+        // Keep this selection inside the pending draft. Persist it only on activation.
         if (groupSpinner != null && groupSpinner.getAdapter() != null) {
             for (int i = 0; i < groupSpinner.getAdapter().getCount(); i++) {
                 if (matched.equalsIgnoreCase(groupSpinner.getAdapter().getItem(i).toString())) {
