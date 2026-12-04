@@ -52,8 +52,21 @@ public final class CustomTimetableImportParser {
 
         if (lines.length > 0) {
             String[] header = splitDelimited(lines[0]);
-            String joined = String.join(" ", header).toLowerCase(Locale.ENGLISH);
-            if (joined.contains("day") || joined.contains("subject") || joined.contains("start")) {
+            boolean hasHeader = false;
+            for (String cell : header) {
+                String candidate = cell.trim().toLowerCase(Locale.ENGLISH)
+                        .replace("_", "").replace(" ", "");
+                if (candidate.equals("day") || candidate.equals("weekday")
+                        || candidate.equals("start") || candidate.equals("from")
+                        || candidate.equals("starttime") || candidate.equals("end")
+                        || candidate.equals("to") || candidate.equals("endtime")
+                        || candidate.equals("subject") || candidate.equals("course")
+                        || candidate.equals("activity")) {
+                    hasHeader = true;
+                    break;
+                }
+            }
+            if (hasHeader) {
                 for (int i = 0; i < header.length; i++) {
                     String key = header[i].trim().toLowerCase(Locale.ENGLISH)
                             .replace("_", "").replace(" ", "");
