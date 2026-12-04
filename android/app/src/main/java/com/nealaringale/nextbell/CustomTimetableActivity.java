@@ -185,7 +185,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         for (CustomTimetableStore.Entry entry : entries) {
             LinearLayout row = card();
             TextView heading = label(entry.day + "  ·  " + entry.start + "–" + entry.end
-                    + "\\n" + entry.subject, 13, 0xFFF5F8FC, true);
+                    + "\n" + entry.subject, 13, 0xFFF5F8FC, true);
             TextView details = label(entryDetails(entry), 10, 0xFF9DAABD, false);
             details.setPadding(0, dp(5), 0, dp(8));
             addTo(row, heading);
@@ -323,7 +323,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     programmeInput.getText().toString(), termInput.getText().toString(),
                     timezone.isEmpty() ? java.time.ZoneId.systemDefault().getId() : timezone,
                     collectGroups());
-            preferences.edit().putString("college_id", CollegeCatalog.CUSTOM).apply();
+            preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
+                    .remove("roll_number").remove("division").apply();
             NotificationScheduler.scheduleUpcoming(this);
             NextClassWidgetProvider.refreshAll(this);
             LiveStatusReceiver.updateNow(this);
@@ -462,7 +463,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             Tasks.whenAllSuccess(tasks).addOnSuccessListener(this, values -> {
                 StringBuilder extracted = new StringBuilder();
                 for (Object value : values) {
-                    if (value instanceof Text) extracted.append(((Text) value).getText()).append("\\n");
+                    if (value instanceof Text) extracted.append(((Text) value).getText()).append("\n");
                 }
                 recycle(bitmaps);
                 recognizer.close();
@@ -510,7 +511,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         } else {
             String preview = source == null ? "" : source.trim();
-            if (preview.length() > 5500) preview = preview.substring(0, 5500) + "\\n…";
+            if (preview.length() > 5500) preview = preview.substring(0, 5500) + "\n…";
             if (preview.isEmpty()) preview = "No readable text was detected.";
             new AlertDialog.Builder(this)
                     .setTitle(origin + " captured")
