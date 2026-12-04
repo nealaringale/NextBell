@@ -102,9 +102,13 @@ dependencies {
     // On-device OCR for timetable photographs and scanned PDF pages.
     implementation "com.google.mlkit:text-recognition:16.0.1"
 
-    implementation platform("com.google.firebase:firebase-bom:35.1.0")
+    implementation platform("com.google.firebase:firebase-bom:35.2.0")
     implementation "com.google.firebase:firebase-auth"
     implementation "com.google.firebase:firebase-firestore"
+    implementation "com.google.firebase:firebase-ai"
+    implementation "com.google.firebase:firebase-appcheck-playintegrity"
+    implementation "com.google.firebase:firebase-appcheck-debug"
+    implementation "com.google.guava:guava:31.0.1-android"
 
     testImplementation "junit:junit:4.13.2"
 }
