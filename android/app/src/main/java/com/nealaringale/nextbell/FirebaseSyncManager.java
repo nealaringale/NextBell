@@ -457,14 +457,12 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             String name = profile.optString("name", "");
             if (!name.trim().isEmpty()) editor.putString("name", name);
             int roll = profile.optInt("rollNo", profile.optInt("roll_number", 0));
-            if (roll > 0 && roll <= 999) editor.putInt("roll_number", roll);
             String collegeId = CollegeCatalog.normalize(
                     profile.optString("collegeId", CollegeCatalog.NMIET));
             editor.putString("college_id", collegeId);
             if (CollegeCatalog.CUSTOM.equals(collegeId)) {
                 editor.remove("roll_number").remove("division");
             } else {
-                int roll = profile.optInt("rollNo", profile.optInt("roll_number", 0));
                 if (roll > 0 && roll <= 999) editor.putInt("roll_number", roll);
                 String division = profile.optString("division", "B").trim()
                         .toUpperCase(java.util.Locale.ENGLISH);
