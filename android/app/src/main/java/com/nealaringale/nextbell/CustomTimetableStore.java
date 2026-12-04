@@ -1,0 +1,345 @@
+package com.nealaringale.nextbell;
+
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** User-owned timetable data, independent of any built-in college schedule. */
+public final class CustomTimetableStore {
+    public static final String PREF_KEY = "custom_timetable_v1";
+    public static final String GROUP_KEY = "custom_timetable_group";
+    public static final String[] DAYS = {
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+    };
+
+    private CustomTimetableStore() {}
+
+    public static final class Entry {
+        public final String id, day, start, end, subject, code, teacher, room, group;
+        public final TimetableData.Kind kind;
+
+        public Entry(String id, String day, String start, String end, String subject,
+                     String code, String teacher, String room, String group,
+                     TimetableData.Kind kind) {
+            this.id = blank(id) ? "custom-" + UUID.randomUUID() : id.trim();
+            this.day = normalizeDay(day);
+            this.start = normalizeTime(start);
+            this.end = normalizeTime(end);
+            this.subject = clean(subject);
+            this.code = clean(code);
+            this.teacher = clean(teacher);
+            this.room = clean(room);
+            this.group = normalizeGroup(group);
+            this.kind = kind == null ? TimetableData.Kind.CLASS : kind;
+        }
+
+        public TimetableData.ClassItem toClassItem() {
+            return new TimetableData.ClassItem(id, start, end, subject, code, teacher,
+                    room, group, group.isEmpty() ? "COMMON" : group, kind);
+        }
+
+        JSONObject toJson() throws Exception {
+            JSONObject value = new JSONObject();
+            value.put("id", id);
+            value.put("day", day);
+            value.put("start", start);
+            value.put("end", end);
+            value.put("subject", subject);
+            value.put("code", code);
+            value.put("teacher", teacher);
+            value.put("room", room);
+            value.put("group", group);
+            value.put("kind", kind.name());
+            return value;
+        }
+    }
+
+    public static JSONObject load(SharedPreferences prefs) {
+        if (prefs == null) return new JSONObject();
+        try {
+            JSONObject value = new JSONObject(prefs.getString(PREF_KEY, "{}"));
+            if (value.optInt("schemaVersion", 0) == 1) return value;
+        } catch (Exception ignored) {}
+        return new JSONObject();
+    }
+
+    public static JSONObject ensure(SharedPreferences prefs) {
+        JSONObject value = load(prefs);
+        try {
+            value.put("schemaVersion", 1);
+            if (!value.has("id")) value.put("id", "timetable-" + UUID.randomUUID());
+            if (!value.has("institution")) value.put("institution", "");
+            if (!value.has("programme")) value.put("programme", "");
+            if (!value.has("term")) value.put("term", "");
+            if (!value.has("timezone")) value.put("timezone", ZoneId.systemDefault().getId());
+            if (!value.has("groups")) value.put("groups", new JSONArray());
+            if (!value.has("entries")) value.put("entries", new JSONArray());
+            if (!value.has("updatedAtMs")) value.put("updatedAtMs", System.currentTimeMillis());
+            save(prefs, value);
+        } catch (Exception ignored) {}
+        return value;
+    }
+
+    public static void save(SharedPreferences prefs, JSONObject value) {
+        if (prefs == null || value == null) return;
+        try {
+            value.put("schemaVersion", 1);
+            value.put("updatedAtMs", System.currentTimeMillis());
+            prefs.edit().putString(PREF_KEY, value.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static void setMetadata(SharedPreferences prefs, String institution,
+                                   String programme, String term, String timezone,
+                                   List<String> groups) {
+        JSONObject value = ensure(prefs);
+        try {
+            ZoneId zone = ZoneId.of(blank(timezone)
+                    ? ZoneId.systemDefault().getId() : timezone.trim());
+            JSONArray groupArray = new JSONArray();
+            if (groups != null) {
+                for (String raw : groups) {
+                    String group = normalizeGroup(raw);
+                    if (!group.isEmpty() && !containsIgnoreCase(groupArray, group)) {
+                        groupArray.put(group);
+                    }
+                }
+            }
+            value.put("institution", clean(institution));
+            value.put("programme", clean(programme));
+            value.put("term", clean(term));
+            value.put("timezone", zone.getId());
+            value.put("groups", groupArray);
+        } catch (Exception ignored) {}
+        save(prefs, value);
+    }
+
+    public static String institution(SharedPreferences prefs) { return load(prefs).optString("institution", ""); }
+    public static String programme(SharedPreferences prefs) { return load(prefs).optString("programme", ""); }
+    public static String term(SharedPreferences prefs) { return load(prefs).optString("term", ""); }
+
+    public static ZoneId zone(SharedPreferences prefs) {
+        try {
+            return ZoneId.of(load(prefs).optString("timezone", ZoneId.systemDefault().getId()));
+        } catch (Exception ignored) {
+            return ZoneId.systemDefault();
+        }
+    }
+
+    public static List<String> groups(SharedPreferences prefs) {
+        List<String> result = new ArrayList<>();
+        JSONArray values = load(prefs).optJSONArray("groups");
+        if (values != null) for (int i = 0; i < values.length(); i++) {
+            String group = normalizeGroup(values.optString(i, ""));
+            if (!group.isEmpty() && !containsIgnoreCase(result, group)) result.add(group);
+        }
+        return result;
+    }
+
+    public static String selectedGroup(SharedPreferences prefs) {
+        String value = prefs == null ? "ALL" : prefs.getString(GROUP_KEY, "ALL");
+        return blank(value) ? "ALL" : value.trim();
+    }
+
+    public static void setSelectedGroup(SharedPreferences prefs, String group) {
+        if (prefs != null) prefs.edit().putString(GROUP_KEY, blank(group) ? "ALL" : group.trim()).apply();
+    }
+
+    public static String groupLabel(SharedPreferences prefs) {
+        String group = selectedGroup(prefs);
+        return "ALL".equalsIgnoreCase(group) ? "All groups" : "Group " + group;
+    }
+
+    public static boolean hasEntries(SharedPreferences prefs) {
+        JSONArray values = load(prefs).optJSONArray("entries");
+        return values != null && values.length() > 0;
+    }
+
+    public static List<Entry> entries(SharedPreferences prefs) {
+        List<Entry> result = new ArrayList<>();
+        JSONArray values = load(prefs).optJSONArray("entries");
+        if (values == null) return result;
+        for (int i = 0; i < values.length(); i++) {
+            Entry entry = fromJson(values.optJSONObject(i));
+            if (entry != null) result.add(entry);
+        }
+        result.sort(Comparator.comparing((Entry item) -> dayIndex(item.day))
+                .thenComparing(item -> item.start));
+        return result;
+    }
+
+    public static List<TimetableData.ClassItem> forDay(SharedPreferences prefs,
+                                                        String day, boolean filterGroup) {
+        String normalized = normalizeDay(day);
+        if (normalized.isEmpty()) return Collections.emptyList();
+        String selected = selectedGroup(prefs);
+        List<TimetableData.ClassItem> result = new ArrayList<>();
+        for (Entry entry : entries(prefs)) {
+            if (!normalized.equals(entry.day)) continue;
+            if (filterGroup && !entry.group.isEmpty() && !"ALL".equalsIgnoreCase(selected)
+                    && !entry.group.equalsIgnoreCase(selected)) continue;
+            result.add(entry.toClassItem());
+        }
+        result.sort(Comparator.comparing(item -> item.start));
+        return result;
+    }
+
+    public static String putEntry(SharedPreferences prefs, Entry entry) {
+        if (entry == null) return "Class details are missing.";
+        String error = validate(entry);
+        if (!error.isEmpty()) return error;
+
+        // Concurrent sessions can belong to separate groups. A common class
+        // overlaps every student's schedule and therefore conflicts with any
+        // class at the same time.
+        LocalTime start = LocalTime.parse(entry.start);
+        LocalTime end = LocalTime.parse(entry.end);
+        for (Entry current : entries(prefs)) {
+            if (current.id.equals(entry.id) || !current.day.equals(entry.day)) continue;
+            boolean sameAudience = current.group.isEmpty() || entry.group.isEmpty()
+                    || current.group.equalsIgnoreCase(entry.group);
+            if (!sameAudience) continue;
+            LocalTime otherStart = LocalTime.parse(current.start);
+            LocalTime otherEnd = LocalTime.parse(current.end);
+            if (start.isBefore(otherEnd) && otherStart.isBefore(end)) {
+                return "This class overlaps " + current.subject + " for the same group.";
+            }
+        }
+
+        JSONObject document = ensure(prefs);
+        JSONArray old = document.optJSONArray("entries");
+        JSONArray updated = new JSONArray();
+        try {
+            if (old != null) for (int i = 0; i < old.length(); i++) {
+                JSONObject row = old.optJSONObject(i);
+                if (row != null && !entry.id.equals(row.optString("id"))) updated.put(row);
+            }
+            updated.put(entry.toJson());
+            document.put("entries", updated);
+            save(prefs, document);
+            return "";
+        } catch (Exception ignored) {
+            return "Could not save this class.";
+        }
+    }
+
+    public static void removeEntry(SharedPreferences prefs, String id) {
+        JSONObject document = load(prefs);
+        JSONArray old = document.optJSONArray("entries");
+        JSONArray updated = new JSONArray();
+        if (old != null) for (int i = 0; i < old.length(); i++) {
+            JSONObject row = old.optJSONObject(i);
+            if (row != null && !id.equals(row.optString("id"))) updated.put(row);
+        }
+        try {
+            document.put("entries", updated);
+            save(prefs, document);
+        } catch (Exception ignored) {}
+    }
+
+    public static String validate(Entry entry) {
+        if (entry.day.isEmpty()) return "Choose a valid day.";
+        if (entry.subject.isEmpty()) return "Enter a subject or activity name.";
+        try {
+            LocalTime start = LocalTime.parse(entry.start);
+            LocalTime end = LocalTime.parse(entry.end);
+            if (!start.isBefore(end)) return "The end time must be later than the start time.";
+        } catch (Exception ignored) {
+            return "Use valid time values such as 09:30 or 1:30 PM.";
+        }
+        return "";
+    }
+
+    public static String normalizeDay(String value) {
+        if (value == null) return "";
+        switch (value.trim().toLowerCase(Locale.ENGLISH).replace(".", "")) {
+            case "mon": case "monday": return "Monday";
+            case "tue": case "tues": case "tuesday": return "Tuesday";
+            case "wed": case "wednesday": return "Wednesday";
+            case "thu": case "thur": case "thurs": case "thursday": return "Thursday";
+            case "fri": case "friday": return "Friday";
+            case "sat": case "saturday": return "Saturday";
+            case "sun": case "sunday": return "Sunday";
+            default: return "";
+        }
+    }
+
+    public static String normalizeTime(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim().toUpperCase(Locale.ENGLISH)
+                .replace('.', ':').replaceAll("\\s+", " ");
+        try {
+            boolean pm = value.endsWith(" PM");
+            boolean am = value.endsWith(" AM");
+            if (pm || am) value = value.substring(0, value.length() - 3).trim();
+            String[] parts = value.split(":");
+            int hour = Integer.parseInt(parts[0].trim());
+            int minute = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
+            if (am || pm) {
+                if (hour == 12) hour = 0;
+                if (pm) hour += 12;
+            }
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return raw.trim();
+            return String.format(Locale.ENGLISH, "%02d:%02d", hour, minute);
+        } catch (Exception ignored) {
+            return raw.trim();
+        }
+    }
+
+    private static Entry fromJson(JSONObject value) {
+        if (value == null) return null;
+        try {
+            TimetableData.Kind kind;
+            try { kind = TimetableData.Kind.valueOf(value.optString("kind", "CLASS")); }
+            catch (Exception ignored) { kind = TimetableData.Kind.CLASS; }
+            Entry entry = new Entry(value.optString("id", ""), value.optString("day", ""),
+                    value.optString("start", ""), value.optString("end", ""),
+                    value.optString("subject", ""), value.optString("code", ""),
+                    value.optString("teacher", ""), value.optString("room", ""),
+                    value.optString("group", ""), kind);
+            return validate(entry).isEmpty() ? entry : null;
+        } catch (Exception ignored) { return null; }
+    }
+
+    private static String normalizeGroup(String value) {
+        String group = clean(value);
+        if ("ALL".equalsIgnoreCase(group) || "COMMON".equalsIgnoreCase(group)) return "";
+        return group;
+    }
+    private static String clean(String value) { return value == null ? "" : value.trim(); }
+    private static boolean blank(String value) { return value == null || value.trim().isEmpty(); }
+    private static int dayIndex(String day) {
+        return Arrays.asList(DAYS).indexOf(day);
+    }
+    private static boolean containsIgnoreCase(JSONArray values, String target) {
+        for (int i = 0; i < values.length(); i++)
+            if (target.equalsIgnoreCase(values.optString(i, ""))) return true;
+        return false;
+    }
+    private static boolean containsIgnoreCase(List<String> values, String target) {
+        for (String value : values) if (target.equalsIgnoreCase(value)) return true;
+        return false;
+    }
+
+    public static List<TimetableData.ClassItem> forDay(String day) {
+        NextBellApplication app = NextBellApplication.getInstance();
+        if (app == null) return Collections.emptyList();
+        SharedPreferences prefs = app.getSharedPreferences("nextbell_profile", android.content.Context.MODE_PRIVATE);
+        return forDay(prefs, day, true);
+    }
+
+    public static String activeGroupLabel() {
+        NextBellApplication app = NextBellApplication.getInstance();
+        if (app == null) return "All groups";
+        return groupLabel(app.getSharedPreferences("nextbell_profile", android.content.Context.MODE_PRIVATE));
+    }
+}
