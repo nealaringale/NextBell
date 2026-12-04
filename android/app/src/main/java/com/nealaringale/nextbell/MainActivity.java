@@ -1086,7 +1086,15 @@ public class MainActivity extends ComponentActivity {
         weekDayTitle.setLetterSpacing(0.09f);
         selectedHeader.addView(weekDayTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView hours = text("08:20  →  15:30", 9, MUTED);
+        List<TimetableData.ClassItem> selectedDayClasses = CollegeScheduleData.forDay(
+                getCollegeId(), getDivision(), getRollNumber(),
+                weekSelectedDay, LocalDate.now(zone));
+        String hoursLabel = "No classes";
+        if (!selectedDayClasses.isEmpty()) {
+            hoursLabel = selectedDayClasses.get(0).start + "  →  "
+                    + selectedDayClasses.get(selectedDayClasses.size() - 1).end;
+        }
+        TextView hours = text(hoursLabel, 9, MUTED);
         selectedHeader.addView(hours);
         page.addView(selectedHeader);
 
