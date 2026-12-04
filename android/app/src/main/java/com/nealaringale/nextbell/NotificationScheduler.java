@@ -71,8 +71,7 @@ public final class NotificationScheduler {
 
         for (int offset = 0; offset < 15; offset++) {
             LocalDate date = today.plusDays(offset);
-            String day = CollegeCatalog.DYPIIT_PIMPRI.equals(collegeId)
-                    ? CollegeScheduleData.dayName(date) : dayName(date);
+            String day = CollegeScheduleData.dayName(date);
             if (day.isEmpty()) continue;
 
             // Refresh the persistent "next class" notification shortly after
