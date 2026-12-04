@@ -59,7 +59,10 @@ public final class CollegeScheduleData {
         if (date == null) return Collections.emptyList();
         String day = dayName(date);
         if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId))) {
-            return CustomTimetableStore.forDay(day);
+            return CustomTimetableStore.forDate(
+                    NextBellApplication.getInstance().getSharedPreferences(
+                            "nextbell_profile", android.content.Context.MODE_PRIVATE),
+                    date, true);
         }
         return TimetableData.forDivisionRollAndDay(division, rollNumber, day);
     }
