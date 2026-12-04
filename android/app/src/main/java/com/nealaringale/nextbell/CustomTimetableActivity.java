@@ -54,6 +54,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private String draftTerm = "";
     private String draftTimezone = "";
     private String draftSource = "";
+    private String draftSelectedGroup = "ALL";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -445,6 +446,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 }
             }
         }
+        draftSelectedGroup = matched;
         if (groupMatchStatus != null) {
             groupMatchStatus.setText("Matched automatically: " + matched);
             groupMatchStatus.setTextColor(0xFF8BF0BE);
@@ -471,15 +473,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     .setTitle("Choose your group")
                     .setMessage("This timetable contains subgroup-specific practicals. Which group should NextBell use?")
                     .setItems(options.toArray(new String[0]), (dialog, which) -> {
-                        CustomTimetableStore.setSelectedGroup(preferences, options.get(which));
+                        draftSelectedGroup = options.get(which);
                         saveAndActivate();
                     }).setNegativeButton("Cancel", null).show();
             return;
         }
         if (groupSpinner != null && groupSpinner.getSelectedItem() != null) {
-            CustomTimetableStore.setSelectedGroup(preferences, groupSpinner.getSelectedItem().toString());
-        } else {
-            CustomTimetableStore.setSelectedGroup(preferences, "ALL");
+            draftSelectedGroup = groupSpinner.getSelectedItem().toString();
+        } else if (draftSelectedGroup == null || draftSelectedGroup.trim().isEmpty()) {
+            draftSelectedGroup = "ALL";
         }
         saveAndActivate();
     }
@@ -494,15 +496,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
         for (CustomTimetableStore.Entry entry : draftEntries) addGroup(allGroups, entry.group);
         String institution = draftInstitution.trim().isEmpty()
                 ? "My college" : draftInstitution.trim();
-        CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,
-                draftTerm, timezone, allGroups);
-        CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
-
         String error = CustomTimetableStore.replaceEntries(preferences, draftEntries);
         if (!error.isEmpty()) {
             showStatus(error);
             return;
         }
+        CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,
+                draftTerm, timezone, allGroups);
+        CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
+        CustomTimetableStore.setSelectedGroup(preferences, draftSelectedGroup);
         preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
                 .remove("roll_number").remove("division").apply();
         NotificationScheduler.scheduleUpcoming(this);
@@ -511,6 +513,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftEntries.clear();
         draftGroups.clear();
         draftGroupRules = new JSONArray();
+        draftSelectedGroup = "ALL";
         Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
                 Toast.LENGTH_LONG).show();
         setResult(RESULT_OK);
