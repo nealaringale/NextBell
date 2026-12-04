@@ -46,7 +46,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
                 prefs.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
         if (roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) return;
         ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
-                ? CustomTimetableStore.zone(prefs) : activeZone;
+                ? CustomTimetableStore.zone(prefs) : ZONE;
 
         NotificationScheduler.ensureLiveChannel(context);
 
