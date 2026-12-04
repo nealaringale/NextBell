@@ -5,7 +5,7 @@ on:
     branches: ["main", "feature/announcements", "dev", "testing-custom-timetable"]
     tags: ["nextbell-v*"]
   pull_request:
-    branches: ["main", "dev"]
+    branches: ["main"]
   workflow_dispatch:
     inputs:
       version_name:
