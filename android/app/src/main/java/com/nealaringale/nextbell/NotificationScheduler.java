@@ -53,7 +53,9 @@ public final class NotificationScheduler {
         String division = preferences.getString(KEY_DIVISION, "B");
         String collegeId = CollegeCatalog.normalize(
                 preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
-        if (roll < 1) return;
+        if (roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) return;
+        ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
+                ? CustomTimetableStore.zone(preferences) : activeZone;
 
         ensureChannel(context);
         ensureLiveChannel(context);
@@ -62,11 +64,11 @@ public final class NotificationScheduler {
                 (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarmManager == null) return;
 
-        scheduleDailyMoneyAlert(context, alarmManager);
+        scheduleDailyMoneyAlert(context, alarmManager, activeZone);
 
         Set<String> reminderIds = new HashSet<>();
         Set<String> liveIds = new HashSet<>();
-        LocalDate today = LocalDate.now(ZONE);
+        LocalDate today = LocalDate.now(activeZone);
         long nowMillis = System.currentTimeMillis();
 
         for (int offset = 0; offset < 15; offset++) {
@@ -80,7 +82,7 @@ public final class NotificationScheduler {
             scheduleLiveAlarm(
                     context,
                     alarmManager,
-                    midnightRefresh.atZone(ZONE).toInstant().toEpochMilli(),
+                    midnightRefresh.atZone(activeZone).toInstant().toEpochMilli(),
                     date + "_midnight",
                     liveIds,
                     nowMillis
@@ -99,7 +101,7 @@ public final class NotificationScheduler {
                         LocalDateTime.of(date, start).minusMinutes(REMINDER_MINUTES);
 
                 long triggerMillis = reminderDateTime
-                        .atZone(ZONE)
+                        .atZone(activeZone)
                         .toInstant()
                         .toEpochMilli();
 
@@ -133,12 +135,12 @@ public final class NotificationScheduler {
                 // Refresh when a class starts and ends, keeping the persistent
                 // notification aligned with the live timetable.
                 long startMillis = LocalDateTime.of(date, start)
-                        .atZone(ZONE)
+                        .atZone(activeZone)
                         .toInstant()
                         .toEpochMilli();
 
                 long endMillis = LocalDateTime.of(date, end)
-                        .atZone(ZONE)
+                        .atZone(activeZone)
                         .toInstant()
                         .toEpochMilli();
 
@@ -255,7 +257,7 @@ public final class NotificationScheduler {
                 .apply();
     }
 
-    public static void scheduleDailyMoneyAlert(Context context, AlarmManager alarmManager) {
+    public static void scheduleDailyMoneyAlert(Context context, AlarmManager alarmManager, ZoneId activeZone) {
         if (alarmManager == null) return;
 
         SharedPreferences prefs =
@@ -276,12 +278,12 @@ public final class NotificationScheduler {
             return;
         }
 
-        LocalDate today = LocalDate.now(ZONE);
+        LocalDate today = LocalDate.now(activeZone);
         LocalDateTime target = today.atTime(20, 0);
-        long trigger = target.atZone(ZONE).toInstant().toEpochMilli();
+        long trigger = target.atZone(activeZone).toInstant().toEpochMilli();
         if (trigger <= System.currentTimeMillis()) {
             trigger = today.plusDays(1).atTime(20, 0)
-                    .atZone(ZONE).toInstant().toEpochMilli();
+                    .atZone(activeZone).toInstant().toEpochMilli();
         }
 
         alarmManager.setAndAllowWhileIdle(
