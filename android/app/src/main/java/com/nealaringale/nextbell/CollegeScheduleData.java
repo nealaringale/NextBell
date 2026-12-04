@@ -59,10 +59,11 @@ public final class CollegeScheduleData {
         if (date == null) return Collections.emptyList();
         String day = dayName(date);
         if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId))) {
+            NextBellApplication app = NextBellApplication.getInstance();
+            if (app == null) return Collections.emptyList();
             return CustomTimetableStore.forDate(
-                    NextBellApplication.getInstance().getSharedPreferences(
-                            "nextbell_profile", android.content.Context.MODE_PRIVATE),
-                    date, true);
+                    app.getSharedPreferences("nextbell_profile",
+                            android.content.Context.MODE_PRIVATE), date, true);
         }
         return TimetableData.forDivisionRollAndDay(division, rollNumber, day);
     }
@@ -70,7 +71,17 @@ public final class CollegeScheduleData {
     public static List<TimetableData.ClassItem> forDay(
             String collegeId, String division, int rollNumber, String day, LocalDate anchorDate) {
         if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId))) {
-            return CustomTimetableStore.forDay(day);
+            NextBellApplication app = NextBellApplication.getInstance();
+            if (app == null) return Collections.emptyList();
+            LocalDate anchor = anchorDate == null ? LocalDate.now() : anchorDate;
+            int selectedIndex = java.util.Arrays.asList(CustomTimetableStore.DAYS)
+                    .indexOf(CustomTimetableStore.normalizeDay(day));
+            if (selectedIndex < 0) return Collections.emptyList();
+            LocalDate monday = anchor.with(java.time.temporal.TemporalAdjusters.previousOrSame(
+                    java.time.DayOfWeek.MONDAY));
+            LocalDate selectedDate = monday.plusDays(selectedIndex);
+            return CustomTimetableStore.forDate(app.getSharedPreferences(
+                    "nextbell_profile", android.content.Context.MODE_PRIVATE), selectedDate, true);
         }
         return TimetableData.forDivisionRollAndDay(division, rollNumber, day);
     }
