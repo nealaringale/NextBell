@@ -88,7 +88,7 @@ public class MainActivity extends ComponentActivity {
             DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH);
     private final DateTimeFormatter clockFormatter =
             DateTimeFormatter.ofPattern("hh:mm:ss a", Locale.ENGLISH);
-    private final ZoneId zone = ZoneId.of("Asia/Kolkata");
+    private ZoneId zone = ZoneId.of("Asia/Kolkata");
 
     private SharedPreferences preferences;
     private FirebaseSyncManager firebaseSyncManager;
@@ -223,6 +223,10 @@ public class MainActivity extends ComponentActivity {
         });
 
         preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(
+                preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET)))) {
+            zone = CustomTimetableStore.zone(preferences);
+        }
         // Existing installations were Division B-only. Preserve their timetable.
         if (!preferences.contains(KEY_DIVISION)) {
             preferences.edit().putString(KEY_DIVISION, "B").apply();
@@ -316,6 +320,22 @@ public class MainActivity extends ComponentActivity {
             buildExpensesScreen();
             updateBottomNav();
         }
+
+        if (preferences != null && CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            zone = CustomTimetableStore.zone(preferences);
+            NotificationScheduler.scheduleUpcoming(this);
+            NextClassWidgetProvider.refreshAll(this);
+            if ("home".equals(selectedScreen)) {
+                lastHomeScheduleSignature = "";
+                buildHomeScreen();
+            } else if ("week".equals(selectedScreen)) {
+                lastWeekScheduleSignature = "";
+                buildWeekScreen();
+            } else if ("college".equals(selectedScreen)) {
+                buildCollegeScreen();
+            }
+            updateBottomNav();
+        }
     }
 
     @Override
@@ -331,7 +351,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private boolean hasSavedProfile() {
-        return !getName().isEmpty() && preferences.getInt(KEY_ROLL_NUMBER, -1) > 0;
+        if (getName().isEmpty()) return false;
+        return CollegeCatalog.CUSTOM.equals(getCollegeId())
+                || preferences.getInt(KEY_ROLL_NUMBER, -1) > 0;
     }
 
     private String getName() {
@@ -339,7 +361,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int getRollNumber() {
-        return preferences.getInt(KEY_ROLL_NUMBER, 34);
+        return CollegeCatalog.CUSTOM.equals(getCollegeId())
+                ? 0 : preferences.getInt(KEY_ROLL_NUMBER, 34);
     }
 
     private String getCollegeId() {
@@ -347,6 +370,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private String getDivision() {
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) return "";
         String saved = preferences.getString(KEY_DIVISION, "B");
         String division = saved == null ? "B" : saved.trim().toUpperCase(Locale.ENGLISH);
         return CollegeScheduleData.supportsDivision(getCollegeId(), division) ? division : "B";
@@ -797,6 +821,24 @@ public class MainActivity extends ComponentActivity {
         });
 
         page.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView customTimetableSetup = actionButton("USE MY OWN COLLEGE TIMETABLE", false);
+        LinearLayout.LayoutParams customSetupParams = new LinearLayout.LayoutParams(-1, dp(48));
+        customSetupParams.setMargins(0, dp(12), 0, 0);
+        page.addView(customTimetableSetup, customSetupParams);
+        customTimetableSetup.setOnClickListener(v -> {
+            String customName = nameInput.getText().toString().trim();
+            if (customName.isEmpty()) {
+                nameInput.setError("Enter your name first.");
+                return;
+            }
+            saveProfile(customName, 0, "", CollegeCatalog.CUSTOM);
+            weekSelectedDay = todayNameOrMonday();
+            selectedScreen = "home";
+            openApp();
+            startActivity(new Intent(this, CustomTimetableActivity.class));
+        });
+
         TextView privacy = text("Your profile is saved on this phone.", 10, MUTED);
         privacy.setGravity(Gravity.CENTER);
         privacy.setPadding(0, dp(14), 0, 0);
@@ -3767,7 +3809,9 @@ public class MainActivity extends ComponentActivity {
         timetableTitle.setTypeface(Typeface.DEFAULT_BOLD);
         timetableCard.addView(timetableTitle);
 
-        String coverage = "NMIET First Year timetable available Monday to Friday for divisions A–P. Practical groups are selected from your division and roll number.";
+        String coverage = CollegeCatalog.CUSTOM.equals(getCollegeId())
+                ? "Your personal timetable is active. It supports seven days, class types, teacher and room details, and optional student groups."
+                : "NMIET First Year timetable available Monday to Friday for divisions A–P. Practical groups are selected from your division and roll number.";
         TextView coverageText = text(coverage, 10, MUTED);
         coverageText.setPadding(0, dp(6), 0, dp(13));
         timetableCard.addView(coverageText);
@@ -3876,6 +3920,28 @@ public class MainActivity extends ComponentActivity {
             showEditProfile();
         });
         page.addView(collegeCard, sectionParams(0, 20));
+
+        page.addView(sectionLabel("PERSONAL TIMETABLE"), sectionParams(0, 8));
+        LinearLayout customScheduleCard = cardColumn();
+        TextView customScheduleTitle = text(
+                CollegeCatalog.CUSTOM.equals(getCollegeId())
+                        ? "Your own timetable" : "Use a timetable from any college",
+                14, TEXT);
+        customScheduleTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        customScheduleCard.addView(customScheduleTitle);
+        TextView customScheduleCopy = text(
+                "Import a PDF, timetable photo, CSV or text file, choose your student group, and correct the extracted classes. The active timetable is shared by Home, Week, attendance, reminders and the widget.",
+                10, MUTED);
+        customScheduleCopy.setPadding(0, dp(5), 0, dp(12));
+        customScheduleCard.addView(customScheduleCopy);
+        TextView manageSchedule = actionButton("IMPORT / EDIT TIMETABLE", true);
+        customScheduleCard.addView(manageSchedule,
+                new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
+        manageSchedule.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, CustomTimetableActivity.class));
+        });
+        page.addView(customScheduleCard, sectionParams(0, 20));
 
         page.addView(sectionLabel("PROFILE"), sectionParams(0, 9));
 
@@ -5816,6 +5882,9 @@ public class MainActivity extends ComponentActivity {
 
     private String todayName() {
         DayOfWeek day = LocalDate.now(zone).getDayOfWeek();
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            return day.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH);
+        }
         switch (day) {
             case MONDAY: return "Monday";
             case TUESDAY: return "Tuesday";
