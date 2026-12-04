@@ -232,6 +232,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             draftEntries.clear();
             draftGroups.clear();
             draftGroupRules = new JSONArray();
+            draftSelectedGroup = "ALL";
             buildScreen();
         });
         addTo(review, discard);
@@ -336,6 +337,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void buildDraft(JSONObject result) {
         draftEntries.clear();
         draftGroups.clear();
+        draftSelectedGroup = "ALL";
         draftGroupRules = result.optJSONArray("groupRules") == null
                 ? new JSONArray() : result.optJSONArray("groupRules");
         draftInstitution = result.optString("institution", "");
@@ -429,6 +431,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void resolveStudentGroup(String identifier) {
         String matched = CustomTimetableStore.matchGroup(draftGroupRules, identifier);
         if (matched.isEmpty()) {
+            draftSelectedGroup = "ALL";
+            if (groupSpinner != null && groupSpinner.getAdapter() != null) {
+                groupSpinner.setSelection(0);
+            }
             if (groupMatchStatus != null) {
                 groupMatchStatus.setText(identifier == null || identifier.trim().isEmpty()
                         ? "Enter your roll number or PRN to detect your group."
