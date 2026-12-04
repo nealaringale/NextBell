@@ -17,6 +17,21 @@ public class CustomTimetableStoreTest {
         assertEquals("18:05", CustomTimetableStore.normalizeTime("18.05"));
     }
 
+    @Test public void preservesSpecialSaturdayRecurrence() {
+        CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                "sat", "Saturday", "08:30", "09:20", "FWT", "CSE1004",
+                "", "726", "F1", TimetableData.Kind.PRACTICAL,
+                "SECOND_AND_FOURTH_SATURDAY");
+        assertEquals("SECOND_AND_FOURTH_SATURDAY", entry.recurrence);
+    }
+
+    @Test public void defaultsUnknownRecurrenceToWeekly() {
+        CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                "mon", "Monday", "09:00", "10:00", "Maths", "", "", "", "",
+                TimetableData.Kind.CLASS, "unrecognised-value");
+        assertEquals("WEEKLY", entry.recurrence);
+    }
+
     @Test public void validatesStartBeforeEnd() {
         CustomTimetableStore.Entry valid = new CustomTimetableStore.Entry(
                 "one", "Monday", "09:00", "10:00", "Maths", "", "", "", "",
