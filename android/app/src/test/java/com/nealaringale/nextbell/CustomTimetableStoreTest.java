@@ -32,6 +32,26 @@ public class CustomTimetableStoreTest {
         assertEquals("WEEKLY", entry.recurrence);
     }
 
+    @Test public void mapsStudentPrnToThePrintedBatchRange() {
+        assertTrue(CustomTimetableStore.isIdentifierInRange(
+                "26013010641", "26013010641", "26013010682"));
+        assertTrue(CustomTimetableStore.isIdentifierInRange(
+                "26013010682", "26013010641", "26013010682"));
+        assertFalse(CustomTimetableStore.isIdentifierInRange(
+                "26013010683", "26013010641", "26013010682"));
+        assertTrue(CustomTimetableStore.isIdentifierInRange(
+                "26013010725", "26013010683", "26013010725"));
+        assertTrue(CustomTimetableStore.isIdentifierInRange(
+                "26013010770", "26013010726", "26013010770"));
+        assertFalse(CustomTimetableStore.isIdentifierInRange(
+                "26013010771", "26013010726", "26013010770"));
+    }
+
+    @Test public void mapsTypedIdentifierWithSpacesOrLabels() {
+        assertTrue(CustomTimetableStore.isIdentifierInRange(
+                "PRN: 26013010690", "26013010683", "26013010725"));
+    }
+
     @Test public void validatesStartBeforeEnd() {
         CustomTimetableStore.Entry valid = new CustomTimetableStore.Entry(
                 "one", "Monday", "09:00", "10:00", "Maths", "", "", "", "",
