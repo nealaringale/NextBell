@@ -12,9 +12,13 @@ import com.google.firebase.ai.java.GenerativeModelFutures;
 import com.google.firebase.ai.type.Content;
 import com.google.firebase.ai.type.GenerateContentResponse;
 import com.google.firebase.ai.type.GenerationConfig;
+import com.google.firebase.ai.type.Schema;
 import org.json.JSONObject;
 import java.io.*;
 import java.util.concurrent.Executors;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public final class TimetableAiExtractor {
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -35,6 +39,7 @@ public final class TimetableAiExtractor {
         }
         GenerationConfig.Builder cfg = new GenerationConfig.Builder();
         cfg.responseMimeType = "application/json";
+        cfg.responseSchema = timetableSchema();
         GenerativeModel base = FirebaseAI.getInstance(GenerativeBackend.googleAI()).generativeModel("gemini-3.8-flash", cfg.build());
         GenerativeModelFutures model = GenerativeModelFutures.from(base);
         String prompt = "Read this timetable visually as a grid, not as flat OCR. Identify all day columns, time rows, cell contents, merged cells, class names, course-code legend, teachers, room numbers and groups. Expand course abbreviations using the legend. Use exact 24-hour times. Merge vertically merged time slots into one event. Empty cells are not events. If Saturday says 2nd and 4th, set recurrence SECOND_AND_FOURTH_SATURDAY. Return JSON only with institution, programme, term, timezone, groups (array of labels), entries (array of objects with day,start,end,subject,courseCode,teacher,room,group,kind,recurrence,notes). All entry values must be strings; use empty strings for unknown fields. Never invent missing information.";
@@ -57,4 +62,28 @@ public final class TimetableAiExtractor {
       }
     });
   }
+  private static Schema timetableSchema() {
+    Map<String, Schema> event = new LinkedHashMap<>();
+    event.put("day", Schema.str());
+    event.put("start", Schema.str());
+    event.put("end", Schema.str());
+    event.put("subject", Schema.str());
+    event.put("courseCode", Schema.str());
+    event.put("teacher", Schema.str());
+    event.put("room", Schema.str());
+    event.put("group", Schema.str());
+    event.put("kind", Schema.str());
+    event.put("recurrence", Schema.str());
+    event.put("notes", Schema.str());
+
+    Map<String, Schema> root = new LinkedHashMap<>();
+    root.put("institution", Schema.str());
+    root.put("programme", Schema.str());
+    root.put("term", Schema.str());
+    root.put("timezone", Schema.str());
+    root.put("groups", Schema.array(Schema.str()));
+    root.put("entries", Schema.array(Schema.obj(event, List.of())));
+    return Schema.obj(root, List.of());
+  }
+
 }
