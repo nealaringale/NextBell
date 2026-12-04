@@ -55,8 +55,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         TimetableData.ClassItem next = null;
         LocalDate nextDate = null;
 
-        String todayName = CollegeCatalog.DYPIIT_PIMPRI.equals(collegeId)
-                ? CollegeScheduleData.dayName(today) : dayName(today);
+        String todayName = CollegeScheduleData.dayName(today);
         if (!todayName.isEmpty()) {
             List<TimetableData.ClassItem> entries =
                     CollegeScheduleData.forDate(collegeId, division, roll, today);
@@ -82,8 +81,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         if (current == null && next == null) {
             for (int offset = 1; offset <= 14; offset++) {
                 LocalDate date = today.plusDays(offset);
-                String day = CollegeCatalog.DYPIIT_PIMPRI.equals(collegeId)
-                        ? CollegeScheduleData.dayName(date) : dayName(date);
+                String day = CollegeScheduleData.dayName(date);
                 if (day.isEmpty()) continue;
 
                 List<TimetableData.ClassItem> entries =
