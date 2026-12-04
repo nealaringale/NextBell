@@ -2,10 +2,10 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "feature/announcements", "dev"]
+    branches: ["main", "feature/announcements", "dev", "testing-custom-timetable"]
     tags: ["nextbell-v*"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
     inputs:
       version_name:
