@@ -3786,7 +3786,11 @@ public class MainActivity extends ComponentActivity {
         page.addView(subtitle);
 
         LinearLayout collegeCard = cardColumn();
-        TextView collegeName = text(CollegeCatalog.name(getCollegeId()), 17, TEXT);
+        TextView collegeName = text(
+                CollegeCatalog.CUSTOM.equals(getCollegeId())
+                        && !CustomTimetableStore.institution(preferences).isEmpty()
+                        ? CustomTimetableStore.institution(preferences)
+                        : CollegeCatalog.name(getCollegeId()), 17, TEXT);
         collegeName.setTypeface(Typeface.DEFAULT_BOLD);
         collegeCard.addView(collegeName);
         TextView academic = text(CollegeCatalog.academicLabel(getCollegeId()), 10, ACCENT);
@@ -3795,11 +3799,17 @@ public class MainActivity extends ComponentActivity {
         TextView studentGroup = text(getStudentGroupLabel(), 11, MUTED);
         studentGroup.setPadding(0, dp(8), 0, dp(13));
         collegeCard.addView(studentGroup);
-        TextView change = actionButton("CHANGE COLLEGE / PROFILE", true);
+        TextView change = actionButton(
+                CollegeCatalog.CUSTOM.equals(getCollegeId()) ? "MANAGE TIMETABLE" : "CHANGE COLLEGE / PROFILE",
+                true);
         collegeCard.addView(change, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         change.setOnClickListener(v -> {
             tap(v);
-            showEditProfile();
+            if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+                startActivity(new Intent(this, CustomTimetableActivity.class));
+            } else {
+                showEditProfile();
+            }
         });
         page.addView(collegeCard, sectionParams(0, 20));
 
@@ -3904,7 +3914,11 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("COLLEGE & ACADEMICS"), sectionParams(0, 8));
         LinearLayout collegeCard = cardColumn();
-        TextView collegeName = text(CollegeCatalog.name(getCollegeId()), 14, TEXT);
+        TextView collegeName = text(
+                CollegeCatalog.CUSTOM.equals(getCollegeId())
+                        && !CustomTimetableStore.institution(preferences).isEmpty()
+                        ? CustomTimetableStore.institution(preferences)
+                        : CollegeCatalog.name(getCollegeId()), 14, TEXT);
         collegeName.setTypeface(Typeface.DEFAULT_BOLD);
         collegeCard.addView(collegeName);
         TextView academicLabel = text(CollegeCatalog.academicLabel(getCollegeId()), 10, MUTED);
@@ -3913,11 +3927,17 @@ public class MainActivity extends ComponentActivity {
         TextView timetableInfo = text(CollegeCatalog.timetableDescription(getCollegeId()), 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
         collegeCard.addView(timetableInfo);
-        TextView changeCollege = actionButton("CHANGE COLLEGE / ACADEMICS", false);
+        TextView changeCollege = actionButton(
+                CollegeCatalog.CUSTOM.equals(getCollegeId()) ? "MANAGE TIMETABLE" : "CHANGE COLLEGE / ACADEMICS",
+                false);
         collegeCard.addView(changeCollege, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         changeCollege.setOnClickListener(v -> {
             tap(v);
-            showEditProfile();
+            if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+                startActivity(new Intent(this, CustomTimetableActivity.class));
+            } else {
+                showEditProfile();
+            }
         });
         page.addView(collegeCard, sectionParams(0, 20));
 
@@ -3968,11 +3988,16 @@ public class MainActivity extends ComponentActivity {
         profileTextParams.setMargins(dp(12), 0, dp(8), 0);
         profileCard.addView(profileText, profileTextParams);
 
-        TextView edit = actionButton("Edit", false);
+        TextView edit = actionButton(
+                CollegeCatalog.CUSTOM.equals(getCollegeId()) ? "Timetable" : "Edit", false);
         profileCard.addView(edit, new LinearLayout.LayoutParams(dp(76), CONTROL_HEIGHT_DP()));
         edit.setOnClickListener(v -> {
             tap(v);
-            showEditProfile();
+            if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+                startActivity(new Intent(this, CustomTimetableActivity.class));
+            } else {
+                showEditProfile();
+            }
         });
 
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-1, -2);
