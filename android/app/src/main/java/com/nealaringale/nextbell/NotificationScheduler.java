@@ -55,7 +55,7 @@ public final class NotificationScheduler {
                 preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
         if (roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) return;
         ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
-                ? CustomTimetableStore.zone(preferences) : activeZone;
+                ? CustomTimetableStore.zone(preferences) : ZONE;
 
         ensureChannel(context);
         ensureLiveChannel(context);
