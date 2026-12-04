@@ -174,8 +174,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     android.R.layout.simple_spinner_item, options);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             groupSpinner.setAdapter(adapter);
-            String saved = CustomTimetableStore.selectedGroup(preferences);
-            groupSpinner.setSelection(Math.max(0, options.indexOf(saved)));
+            // Never reuse a prior student's selection for a newly imported timetable.
+            groupSpinner.setSelection(0);
             addTo(review, groupSpinner);
         }
 
