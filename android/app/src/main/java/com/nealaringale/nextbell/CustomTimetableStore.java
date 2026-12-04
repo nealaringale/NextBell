@@ -168,6 +168,52 @@ public final class CustomTimetableStore {
         return "ALL".equalsIgnoreCase(group) ? "All groups" : "Group " + group;
     }
 
+    public static void setGroupRules(SharedPreferences prefs, JSONArray rules) {
+        JSONObject document = ensure(prefs);
+        try {
+            document.put("groupRules", rules == null ? new JSONArray() : rules);
+            save(prefs, document);
+        } catch (Exception ignored) {}
+    }
+
+    public static JSONArray groupRules(SharedPreferences prefs) {
+        JSONArray rules = load(prefs).optJSONArray("groupRules");
+        return rules == null ? new JSONArray() : rules;
+    }
+
+    /** Resolves a student's typed roll number / PRN against explicit ranges in the source timetable. */
+    public static String matchGroup(JSONArray rules, String identifier) {
+        if (rules == null || blank(identifier)) return "";
+        String input = identifier.trim();
+        for (int i = 0; i < rules.length(); i++) {
+            JSONObject rule = rules.optJSONObject(i);
+            if (rule == null) continue;
+            String label = rule.optString("label", rule.optString("id", "")).trim();
+            if (!label.isEmpty() && label.equalsIgnoreCase(input)) return label;
+        }
+        java.math.BigInteger value = numericValue(identifier);
+        if (value == null) return "";
+        for (int i = 0; i < rules.length(); i++) {
+            JSONObject rule = rules.optJSONObject(i);
+            if (rule == null) continue;
+            java.math.BigInteger first = numericValue(rule.optString("rangeStart", ""));
+            java.math.BigInteger last = numericValue(rule.optString("rangeEnd", ""));
+            if (first != null && last != null && first.compareTo(last) <= 0
+                    && value.compareTo(first) >= 0 && value.compareTo(last) <= 0) {
+                return rule.optString("label", rule.optString("id", "")).trim();
+            }
+        }
+        return "";
+    }
+
+    private static java.math.BigInteger numericValue(String raw) {
+        if (raw == null) return null;
+        String digits = raw.replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) return null;
+        try { return new java.math.BigInteger(digits); }
+        catch (Exception ignored) { return null; }
+    }
+
     public static boolean hasEntries(SharedPreferences prefs) {
         JSONArray values = load(prefs).optJSONArray("entries");
         return values != null && values.length() > 0;
