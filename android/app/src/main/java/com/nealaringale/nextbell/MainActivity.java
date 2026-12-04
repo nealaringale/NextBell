@@ -1200,7 +1200,10 @@ public class MainActivity extends ComponentActivity {
             ));
         } else {
             for (String course : courses.keySet()) {
-                AttendanceStore.Stats stats = AttendanceStore.stats(sessions, course, target, getCollegeId());
+                AttendanceStore.Stats stats = AttendanceStore.stats(
+                        sessions, course, target, getCollegeId(),
+                        CollegeCatalog.CUSTOM.equals(getCollegeId())
+                                ? CustomTimetableStore.selectedGroup(preferences) : "");
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, dp(9), 0, dp(9));
