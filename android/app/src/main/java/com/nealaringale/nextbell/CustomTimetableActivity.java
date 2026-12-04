@@ -302,6 +302,19 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     Toast.LENGTH_LONG).show();
             return;
         }
+        boolean hasGroupSpecificClasses = false;
+        for (CustomTimetableStore.Entry entry : CustomTimetableStore.entries(preferences)) {
+            if (!entry.group.isEmpty()) {
+                hasGroupSpecificClasses = true;
+                break;
+            }
+        }
+        if (hasGroupSpecificClasses
+                && "ALL".equalsIgnoreCase(CustomTimetableStore.selectedGroup(preferences))) {
+            Toast.makeText(this, "Choose your student group before activating the timetable.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
             syncMetadata();
             CustomTimetableStore.setMetadata(preferences, institution,
