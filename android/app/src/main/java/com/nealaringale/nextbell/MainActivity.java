@@ -5451,67 +5451,167 @@ public class MainActivity extends ComponentActivity {
                 SmsTransactionService.KEY_LISTENER_CONNECTED, false
         );
 
-        long callbackCount = preferences.getLong(SmsTransactionService.KEY_NOTIFICATION_CALLBACK_COUNT, 0L);
-        String callbackPackage = preferences.getString(SmsTransactionService.KEY_LAST_CALLBACK_PACKAGE, "");
-        String callbackResult = preferences.getString(
-                SmsTransactionService.KEY_LAST_CALLBACK_RESULT, "No notification callback received yet"
+        LinearLayout sheet = dialogSheet();
+        ImageView icon = dialogIcon(R.drawable.ic_wallet, ACCENT);
+        sheet.addView(icon, dialogMarginParams(46, 0, 0, 12));
+
+        TextView title = text("Automatic expense detection", 22, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        sheet.addView(title);
+
+        TextView intro = text(
+                "Set it up in a few guided steps. You can use direct bank SMS access, payment notifications, or both. Manual expense entry always remains available.",
+                11, MUTED
         );
-        long smsReceived = preferences.getLong(SmsTransactionService.KEY_SMS_RECEIVED_COUNT, 0L);
-        long smsImported = preferences.getLong(SmsTransactionService.KEY_SMS_IMPORTED_COUNT, 0L);
-        String smsResult = preferences.getString(
-                SmsTransactionService.KEY_LAST_SMS_RESULT, "No incoming SMS processed yet"
+        intro.setPadding(0, dp(6), 0, dp(13));
+        sheet.addView(intro);
+
+        TextView overall = text(
+                trackingEnabled ? "●  AUTOMATIC TRACKING IS ON"
+                        : (smsPermission || notificationAccess)
+                                ? "●  ACCESS AVAILABLE — TRACKING IS OFF"
+                                : "●  SETUP NOT FINISHED",
+                10, trackingEnabled ? ACCENT : SUBTLE
         );
-        long imported = preferences.getLong(SmsTransactionService.KEY_NOTIFICATION_IMPORTED_COUNT, 0L);
-        long candidates = preferences.getLong(SmsTransactionService.KEY_NOTIFICATION_SEEN_COUNT, 0L);
-        long lastAmount = preferences.getLong(SmsTransactionService.KEY_LAST_NOTIFICATION_AMOUNT, 0L);
-        String lastDirection = preferences.getString(SmsTransactionService.KEY_LAST_NOTIFICATION_DIRECTION, "");
-        String lastMerchant = preferences.getString(SmsTransactionService.KEY_LAST_NOTIFICATION_MERCHANT, "");
-        String lastCategory = preferences.getString(SmsTransactionService.KEY_LAST_NOTIFICATION_CATEGORY, "");
+        overall.setTypeface(Typeface.DEFAULT_BOLD);
+        overall.setPadding(dp(12), dp(10), dp(12), dp(10));
+        overall.setBackground(round(SURFACE_2, BORDER, SMALL_RADIUS));
+        sheet.addView(overall, sectionParams(0, 12));
 
-        String parsedText = lastAmount > 0L
-                ? "\\nLast notification parsed: " + formatRupees(lastAmount)
-                        + (lastDirection.isEmpty() ? "" : " · " + lastDirection)
-                        + (lastMerchant.isEmpty() ? "" : " · " + lastMerchant)
-                        + (lastCategory.isEmpty() ? "" : " · " + lastCategory)
-                : "\\nLast notification parsed: none";
+        TextView smsAction = addPaymentSetupStep(
+                sheet, "STEP 1  ·  RECOMMENDED",
+                "Allow bank SMS access",
+                "Lets NextBell detect incoming transaction messages from your bank. Android will show a permission prompt. Message text is processed on this device; only recognised transaction details are stored.",
+                smsPermission ? "PERMISSION GRANTED" : "NOT GRANTED",
+                smsPermission ? "SMS permission granted" : "Allow SMS permission",
+                smsPermission
+        );
 
-        String diagnostics = "SMS receive permission: " + (smsPermission ? "GRANTED" : "NOT GRANTED")
-                + "\\nSMS inbox permission: " + (readPermission ? "GRANTED" : "NOT GRANTED")
-                + "\\nSMS broadcasts received: " + smsReceived
-                + "\\nTransactions imported from SMS: " + smsImported
-                + "\\nLast SMS result: " + smsResult
-                + "\\n\\nNotification access setting: " + (notificationAccess ? "GRANTED" : "OFF")
-                + "\\nNotification listener service: " + (listenerConnected ? "CONNECTED" : "NOT CONNECTED")
-                + "\\nNotification callbacks received: " + callbackCount
-                + (callbackPackage.isEmpty() ? "" : " (" + callbackPackage + ")")
-                + "\\nFinancial notifications processed: " + candidates
-                + "\\nNotification transactions added: " + imported
-                + parsedText
-                + "\\nLast notification callback: " + callbackResult
-                + "\\nTracking switch: " + (trackingEnabled ? "ON" : "OFF");
+        TextView notificationAction = addPaymentSetupStep(
+                sheet, "STEP 2  ·  OPTIONAL FALLBACK",
+                "Allow payment notifications",
+                "Useful for UPI apps that show payment notifications instead of bank SMS. NextBell only processes supported transaction alerts while access is enabled.",
+                notificationAccess ? "ACCESS ENABLED" : "NOT ENABLED",
+                notificationAccess ? "Notification access enabled" : "Open notification access settings",
+                notificationAccess
+        );
 
-        String disclosure = "Enable direct SMS tracking for bank messages. It receives the SMS "
-                + "broadcast even when the messaging app does not publish a notification. NextBell "
-                + "parses transaction-like messages locally and stores only amount, direction, date, "
-                + "merchant/category and a duplicate fingerprint. Raw message text is not saved or uploaded. "
-                + "If Cloud Sync is enabled, parsed expense details sync to your own Firebase account. "
-                + "Old SMS import is separate and optional. Notification access remains a fallback for UPI apps.\\n\\n"
-                + diagnostics;
+        TextView historyAction = addPaymentSetupStep(
+                sheet, "STEP 3  ·  OPTIONAL",
+                "Import older bank messages",
+                "Scans up to the last 30 days of inbox messages once. Android asks for separate SMS inbox permission. This is not required for future automatic detection.",
+                readPermission ? "INBOX PERMISSION GRANTED" : "NOT REQUESTED",
+                "Import recent bank SMS",
+                false
+        );
 
-        new AlertDialog.Builder(this)
-                .setTitle("Automatic payment tracking")
-                .setMessage(disclosure)
-                .setNegativeButton(trackingEnabled ? "Turn off" : "Close", (dialog, which) -> {
-                    if (trackingEnabled) {
-                        SmsTransactionService.setEnabled(preferences, false);
-                        refreshMoneyAndSettings();
-                        Toast.makeText(this, "Automatic payment tracking is off.", Toast.LENGTH_LONG).show();
-                    }
-                })
-                .setPositiveButton(smsPermission ? "SMS permission granted" : "Enable SMS tracking",
-                        (dialog, which) -> enableDirectSmsTracking())
-                .setNeutralButton("More options", (dialog, which) -> showPaymentTrackingMoreOptions())
-                .show();
+        TextView privacy = text(
+                "Privacy: raw SMS and notification text are not saved or uploaded. Only parsed transaction fields and a duplicate fingerprint are kept. If you turn on Cloud Sync, parsed expense records sync to your own Firebase account.",
+                9, MUTED
+        );
+        privacy.setPadding(dp(2), dp(12), dp(2), dp(10));
+        sheet.addView(privacy);
+
+        long smsCount = preferences.getLong(SmsTransactionService.KEY_SMS_IMPORTED_COUNT, 0L);
+        long notificationCount = preferences.getLong(
+                SmsTransactionService.KEY_NOTIFICATION_IMPORTED_COUNT, 0L);
+        long receivedCount = preferences.getLong(
+                SmsTransactionService.KEY_SMS_RECEIVED_COUNT, 0L);
+        TextView activity = text(
+                "Activity on this phone: " + smsCount + " SMS transactions · "
+                        + notificationCount + " notification transactions · "
+                        + receivedCount + " incoming SMS events"
+                        + (listenerConnected ? " · notification listener connected" : ""),
+                9, MUTED
+        );
+        sheet.addView(activity);
+
+        TextView trackingAction = actionButton(
+                trackingEnabled ? "TURN OFF AUTOMATIC TRACKING"
+                        : "TURN ON AUTOMATIC TRACKING",
+                true
+        );
+        LinearLayout.LayoutParams trackingParams =
+                new LinearLayout.LayoutParams(-1, dp(48));
+        trackingParams.setMargins(0, dp(16), 0, dp(4));
+        sheet.addView(trackingAction, trackingParams);
+
+        TextView close = dialogTextAction("CLOSE");
+        LinearLayout.LayoutParams closeParams =
+                new LinearLayout.LayoutParams(-1, dp(42));
+        closeParams.setMargins(0, dp(4), 0, 0);
+        sheet.addView(close, closeParams);
+
+        Dialog dialog = showBottomSheet(sheet);
+        smsAction.setOnClickListener(v -> {
+            tap(v);
+            dialog.dismiss();
+            enableDirectSmsTracking();
+        });
+        notificationAction.setOnClickListener(v -> {
+            tap(v);
+            dialog.dismiss();
+            openPaymentNotificationSettings();
+        });
+        historyAction.setOnClickListener(v -> {
+            tap(v);
+            dialog.dismiss();
+            importRecentSmsHistory();
+        });
+        trackingAction.setOnClickListener(v -> {
+            tap(v);
+            if (trackingEnabled) {
+                SmsTransactionService.setEnabled(preferences, false);
+                Toast.makeText(this, "Automatic payment tracking is off.", Toast.LENGTH_LONG).show();
+            } else if (smsPermission || notificationAccess) {
+                SmsTransactionService.setEnabled(preferences, true);
+                Toast.makeText(this, "Automatic payment tracking is on.", Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, "Complete Step 1 or Step 2 before turning tracking on.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            dialog.dismiss();
+            refreshMoneyAndSettings();
+        });
+        close.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    /** Adds a full-width, vertically stacked permission step and returns its action button. */
+    private TextView addPaymentSetupStep(
+            LinearLayout parent, String eyebrow, String heading, String description,
+            String status, String actionLabel, boolean alreadyGranted
+    ) {
+        LinearLayout card = cardColumn();
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+
+        TextView step = text(eyebrow, 9, ACCENT);
+        step.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(step);
+
+        TextView title = text(heading, 14, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, dp(5), 0, 0);
+        card.addView(title);
+
+        TextView detail = text(description, 10, MUTED);
+        detail.setPadding(0, dp(5), 0, dp(8));
+        card.addView(detail);
+
+        TextView state = text(
+                (alreadyGranted ? "✓  " : "○  ") + status,
+                9, alreadyGranted ? ACCENT : SUBTLE
+        );
+        state.setTypeface(Typeface.DEFAULT_BOLD);
+        state.setPadding(0, 0, 0, dp(9));
+        card.addView(state);
+
+        TextView action = actionButton(actionLabel, !alreadyGranted);
+        card.addView(action, new LinearLayout.LayoutParams(-1, dp(44)));
+        parent.addView(card, sectionParams(0, 9));
+        action.setEnabled(!alreadyGranted);
+        if (alreadyGranted) action.setAlpha(0.72f);
+        return action;
     }
 
     private void enableDirectSmsTracking() {
@@ -5579,7 +5679,7 @@ public class MainActivity extends ComponentActivity {
     private void openPaymentNotificationSettings() {
         new AlertDialog.Builder(this)
                 .setTitle("Notification access for payment tracking")
-                .setMessage("Granting this Android access lets NextBell receive notification content from other apps while access is enabled. It filters notifications on your device to detect supported bank/UPI transaction alerts and stores only parsed transaction details. Raw notification text is not saved or uploaded. If you enable Cloud Sync, parsed expense records sync to your own Firebase account. Access is optional; manual expense entry stays available.")
+                .setMessage("The next screen is Android system settings.\n\n1. Find NextBell in the app list.\n2. Turn ON Allow notification access (the wording may vary by phone).\n3. Confirm Allow if Android asks again.\n4. Press Back to return to NextBell; the status will update here.\n\nThis is optional and is mainly a fallback for UPI apps. NextBell processes supported payment alerts on this device; raw notification text is not saved or uploaded.")
                 .setNegativeButton("Not now", null)
                 .setPositiveButton("Continue to settings", (dialog, which) -> launchPaymentNotificationSettings())
                 .show();
