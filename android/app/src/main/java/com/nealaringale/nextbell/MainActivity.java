@@ -702,7 +702,6 @@ public class MainActivity extends ComponentActivity {
         card.setPadding(dp(20), dp(20), dp(20), dp(20));
         card.setBackground(round(SURFACE, BORDER, 22));
 
-        final String[] selectedCollege = {CollegeCatalog.NMIET};
         final String[] selectedDivision = {""};
         card.addView(sectionLabel("YOUR NAME"), sectionParams(0, 18));
         EditText nameInput = field("e.g. Your name", false);
