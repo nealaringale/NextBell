@@ -248,7 +248,6 @@ public class MainActivity extends ComponentActivity {
                         NextClassWidgetProvider.refreshAll(MainActivity.this);
                         if ("home".equals(selectedScreen)) buildHomeScreen();
                         else if ("week".equals(selectedScreen)) buildWeekScreen();
-                        else if ("college".equals(selectedScreen)) buildCollegeScreen();
                         else if ("study".equals(selectedScreen)) buildStudyScreen();
                         else refreshMoneyAndSettings();
                     }
@@ -541,7 +540,6 @@ public class MainActivity extends ComponentActivity {
 
         nav.addView(navItem("home", "Home", R.drawable.ic_home), navWeight());
         nav.addView(navItem("week", "Week", R.drawable.ic_calendar), navWeight());
-        nav.addView(navItem("college", "College", R.drawable.ic_college), navWeight());
         nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
         nav.addView(navItem("study", "Study", R.drawable.ic_study), navWeight());
         nav.addView(navItem("settings", "Settings", R.drawable.ic_settings), navWeight());
@@ -620,7 +618,6 @@ public class MainActivity extends ComponentActivity {
     private String labelForScreen(String id) {
         switch (id) {
             case "week": return "Week";
-            case "college": return "College";
             case "expenses": return "Money";
             case "study": return "Study";
             case "settings": return "Settings";
@@ -645,8 +642,6 @@ public class MainActivity extends ComponentActivity {
         } else if ("week".equals(screen)) {
             lastWeekScheduleSignature = "";
             buildWeekScreen();
-        } else if ("college".equals(screen)) {
-            buildCollegeScreen();
         } else if ("expenses".equals(screen)) {
             buildExpensesScreen();
         } else if ("study".equals(screen)) {
@@ -6043,10 +6038,9 @@ public class MainActivity extends ComponentActivity {
     private int screenIndex(String screen) {
         if ("home".equals(screen)) return 0;
         if ("week".equals(screen)) return 1;
-        if ("college".equals(screen)) return 2;
-        if ("expenses".equals(screen)) return 3;
-        if ("study".equals(screen)) return 4;
-        return 5;
+        if ("expenses".equals(screen)) return 2;
+        if ("study".equals(screen)) return 3;
+        return 4;
     }
 
     private int themeHeadingSize() {
