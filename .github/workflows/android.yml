@@ -238,12 +238,20 @@ jobs:
           NEXTBELL_KEYSTORE_PASSWORD: ${{ secrets.NEXTBELL_KEYSTORE_PASSWORD }}
           NEXTBELL_KEY_ALIAS: ${{ secrets.NEXTBELL_KEY_ALIAS }}
           NEXTBELL_KEY_PASSWORD: ${{ secrets.NEXTBELL_KEY_PASSWORD }}
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintRelease :app:bundleRelease
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintRelease :app:bundleRelease :app:assembleRelease
 
       - name: Upload signed NextBell Play bundle
         uses: actions/upload-artifact@v4
         with:
           name: NextBell-play-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signed NextBell release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextBell-play-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
