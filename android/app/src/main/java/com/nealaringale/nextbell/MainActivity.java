@@ -3353,7 +3353,16 @@ public class MainActivity extends ComponentActivity {
     private Dialog showBottomSheet(View sheet) {
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(sheet);
+
+        // All bottom sheets live inside a height-capped scroll container. Long
+        // menus and forms remain reachable on short phones and when the keyboard opens.
+        ScrollView sheetScroll = new ScrollView(this);
+        sheetScroll.setFillViewport(true);
+        sheetScroll.setClipToPadding(false);
+        sheetScroll.setVerticalScrollBarEnabled(true);
+        sheetScroll.setSmoothScrollingEnabled(true);
+        sheetScroll.addView(sheet, new ScrollView.LayoutParams(-1, -2));
+        dialog.setContentView(sheetScroll);
         dialog.setCanceledOnTouchOutside(true);
 
         Window window = dialog.getWindow();
@@ -3361,14 +3370,15 @@ public class MainActivity extends ComponentActivity {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             WindowManager.LayoutParams attrs = window.getAttributes();
             attrs.width = WindowManager.LayoutParams.MATCH_PARENT;
-            attrs.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            attrs.height = Math.min(dp(740), Math.max(dp(320), screenHeight - dp(56)));
             attrs.gravity = Gravity.BOTTOM;
             attrs.dimAmount = 0.52f;
             window.setAttributes(attrs);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setSoftInputMode(
                     WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE |
-                            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                            WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
             );
         }
 
