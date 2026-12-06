@@ -5703,6 +5703,17 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
+    private void openNextBellAppSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getPackageName(), null));
+            startActivity(intent);
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, "Open Android Settings → Apps → NextBell → Permissions.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void openPrivacyPolicy() {
         openNextBellPublicPage("https://nealaringale.github.io/NextBell/privacy-policy.html");
     }
@@ -5773,16 +5784,22 @@ public class MainActivity extends ComponentActivity {
         if (requestCode == REQUEST_SMS_TRACKING) {
             if (SmsTransactionService.hasReceivePermission(this)) {
                 SmsTransactionService.setEnabled(preferences, true);
-                Toast.makeText(this, "Direct bank SMS tracking is enabled.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "SMS permission granted. Automatic tracking is on.",
+                        Toast.LENGTH_LONG).show();
+                refreshMoneyAndSettings();
+                handler.postDelayed(this::showPaymentAlertTrackingManager, 350);
             } else {
                 new AlertDialog.Builder(this)
-                        .setTitle("Android blocked SMS access")
-                        .setMessage("This private NextBell build needs RECEIVE_SMS allowlisted by its installer. "
-                                + "Install it from your laptop using the ADB command in the project README, "
-                                + "then grant SMS access here. Tapping a downloaded APK may not allow this restricted permission.")
-                        .setPositiveButton("OK", null).show();
+                        .setTitle("SMS permission wasn't granted")
+                        .setMessage("Android did not grant NextBell SMS access. You can still use payment notification access as an optional alternative.\n\nIf you want to retry, open App info → Permissions → SMS and check whether Android offers the permission for this installation.")
+                        .setNegativeButton("Use notifications instead", (dialog, which) ->
+                                openPaymentNotificationSettings())
+                        .setPositiveButton("Open app settings", (dialog, which) ->
+                                openNextBellAppSettings())
+                        .setNeutralButton("Not now", null)
+                        .show();
+                refreshMoneyAndSettings();
             }
-            refreshMoneyAndSettings();
             return;
         }
         if (requestCode == REQUEST_SMS_HISTORY) {
