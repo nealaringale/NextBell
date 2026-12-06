@@ -2,7 +2,7 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux"]
+    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav"]
     tags: ["nextbell-v*"]
   pull_request:
     branches: ["main"]
@@ -103,7 +103,7 @@ jobs:
   release-aab:
     # Keep release signing separate from everyday debug CI. Manual runs and
     # nextbell-v* tags create a signed Play upload bundle for the student app.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav'))
     runs-on: ubuntu-latest
 
     steps:
@@ -211,6 +211,8 @@ jobs:
             version_name="${GITHUB_REF_NAME#nextbell-v}"
             if [ "$GITHUB_REF_NAME" = "nextbell-v0.6.2-ux" ]; then
               version_name="0.6.2"
+            elif [ "$GITHUB_REF_NAME" = "nextbell-v0.6.3-nav" ]; then
+              version_name="0.6.3"
             fi
           else
             version_name="${INPUT_VERSION_NAME:-0.6.0}"
