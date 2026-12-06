@@ -704,15 +704,6 @@ public class MainActivity extends ComponentActivity {
 
         final String[] selectedCollege = {CollegeCatalog.NMIET};
         final String[] selectedDivision = {""};
-        card.addView(sectionLabel("YOUR COLLEGE"));
-        TextView collegePicker = actionButton(CollegeCatalog.name(selectedCollege[0]), false);
-        collegePicker.setGravity(Gravity.CENTER_VERTICAL);
-        collegePicker.setPadding(dp(16), 0, dp(16), 0);
-        collegePicker.setEnabled(false);
-        LinearLayout.LayoutParams collegePickerParams = fieldParams();
-        collegePickerParams.setMargins(0, dp(8), 0, 0);
-        card.addView(collegePicker, collegePickerParams);
-
         card.addView(sectionLabel("YOUR NAME"), sectionParams(0, 18));
         EditText nameInput = field("e.g. Your name", false);
         LinearLayout.LayoutParams fieldParams1 = fieldParams();
@@ -733,33 +724,19 @@ public class MainActivity extends ComponentActivity {
         divisionLabelParams.setMargins(0, dp(18), 0, 0);
         card.addView(divisionLabel, divisionLabelParams);
 
-        TextView divisionPicker = actionButton("Select your division", false);
-        divisionPicker.setGravity(Gravity.CENTER_VERTICAL);
-        divisionPicker.setPadding(dp(16), 0, dp(16), 0);
-        LinearLayout.LayoutParams divisionPickerParams = fieldParams();
-        divisionPickerParams.setMargins(0, dp(8), 0, 0);
-        card.addView(divisionPicker, divisionPickerParams);
+        LinearLayout divisionChoices = new LinearLayout(this);
+        divisionChoices.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams divisionChoicesParams = new LinearLayout.LayoutParams(-1, -2);
+        divisionChoicesParams.setMargins(0, dp(9), 0, 0);
+        card.addView(divisionChoices, divisionChoicesParams);
 
-        TextView batchHint = text(
-                "Choose your division. Practical batch details will follow your college timetable.",
-                10, MUTED
-        );
-        batchHint.setGravity(Gravity.CENTER);
-        batchHint.setPadding(0, dp(9), 0, dp(18));
-        card.addView(batchHint);
+        TextView divisionStatus = text("Tap your division below.", 10, MUTED);
+        divisionStatus.setPadding(dp(2), dp(7), dp(2), dp(17));
+        card.addView(divisionStatus);
 
-        divisionPicker.setOnClickListener(v -> {
-            tap(v);
-            String[] divisionOptions = CollegeScheduleData.divisions(selectedCollege[0]);
-            new AlertDialog.Builder(this)
-                    .setTitle("Select your division")
-                    .setItems(divisionOptions, (dialog, which) -> {
-                        selectedDivision[0] = divisionOptions[which];
-                        divisionPicker.setText("Division " + selectedDivision[0]);
-                        divisionPicker.setError(null);
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
+        populateDivisionGrid(divisionChoices, selectedDivision, () -> {
+            divisionStatus.setText("Selected: Division " + selectedDivision[0]);
+            divisionStatus.setTextColor(ACCENT);
         });
 
         TextView continueButton = actionButton("Continue", true);
@@ -772,20 +749,21 @@ public class MainActivity extends ComponentActivity {
                 return;
             }
             if (selectedDivision[0].isEmpty()) {
-                divisionPicker.setError("Select your division.");
+                divisionStatus.setText("Choose one division from A–P to continue.");
+                divisionStatus.setTextColor(Color.rgb(255, 177, 120));
                 Toast.makeText(this, "Select your division.", Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
                 int roll = Integer.parseInt(raw);
-                if (!CollegeScheduleData.isValidRoll(selectedCollege[0], selectedDivision[0], roll)) {
-                    int maximum = CollegeScheduleData.maximumRoll(selectedCollege[0], selectedDivision[0]);
+                if (!CollegeScheduleData.isValidRoll(CollegeCatalog.NMIET, selectedDivision[0], roll)) {
+                    int maximum = CollegeScheduleData.maximumRoll(CollegeCatalog.NMIET, selectedDivision[0]);
                     rollInput.setError(maximum == Integer.MAX_VALUE
                             ? "Enter a valid roll number."
                             : "For this division, enter a roll from 1 to " + maximum + ".");
                     return;
                 }
-                saveProfile(name, roll, selectedDivision[0], selectedCollege[0]);
+                saveProfile(name, roll, selectedDivision[0], CollegeCatalog.NMIET);
                 weekSelectedDay = todayNameOrMonday();
                 selectedScreen = "home";
                 NotificationScheduler.scheduleUpcoming(this);
@@ -3753,7 +3731,7 @@ public class MainActivity extends ComponentActivity {
         TextView studentGroup = text(getStudentGroupLabel(), 11, MUTED);
         studentGroup.setPadding(0, dp(8), 0, dp(13));
         collegeCard.addView(studentGroup);
-        TextView change = actionButton("CHANGE COLLEGE / PROFILE", true);
+        TextView change = actionButton("EDIT STUDENT PROFILE", true);
         collegeCard.addView(change, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         change.setOnClickListener(v -> {
             tap(v);
@@ -3869,7 +3847,7 @@ public class MainActivity extends ComponentActivity {
         TextView timetableInfo = text(CollegeCatalog.timetableDescription(getCollegeId()), 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
         collegeCard.addView(timetableInfo);
-        TextView changeCollege = actionButton("CHANGE COLLEGE / ACADEMICS", false);
+        TextView changeCollege = actionButton("EDIT STUDENT PROFILE", false);
         collegeCard.addView(changeCollege, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         changeCollege.setOnClickListener(v -> {
             tap(v);
@@ -4402,29 +4380,23 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = dialogIcon(R.drawable.ic_settings, ACCENT);
         sheet.addView(icon, dialogMarginParams(48, 0, 0, 14));
 
-        TextView title = text("Student & college profile", 23, TEXT);
+        TextView title = text("Student profile", 23, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         sheet.addView(title);
         TextView subtitle = text(
-                "Your college, division and roll number control your timetable and reminders.",
-                10, MUTED
+                "Update your name, roll number or NMIET division. Your timetable and practical batch update automatically.",
+                11, MUTED
         );
         subtitle.setPadding(0, dp(5), 0, dp(15));
         sheet.addView(subtitle);
 
-        final String[] selectedCollege = {getCollegeId()};
         final String[] selectedDivision = {getDivision()};
-        TextView collegePicker = actionButton(CollegeCatalog.name(selectedCollege[0]), false);
-        collegePicker.setGravity(Gravity.CENTER_VERTICAL);
-        collegePicker.setPadding(dp(16), 0, dp(16), 0);
-        collegePicker.setEnabled(false);
-        sheet.addView(collegePicker, new LinearLayout.LayoutParams(-1, dp(50)));
 
         EditText nameInput = field("Your name", false);
         nameInput.setText(getName());
         nameInput.setSelection(nameInput.length());
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(50));
-        nameParams.setMargins(0, dp(9), 0, 0);
+        nameParams.setMargins(0, dp(5), 0, 0);
         sheet.addView(nameInput, nameParams);
 
         EditText rollInput = field("Roll number", true);
@@ -4433,47 +4405,32 @@ public class MainActivity extends ComponentActivity {
         rollParams.setMargins(0, dp(9), 0, 0);
         sheet.addView(rollInput, rollParams);
 
-        TextView divisionPicker = actionButton("Division " + selectedDivision[0], false);
-        divisionPicker.setGravity(Gravity.CENTER_VERTICAL);
-        divisionPicker.setPadding(dp(16), 0, dp(16), 0);
-        LinearLayout.LayoutParams divisionParams = new LinearLayout.LayoutParams(-1, dp(50));
-        divisionParams.setMargins(0, dp(9), 0, 0);
-        sheet.addView(divisionPicker, divisionParams);
+        TextView divisionLabel = sectionLabel("YOUR DIVISION");
+        divisionLabel.setPadding(0, dp(15), 0, dp(5));
+        sheet.addView(divisionLabel);
+        LinearLayout divisionChoices = new LinearLayout(this);
+        divisionChoices.setOrientation(LinearLayout.VERTICAL);
+        sheet.addView(divisionChoices, new LinearLayout.LayoutParams(-1, -2));
 
-        final TextView[] batchSummary = {null};
+        final TextView batchSummary = text("", 10, MUTED);
+        batchSummary.setPadding(0, dp(8), 0, 0);
+        sheet.addView(batchSummary);
+
         Runnable updateBatchSummary = () -> {
             int previewRoll = getRollNumber();
             try {
                 previewRoll = Integer.parseInt(rollInput.getText().toString().trim());
             } catch (NumberFormatException ignored) {}
             String batch = CollegeScheduleData.batchForRoll(
-                    selectedCollege[0], selectedDivision[0], previewRoll);
+                    CollegeCatalog.NMIET, selectedDivision[0], previewRoll);
             String description = batch.isEmpty()
-                    ? "Enter a roll number within this division’s published range."
-                    : "Your batch: " + batch + "  •  " +
-                            CollegeScheduleData.rollRangeForBatch(
-                                    selectedCollege[0], selectedDivision[0], batch);
-            if (batchSummary[0] != null) batchSummary[0].setText(description);
+                    ? "Enter a roll number within this division's published range."
+                    : "Your practical batch: " + batch + "  •  "
+                            + CollegeScheduleData.rollRangeForBatch(
+                                    CollegeCatalog.NMIET, selectedDivision[0], batch);
+            batchSummary.setText(description);
         };
-
-        divisionPicker.setOnClickListener(v -> {
-            tap(v);
-            String[] divisionOptions = CollegeScheduleData.divisions(selectedCollege[0]);
-            new AlertDialog.Builder(this)
-                    .setTitle("Select your division")
-                    .setItems(divisionOptions, (pickerDialog, which) -> {
-                        selectedDivision[0] = divisionOptions[which];
-                        divisionPicker.setText("Division " + selectedDivision[0]);
-                        updateBatchSummary.run();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-
-        TextView batch = text("", 9, MUTED);
-        batchSummary[0] = batch;
-        batch.setPadding(0, dp(8), 0, 0);
-        sheet.addView(batch);
+        populateDivisionGrid(divisionChoices, selectedDivision, updateBatchSummary);
         updateBatchSummary.run();
 
         LinearLayout actions = new LinearLayout(this);
@@ -4489,13 +4446,6 @@ public class MainActivity extends ComponentActivity {
         sheet.addView(actions, actionsParams);
 
         Dialog dialog = showBottomSheet(sheet);
-        nameInput.requestFocus();
-        nameInput.postDelayed(() -> {
-            InputMethodManager imm = (InputMethodManager)
-                    getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.showSoftInput(nameInput, InputMethodManager.SHOW_IMPLICIT);
-        }, 220);
-
         cancel.setOnClickListener(v -> {
             hideKeyboard();
             dialog.dismiss();
@@ -4503,7 +4453,6 @@ public class MainActivity extends ComponentActivity {
         save.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
             if (selectedDivision[0].isEmpty()) {
-                divisionPicker.setError("Select your division.");
                 Toast.makeText(this, "Select your division.", Toast.LENGTH_SHORT).show();
                 shake(save);
                 return;
@@ -4516,16 +4465,16 @@ public class MainActivity extends ComponentActivity {
             try {
                 int roll = Integer.parseInt(rollInput.getText().toString().trim());
                 if (!CollegeScheduleData.isValidRoll(
-                        selectedCollege[0], selectedDivision[0], roll)) {
+                        CollegeCatalog.NMIET, selectedDivision[0], roll)) {
                     int maximum = CollegeScheduleData.maximumRoll(
-                            selectedCollege[0], selectedDivision[0]);
+                            CollegeCatalog.NMIET, selectedDivision[0]);
                     rollInput.setError(maximum == Integer.MAX_VALUE
                             ? "Enter a valid roll number."
                             : "For this division, enter a roll from 1 to " + maximum + ".");
                     shake(save);
                     return;
                 }
-                saveProfile(name, roll, selectedDivision[0], selectedCollege[0]);
+                saveProfile(name, roll, selectedDivision[0], CollegeCatalog.NMIET);
                 weekSelectedDay = todayNameOrMonday();
                 NotificationScheduler.scheduleUpcoming(this);
                 NextClassWidgetProvider.refreshAll(this);
@@ -4538,6 +4487,44 @@ public class MainActivity extends ComponentActivity {
                 shake(save);
             }
         });
+    }
+
+    /** Keeps all NMIET divisions visible on a phone; selecting one never opens a popup. */
+    private void populateDivisionGrid(LinearLayout container, String[] selected, Runnable onChanged) {
+        container.removeAllViews();
+        String[] divisions = CollegeScheduleData.divisions(CollegeCatalog.NMIET);
+        final int columns = 4;
+        for (int index = 0; index < divisions.length; index += columns) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int column = 0; column < columns; column++) {
+                int optionIndex = index + column;
+                if (optionIndex >= divisions.length) {
+                    row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(46), 1f));
+                    continue;
+                }
+                String division = divisions[optionIndex];
+                boolean isSelected = division.equalsIgnoreCase(selected[0]);
+                TextView chip = actionButton(
+                        isSelected ? "✓  " + division : division, isSelected);
+                chip.setTextSize(13);
+                chip.setMinHeight(dp(44));
+                chip.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams chipParams =
+                        new LinearLayout.LayoutParams(0, dp(46), 1f);
+                chipParams.setMargins(dp(3), dp(3), dp(3), dp(3));
+                row.addView(chip, chipParams);
+                chip.setContentDescription("Select division " + division);
+                chip.setOnClickListener(v -> {
+                    tap(v);
+                    selected[0] = division;
+                    populateDivisionGrid(container, selected, onChanged);
+                    if (onChanged != null) onChanged.run();
+                });
+            }
+            container.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private void refreshLiveUi() {
