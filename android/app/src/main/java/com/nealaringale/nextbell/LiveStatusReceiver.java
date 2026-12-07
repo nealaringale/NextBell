@@ -44,6 +44,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         String division = prefs.getString(KEY_DIVISION, "B");
         String collegeId = CollegeCatalog.normalize(
                 prefs.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
+        String practicalGroup = prefs.getString("practical_group", "");
         if (roll < 1) return;
 
         NotificationScheduler.ensureLiveChannel(context);
@@ -58,7 +59,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         String todayName = CollegeScheduleData.dayName(today);
         if (!todayName.isEmpty()) {
             List<TimetableData.ClassItem> entries =
-                    CollegeScheduleData.forDate(collegeId, division, roll, today);
+                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, today);
 
             for (TimetableData.ClassItem item : entries) {
                 if (!item.isAcademic()) continue;
@@ -85,7 +86,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
                 if (day.isEmpty()) continue;
 
                 List<TimetableData.ClassItem> entries =
-                        CollegeScheduleData.forDate(collegeId, division, roll, date);
+                        CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
 
                 for (TimetableData.ClassItem item : entries) {
                     if (item.isAcademic()) {
