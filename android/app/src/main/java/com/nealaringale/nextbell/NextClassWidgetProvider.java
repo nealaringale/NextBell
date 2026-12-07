@@ -46,6 +46,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         String division = preferences.getString("division", "B");
         String collegeId = CollegeCatalog.normalize(
                 preferences.getString("college_id", CollegeCatalog.NMIET));
+        String practicalGroup = preferences.getString("practical_group", "");
         String name = preferences.getString("name", "").trim();
 
         Intent open = new Intent(context, MainActivity.class)
@@ -72,7 +73,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
             LocalDate date = today.plusDays(offset);
             String day = date.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
             List<TimetableData.ClassItem> entries =
-                    CollegeScheduleData.forDate(collegeId, division, roll, date);
+                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
             for (TimetableData.ClassItem item : entries) {
                 if (!item.isAcademic()) continue;
                 LocalTime start = LocalTime.parse(item.start);
