@@ -4633,12 +4633,18 @@ public class MainActivity extends ComponentActivity {
         TextView currentSummary = text("", 9, ACCENT);
         currentSummary.setPadding(0, dp(8), 0, 0);
         sheet.addView(currentSummary);
+        Runnable updateGroupSummary = () -> currentSummary.setText(
+                "Selected: " + CollegeCatalog.shortName(selectedCollege[0])
+                        + " · Division " + selectedDivision[0]
+                        + (selectedGroup[0].isEmpty() ? "" : " · " + selectedGroup[0])
+        );
 
         Runnable render = () -> {
             populateDivisionGrid(divisionChoices, selectedCollege[0], selectedDivision, () -> {
                 selectedGroup[0] = "";
                 populatePracticalGroupGrid(groupChoices, selectedCollege[0],
-                        selectedDivision[0], selectedGroup);
+                        selectedDivision[0], selectedGroup, updateGroupSummary);
+                updateGroupSummary.run();
             });
             boolean needsGroup = CollegeCatalog.DYPIT.equals(selectedCollege[0]);
             groupLabel.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
@@ -4646,13 +4652,11 @@ public class MainActivity extends ComponentActivity {
             groupHint.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
             if (needsGroup) {
                 populatePracticalGroupGrid(groupChoices, selectedCollege[0],
-                        selectedDivision[0], selectedGroup);
+                        selectedDivision[0], selectedGroup, updateGroupSummary);
             } else {
                 selectedGroup[0] = "";
             }
-            currentSummary.setText("Selected: " + CollegeCatalog.shortName(selectedCollege[0])
-                    + " · Division " + selectedDivision[0]
-                    + (selectedGroup[0].isEmpty() ? "" : " · " + selectedGroup[0]));
+            updateGroupSummary.run();
         };
 
         populateCollegeChoices(collegeChoices, selectedCollege, () -> {
@@ -4752,6 +4756,12 @@ public class MainActivity extends ComponentActivity {
 
     private void populatePracticalGroupGrid(
             LinearLayout container, String collegeId, String division, String[] selected) {
+        populatePracticalGroupGrid(container, collegeId, division, selected, null);
+    }
+
+    private void populatePracticalGroupGrid(
+            LinearLayout container, String collegeId, String division,
+            String[] selected, Runnable onChanged) {
         container.removeAllViews();
         if (!CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))
                 || !CollegeScheduleData.supportsDivision(collegeId, division)) return;
@@ -4769,7 +4779,8 @@ public class MainActivity extends ComponentActivity {
             chip.setOnClickListener(v -> {
                 tap(v);
                 selected[0] = group;
-                populatePracticalGroupGrid(container, collegeId, division, selected);
+                populatePracticalGroupGrid(container, collegeId, division, selected, onChanged);
+                if (onChanged != null) onChanged.run();
             });
         }
     }
