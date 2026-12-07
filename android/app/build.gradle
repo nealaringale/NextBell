@@ -54,7 +54,7 @@ android {
 
         def requestedVersionName = System.getenv("NEXTBELL_VERSION_NAME")
         versionName = requestedVersionName == null || requestedVersionName.trim().isEmpty()
-                ? "0.6.0"
+                ? "0.7.0"
                 : requestedVersionName.trim()
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
