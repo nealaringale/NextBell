@@ -1,6 +1,6 @@
 # NextBell
 
-NextBell is a local-first Android student planner built around the verified NMIET First Year Engineering timetable (weekly, divisions A–P). It includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions, optional on-device bank SMS parsing and Firebase cross-device sync.
+NextBell is a local-first, multi-college Android student planner. The Play Store release line supports the verified NMIET First Year Engineering timetable (divisions A–P) and Dr. D. Y. Patil Institute of Technology, Pimpri, Pune (divisions A–T). It includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions, optional on-device bank SMS parsing and Firebase cross-device sync.
 
 ## NMIET First Year timetable source imports
 
@@ -64,12 +64,44 @@ Division B remains the existing bundled Android schedule pending source reconcil
 the other divisions still require exact slot-boundary normalization, review and tests
 before their schedules can drive Home, Week, Attendance, notifications or widgets.
 
+## D. Y. Patil Institute of Technology, Pimpri — First Year timetable
+
+The Play Store branch includes a college-specific timetable extracted from the user-supplied
+**Master Time Table Academic Year 2026–27, Semester I, effective 05-10-2026** for
+Dr. D. Y. Patil Institute of Technology, Pimpri, Pune. The five-page source covers
+Monday to Friday and divisions A–T. The Android data file
+`DyPatilTimetableData.java` contains 600 source-derived class/practical entries.
+
+The timetable's six class periods are 09:00–10:00, 10:00–11:00, 11:30–12:30,
+12:30–13:30, 14:30–15:30 and 15:30–16:30, with the printed 11:00–11:30 short break
+and 13:30–14:30 lunch break inserted between periods. Faculty labels and room/wing
+details are shown only to the extent they are printed in the source; faculty
+abbreviations are not expanded into guessed names.
+
+**Practical groups:** the master timetable prints two groups per division (A1/A2
+through T1/T2) but does not contain roll-number ranges for those groups. DYP students
+must therefore choose the group printed on their own batch notice. NextBell does not
+infer a DYP subgroup from roll number.
+
+**Source-label notes:** the Friday Division I row contains a subgroup label printed as
+`S2`; it is interpreted as `I2` because it appears in the Division I row. The Friday
+Division T row contains `J1/J2`; these are interpreted as `T1/T2` for the same reason.
+These are row-context normalizations, not confirmation of corrected source labels.
+They are documented in `DyPatilTimetableData.java` and should be checked if the
+institute issues a corrected timetable.
+
+The college selector is shown during first-run profile setup. Existing profiles retain
+their college; a student can switch college, division and (for DYP) practical group
+from Settings → Profile. The bottom navigation contains no College tab. College-specific
+routing is shared by Home, Week, attendance course lists, reminders, live status,
+the home-screen widget and optional Firebase profile sync.
+
 ## Product and data model
 
 - **Android app:** Java, Android SDK 36 (Android 16), minimum Android 8.0 (API 26), target SDK 36. Screens are native views hosted in `MainActivity`; timetable, attendance, planner, finance, notification, SMS parsing, and backup logic live in Java classes.
-- **Timetable:** The current supported academic package is NMIET First Year Engineering, Semester I, with weekly schedules for divisions A–P. Division-specific practical batches are derived from published roll ranges. All bundled timetable data remains available offline. Existing installations with a missing or legacy college identifier migrate to NMIET.
+- **Timetable:** NMIET First Year Engineering, Semester I supports divisions A–P and derives practical batches from the published roll ranges. Dr. D. Y. Patil Institute of Technology, Pimpri, First Year Engineering, Semester I supports divisions A–T and requires an explicit A1/A2-style practical-group choice because the supplied master timetable has no roll ranges. Both schedules are bundled and available offline. Existing installations with a missing or legacy college identifier migrate to NMIET.
 - **Study planning:** attendance marks, assignment/exam/task items, and due dates are stored locally. Bunk estimates use only sessions the student has recorded. Deadline reminders are approximate Android alarms and require notifications to be enabled.
-- **Profile, study data, and money:** stored locally in the app's private `SharedPreferences` by default. The NMIET academic profile is included in local backups and optional Firebase profile sync. Attendance meeting keys keep each recorded class session distinct and consistent across devices. Optional Cloud Sync uses Firebase Authentication and Cloud Firestore when the user configures it and signs in. Android system cloud backup and device-to-device transfer are excluded. The user can export a readable JSON backup to a file they choose. Anyone who receives that file can read it.
+- **Profile, study data, and money:** stored locally in the app's private `SharedPreferences` by default. The selected college, division, roll number and DYP practical group are included in local backups and optional Firebase profile sync. DYP attendance meeting keys are scoped to the selected practical group; NMIET's existing attendance keys remain backward-compatible. Attendance meeting keys keep each recorded class session distinct and consistent across devices. Optional Cloud Sync uses Firebase Authentication and Cloud Firestore when the user configures it and signs in. Android system cloud backup and device-to-device transfer are excluded. The user can export a readable JSON backup to a file they choose. Anyone who receives that file can read it.
 - **Money entry:** direct SMS ingestion is the primary bank-alert path after the user explicitly enables RECEIVE_SMS. Notification access remains an additional fallback for UPI/wallet alerts. The private debug APK must be installed via ADB so Android's shell installer can allowlist hard-restricted SMS permissions; tapping an APK in a file manager may not allow RECEIVE_SMS/READ_SMS. READ_SMS is requested separately only when the user chooses a 30-day inbox import. Raw message text is not saved or uploaded; only parsed transaction fields and duplicate fingerprints are retained. Parsed expense records can sync to the user's own Firebase account only when Cloud Sync is separately enabled. Google Play lists SMS-based money management (including budgeting apps) as an eligible SMS-permission use case, subject to the Play Console declaration and review/approval. Keep the prominent disclosure, consent, privacy policy and Data safety answers aligned with the actual on-device parsing and optional cloud-sync behaviour.
 - **Private debug install (Windows):** enable USB debugging, connect the phone, extract the student APK, then run `adb install -r NextBell-student-debug.apk` from the folder containing the APK. ADB's shell package installer allowlists restricted permissions by default unless told to restrict them; this does not itself grant runtime permissions. Open NextBell → Money → Manage → Enable SMS tracking and grant the Android prompt.
 - **realme/ColorOS background settings:** allow NextBell background activity/auto-launch and remove battery restrictions when available. OEM power controls can stop background listener services even while Notification access still appears granted.
@@ -78,29 +110,31 @@ before their schedules can drive Home, Week, Attendance, notifications or widget
 - **Admin companion:** a separate local draft tool. It does not publish timetable changes to student devices.
 - **Browser prototype:** `src/` is an older Vite demo with fixture data; it is not the Android app or the download website and should not be treated as the live timetable source.
 
-## NMIET multi-division Android implementation (dev)
+## Multi-college Android profile and timetable routing
 
-The Android setup screen asks new users to select their NMIET division and enter their roll number.
-A dedicated College tab shows the institution, programme/semester label,
-available divisions and timetable coverage. The selected division and roll number
-are used by Home, Week, attendance course selection, class reminders, live status,
-the home-screen widget and the Firebase student profile.
+The first-run setup asks students to choose NMIET or D. Y. Patil, then displays only
+the selected institution's supported divisions. DYP students also choose the practical
+group printed on their batch notice. Existing student profiles keep their saved college.
+College, division and practical group changes are available from Settings → Profile;
+the bottom navigation has no College tab.
 
-For NMIET, practical batches are derived from each division's printed roll ranges;
-divisions J, K, L, M and P reject rolls above 74, as their source sheets specify.
+The selected profile drives Home, Week, attendance courses, class reminders, live
+status, the home-screen widget and optional Firebase profile sync. NMIET practical
+batches continue to be derived from the original roll ranges; divisions J, K, L, M
+and P reject rolls above 74 as their published sheets specify. DYP practical groups
+are explicit, not roll-derived. Changing DYP groups also isolates their attendance
+records. Division B continues to delegate to the original `TimetableData` schedule.
 
 Existing installations without a division preference are migrated to Division B,
-and installations without a college identifier are migrated to NMIET. Division B
-timetable queries continue to delegate to the original `TimetableData` implementation.
-College or division changes reschedule alarms and refresh the widget/live status.
-The Android JSON backup includes all preferences; Firebase profile sync includes
-the selected college, division and roll number.
+and installations without a college identifier are migrated to NMIET. The Android
+JSON backup includes all preferences; Firebase profile sync includes the selected
+college, division, roll number and practical group.
 
-**Verification:** `FirstYearTimetableDataTest` checks batch boundaries, weekday coverage,
-invalid capped roll numbers, representative official cells and merged-session durations,
-duplicate IDs, immutable results, non-overlapping/sorted schedules, and Division B
-regression equivalence. GitHub Actions runs on pushes to `dev` as well as release branches.
-New divisions are not being merged into `main` until review and verification are complete.
+**Verification:** `FirstYearTimetableDataTest`, `CollegeTimetableDataTest` and
+`DyPatilTimetableDataTest` cover NMIET batch boundaries, DYP divisions and groups,
+representative source cells, shared classes, breaks, attendance routing and Division B
+regression equivalence. GitHub Actions is configured to run the Android workflow on
+pushes to the `playstore` release line as well as existing development/release branches.
 
 ## Build and verify Android
 
