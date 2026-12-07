@@ -185,6 +185,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 .remove("roll_number")
                 .remove("division")
                 .remove("college_id")
+                .remove("practical_group")
                 .remove("firebase_profile_extras_v1")
                 .remove("firebase_settings_extras_v1")
                 .putInt("theme", 0)
@@ -447,6 +448,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             extras.remove("roll_number");
             extras.remove("division");
             extras.remove("collegeId");
+            extras.remove("practicalGroup");
             SharedPreferences.Editor editor = preferences.edit();
             String name = profile.optString("name", "");
             if (!name.trim().isEmpty()) editor.putString("name", name);
@@ -458,6 +460,15 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             String division = profile.optString("division", "B").trim().toUpperCase(java.util.Locale.ENGLISH);
             if (CollegeScheduleData.supportsDivision(collegeId, division)) {
                 editor.putString("division", division);
+            }
+            String practicalGroup = profile.optString("practicalGroup", "").trim()
+                    .toUpperCase(java.util.Locale.ENGLISH);
+            if (CollegeCatalog.DYPIT.equals(collegeId)
+                    && java.util.Arrays.asList(CollegeScheduleData.practicalGroups(collegeId, division))
+                            .contains(practicalGroup)) {
+                editor.putString("practical_group", practicalGroup);
+            } else if (!CollegeCatalog.DYPIT.equals(collegeId)) {
+                editor.remove("practical_group");
             }
             editor.putString("firebase_profile_extras_v1", extras.toString());
             editor.commit();
@@ -538,6 +549,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             value.put("division", preferences.getString("division", "B"));
             value.put("collegeId", CollegeCatalog.normalize(
                     preferences.getString("college_id", CollegeCatalog.NMIET)));
+            value.put("practicalGroup", preferences.getString("practical_group", ""));
         } catch (Exception ignored) {}
         return value;
     }
