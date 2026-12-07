@@ -213,6 +213,8 @@ jobs:
               version_name="0.6.2"
             elif [ "$GITHUB_REF_NAME" = "nextbell-v0.6.3-nav" ]; then
               version_name="0.6.3"
+            elif [ "$GITHUB_REF_NAME" = "playstore" ]; then
+              version_name="0.7.0"
             fi
           else
             version_name="${INPUT_VERSION_NAME:-0.6.0}"
