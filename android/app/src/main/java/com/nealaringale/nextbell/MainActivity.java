@@ -1369,33 +1369,88 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void showStudentItemActions(StudentPlannerStore.Item item) {
-        String[] actions = {item.completed ? "Mark as open" : "Mark complete", "Edit", "Delete"};
-        new AlertDialog.Builder(this)
-                .setTitle(item.title)
-                .setItems(actions, (dialog, which) -> {
-                    if (which == 0) {
-                        StudentPlannerStore.Item updated = new StudentPlannerStore.Item(
-                                item.id, item.type, item.title, item.course, item.details,
-                                item.dueDate, !item.completed, item.priority
-                        );
-                        StudentPlannerStore.upsert(preferences, updated);
-                        if (updated.completed) StudentPlannerScheduler.cancel(this, updated.id);
-                        else StudentPlannerScheduler.schedule(this, updated);
-                        buildStudyScreen();
-                    } else if (which == 1) {
-                        showStudentItemEditor(item.type, item);
-                    } else {
-                        new AlertDialog.Builder(this)
-                                .setTitle("Delete this item?")
-                                .setMessage("This removes it from your local study list.")
-                                .setNegativeButton("Keep", null)
-                                .setPositiveButton("Delete", (confirm, ignored) -> {
-                                    StudentPlannerStore.delete(preferences, item.id);
-                                    StudentPlannerScheduler.cancel(this, item.id);
-                                    buildStudyScreen();
-                                }).show();
-                    }
-                }).show();
+        LinearLayout sheet = dialogSheet();
+        TextView title = text(item.title, 21, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setMaxLines(3);
+        sheet.addView(title);
+
+        String meta = item.type + (item.course.isEmpty() ? "" : "  •  " + item.course);
+        if (item.dueDate != null) meta += "  •  " + formatLongDate(item.dueDate);
+        TextView details = text(meta, 9, MUTED);
+        details.setPadding(0, dp(5), 0, dp(16));
+        sheet.addView(details);
+
+        TextView completion = dialogAction(item.completed ? "MARK AS OPEN" : "MARK COMPLETE", true);
+        TextView edit = dialogAction("EDIT DETAILS", false);
+        TextView delete = dialogAction("DELETE", false);
+        TextView cancel = dialogTextAction("CANCEL");
+
+        LinearLayout.LayoutParams completionParams = new LinearLayout.LayoutParams(-1, dp(46));
+        completionParams.setMargins(0, 0, 0, dp(8));
+        sheet.addView(completion, completionParams);
+        LinearLayout.LayoutParams editParams = new LinearLayout.LayoutParams(-1, dp(46));
+        editParams.setMargins(0, 0, 0, dp(8));
+        sheet.addView(edit, editParams);
+        LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(-1, dp(46));
+        deleteParams.setMargins(0, 0, 0, dp(4));
+        sheet.addView(delete, deleteParams);
+        sheet.addView(cancel, new LinearLayout.LayoutParams(-1, dp(40)));
+
+        Dialog dialog = showBottomSheet(sheet);
+        completion.setOnClickListener(v -> {
+            StudentPlannerStore.Item updated = new StudentPlannerStore.Item(
+                    item.id, item.type, item.title, item.course, item.details,
+                    item.dueDate, !item.completed, item.priority
+            );
+            StudentPlannerStore.upsert(preferences, updated);
+            if (updated.completed) StudentPlannerScheduler.cancel(this, updated.id);
+            else StudentPlannerScheduler.schedule(this, updated);
+            dialog.dismiss();
+            buildStudyScreen();
+        });
+        edit.setOnClickListener(v -> {
+            dialog.dismiss();
+            showStudentItemEditor(item.type, item);
+        });
+        delete.setOnClickListener(v -> {
+            dialog.dismiss();
+            showDeleteStudentItemConfirmation(item);
+        });
+        cancel.setOnClickListener(v -> dialog.dismiss());
+    }
+
+    private void showDeleteStudentItemConfirmation(StudentPlannerStore.Item item) {
+        LinearLayout sheet = dialogSheet();
+        TextView title = text("Delete this item?", 22, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        sheet.addView(title);
+
+        TextView message = text(
+                item.title + " will be removed from your study list on this device.",
+                10, MUTED
+        );
+        message.setPadding(0, dp(6), 0, dp(18));
+        sheet.addView(message);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView keep = dialogAction("KEEP ITEM", false);
+        TextView remove = dialogAction("DELETE", true);
+        actions.addView(keep, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        removeParams.setMargins(dp(9), 0, 0, 0);
+        actions.addView(remove, removeParams);
+        sheet.addView(actions);
+
+        Dialog dialog = showBottomSheet(sheet);
+        keep.setOnClickListener(v -> dialog.dismiss());
+        remove.setOnClickListener(v -> {
+            StudentPlannerStore.delete(preferences, item.id);
+            StudentPlannerScheduler.cancel(this, item.id);
+            dialog.dismiss();
+            buildStudyScreen();
+        });
     }
 
     private void showStudentItemEditor(String type, StudentPlannerStore.Item existing) {
@@ -1404,60 +1459,93 @@ public class MainActivity extends ComponentActivity {
         EditText course = field("Course or class (optional)", false);
         course.setSingleLine(true);
         EditText details = field("What needs to be done? (optional)", false);
-        details.setMinLines(2);
+        details.setSingleLine(false);
+        details.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        details.setMinLines(3);
         details.setGravity(Gravity.TOP | Gravity.START);
         LocalDate initialDate = LocalDate.now(zone);
         final LocalDate[] dueDate = {existing == null ? null : existing.dueDate};
-        TextView dateButton = actionButton("NO DUE DATE", false);
+
         if (existing != null) {
             itemTitle.setText(existing.title);
             course.setText(existing.course);
             details.setText(existing.details);
         }
+
+        TextView dateButton = actionButton("NO DUE DATE  ·  TAP TO SET", false);
         updatePlannerDateButton(dateButton, dueDate[0]);
         dateButton.setOnClickListener(v -> {
             LocalDate seed = dueDate[0] == null ? initialDate : dueDate[0];
-            new DatePickerDialog(this, (picker, year, month, day) -> {
+            DatePickerDialog picker = new DatePickerDialog(this, (view, year, month, day) -> {
                 dueDate[0] = LocalDate.of(year, month + 1, day);
                 updatePlannerDateButton(dateButton, dueDate[0]);
-            }, seed.getYear(), seed.getMonthValue() - 1, seed.getDayOfMonth()).show();
+            }, seed.getYear(), seed.getMonthValue() - 1, seed.getDayOfMonth());
+            picker.show();
         });
 
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(4), dp(6), dp(4), dp(2));
-        form.addView(itemTitle, sectionParams(0, 8));
-        form.addView(course, sectionParams(0, 8));
-        form.addView(dateButton, sectionParams(0, 8));
-        form.addView(details, sectionParams(0, 2));
+        LinearLayout sheet = dialogSheet();
+        TextView heading = text((existing == null ? "New " : "Edit ")
+                + type.toLowerCase(Locale.ENGLISH), 22, TEXT);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        sheet.addView(heading);
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(existing == null ? "New " + type.toLowerCase(Locale.ENGLISH) : "Edit " + type.toLowerCase(Locale.ENGLISH))
-                .setView(form)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(existing == null ? "Add" : "Save", null)
-                .create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setOnClickListener(v -> {
-                    String cleanTitle = itemTitle.getText().toString().trim();
-                    if (cleanTitle.isEmpty()) {
-                        itemTitle.setError("Add a short title first");
-                        return;
-                    }
-                    long id = existing == null
-                            ? StudentPlannerStore.nextId(preferences) : existing.id;
-                    StudentPlannerStore.Item updated = new StudentPlannerStore.Item(
-                            id, type, cleanTitle, course.getText().toString(),
-                            details.getText().toString(), dueDate[0],
-                            existing != null && existing.completed,
-                            existing == null ? "MEDIUM" : existing.priority
-                    );
-                    StudentPlannerStore.upsert(preferences, updated);
-                    StudentPlannerScheduler.schedule(this, updated);
-                    dialog.dismiss();
-                    buildStudyScreen();
-                }));
-        dialog.show();
+        TextView hint = text(
+                "Keep the next step clear. You can change these details later.", 9, MUTED
+        );
+        hint.setPadding(0, dp(4), 0, dp(10));
+        sheet.addView(hint);
+
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(50));
+        inputParams.setMargins(0, 0, 0, dp(9));
+        sheet.addView(itemTitle, inputParams);
+        LinearLayout.LayoutParams courseParams = new LinearLayout.LayoutParams(-1, dp(50));
+        courseParams.setMargins(0, 0, 0, dp(9));
+        sheet.addView(course, courseParams);
+        LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, dp(48));
+        dateParams.setMargins(0, 0, 0, dp(9));
+        sheet.addView(dateButton, dateParams);
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(-1, dp(92));
+        detailsParams.setMargins(0, 0, 0, dp(15));
+        sheet.addView(details, detailsParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = dialogAction("CANCEL", false);
+        TextView save = dialogAction(existing == null ? "ADD ITEM" : "SAVE CHANGES", true);
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        saveParams.setMargins(dp(9), 0, 0, 0);
+        actions.addView(save, saveParams);
+        sheet.addView(actions);
+
+        Dialog dialog = showBottomSheet(sheet);
+        cancel.setOnClickListener(v -> {
+            hideKeyboard();
+            dialog.dismiss();
+        });
+        save.setOnClickListener(v -> {
+            String cleanTitle = itemTitle.getText().toString().trim();
+            if (cleanTitle.isEmpty()) {
+                itemTitle.setError("Add a short title first");
+                itemTitle.requestFocus();
+                return;
+            }
+            long id = existing == null
+                    ? StudentPlannerStore.nextId(preferences) : existing.id;
+            StudentPlannerStore.Item updated = new StudentPlannerStore.Item(
+                    id, type, cleanTitle, course.getText().toString().trim(),
+                    details.getText().toString().trim(), dueDate[0],
+                    existing != null && existing.completed,
+                    existing == null ? "MEDIUM" : existing.priority
+            );
+            StudentPlannerStore.upsert(preferences, updated);
+            StudentPlannerScheduler.schedule(this, updated);
+            hideKeyboard();
+            dialog.dismiss();
+            buildStudyScreen();
+        });
     }
 
     private void updatePlannerDateButton(TextView button, LocalDate date) {
@@ -1606,54 +1694,66 @@ public class MainActivity extends ComponentActivity {
         limitRow.setGravity(Gravity.CENTER_VERTICAL);
         expenseDailyLimitStatus = text("Daily limit  •  Not set", 10, TEXT);
         expenseDailyLimitStatus.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        limitRow.addView(expenseDailyLimitStatus, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        expenseDailyLimitStatus.setMaxLines(2);
+        expenseDailyLimitStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        expenseDailyLimitStatus.setGravity(Gravity.CENTER_VERTICAL);
+        limitRow.addView(expenseDailyLimitStatus, new LinearLayout.LayoutParams(0, dp(46), 1f));
         TextView limitButton = actionButton("SET LIMIT", false);
-        limitRow.addView(limitButton, new LinearLayout.LayoutParams(dp(96), dp(42)));
+        limitRow.addView(limitButton, new LinearLayout.LayoutParams(dp(100), dp(42)));
         limitButton.setOnClickListener(v -> {
             tap(v);
             showDailyLimitEditor();
         });
-        toolsCard.addView(limitRow);
+        toolsCard.addView(limitRow, moneyControlRowParams(false));
 
         LinearLayout allowanceRow = new LinearLayout(this);
         allowanceRow.setGravity(Gravity.CENTER_VERTICAL);
         expenseWeeklyAllowanceStatus = text("Weekly allowance  •  Not set", 10, TEXT);
         expenseWeeklyAllowanceStatus.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        expenseWeeklyAllowanceStatus.setMaxLines(2);
+        expenseWeeklyAllowanceStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        expenseWeeklyAllowanceStatus.setGravity(Gravity.CENTER_VERTICAL);
         allowanceRow.addView(expenseWeeklyAllowanceStatus,
-                new LinearLayout.LayoutParams(0, dp(42), 1f));
+                new LinearLayout.LayoutParams(0, dp(46), 1f));
         TextView allowanceButton = actionButton("SET WEEK", false);
-        allowanceRow.addView(allowanceButton, new LinearLayout.LayoutParams(dp(94), dp(42)));
+        allowanceRow.addView(allowanceButton, new LinearLayout.LayoutParams(dp(100), dp(42)));
         allowanceButton.setOnClickListener(v -> {
             tap(v);
             showWeeklyAllowanceEditor();
         });
-        toolsCard.addView(allowanceRow);
+        toolsCard.addView(allowanceRow, moneyControlRowParams(false));
 
         LinearLayout alertRow = new LinearLayout(this);
         alertRow.setGravity(Gravity.CENTER_VERTICAL);
         expenseDailyAlertStatus = text("Daily alerts  •  ₹50", 10, TEXT);
         expenseDailyAlertStatus.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        alertRow.addView(expenseDailyAlertStatus, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        expenseDailyAlertStatus.setMaxLines(2);
+        expenseDailyAlertStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        expenseDailyAlertStatus.setGravity(Gravity.CENTER_VERTICAL);
+        alertRow.addView(expenseDailyAlertStatus, new LinearLayout.LayoutParams(0, dp(46), 1f));
         TextView alertButton = actionButton("ALERT", false);
-        alertRow.addView(alertButton, new LinearLayout.LayoutParams(dp(82), dp(42)));
+        alertRow.addView(alertButton, new LinearLayout.LayoutParams(dp(100), dp(42)));
         alertButton.setOnClickListener(v -> {
             tap(v);
             showDailyAlertEditor();
         });
-        toolsCard.addView(alertRow, new LinearLayout.LayoutParams(-1, dp(42)));
+        toolsCard.addView(alertRow, moneyControlRowParams(false));
 
         LinearLayout recurringRow = new LinearLayout(this);
         recurringRow.setGravity(Gravity.CENTER_VERTICAL);
         expenseRecurringStatus = text("Recurring  •  0 bills", 10, TEXT);
         expenseRecurringStatus.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        recurringRow.addView(expenseRecurringStatus, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        expenseRecurringStatus.setMaxLines(2);
+        expenseRecurringStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        expenseRecurringStatus.setGravity(Gravity.CENTER_VERTICAL);
+        recurringRow.addView(expenseRecurringStatus, new LinearLayout.LayoutParams(0, dp(46), 1f));
         TextView recurringButton = actionButton("MANAGE", false);
-        recurringRow.addView(recurringButton, new LinearLayout.LayoutParams(dp(90), dp(42)));
+        recurringRow.addView(recurringButton, new LinearLayout.LayoutParams(dp(100), dp(42)));
         recurringButton.setOnClickListener(v -> {
             tap(v);
             showRecurringManager();
         });
-        toolsCard.addView(recurringRow, new LinearLayout.LayoutParams(-1, dp(42)));
+        toolsCard.addView(recurringRow, moneyControlRowParams(true));
 
         page.addView(toolsCard, sectionParams(0, 14));
 
@@ -1669,8 +1769,12 @@ public class MainActivity extends ComponentActivity {
         LinearLayout spendCopy = new LinearLayout(this);
         spendCopy.setOrientation(LinearLayout.VERTICAL);
 
-        expenseMonthTotal = text("₹0", 34, TEXT);
+        expenseMonthTotal = text("₹0", 27, TEXT);
         expenseMonthTotal.setTypeface(Typeface.DEFAULT_BOLD);
+        expenseMonthTotal.setSingleLine(true);
+        expenseMonthTotal.setMaxLines(1);
+        expenseMonthTotal.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        expenseMonthTotal.setIncludeFontPadding(false);
         expenseMonthTotal.setPadding(0, dp(6), 0, 0);
         spendCopy.addView(expenseMonthTotal);
 
@@ -1682,7 +1786,7 @@ public class MainActivity extends ComponentActivity {
 
         expenseChart = new SpendingChartView(this);
         expenseChart.setContentDescription("Monthly spending by category");
-        spendHero.addView(expenseChart, new LinearLayout.LayoutParams(dp(118), dp(118)));
+        spendHero.addView(expenseChart, new LinearLayout.LayoutParams(dp(112), dp(112)));
 
         summary.addView(spendHero);
 
@@ -1796,6 +1900,12 @@ public class MainActivity extends ComponentActivity {
         refreshExpensesScreen();
     }
 
+    private LinearLayout.LayoutParams moneyControlRowParams(boolean lastRow) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(46));
+        params.setMargins(0, 0, 0, lastRow ? 0 : dp(6));
+        return params;
+    }
+
     private void refreshExpensesScreen() {
         if (expenseMonthTitle == null || expenseListHost == null) return;
 
@@ -1817,7 +1927,10 @@ public class MainActivity extends ComponentActivity {
         long total = ExpenseStore.totalPaise(expenses);
         long budget = ExpenseStore.budgetPaise(preferences, expenseMonth);
 
-        expenseMonthTotal.setText(formatRupees(total));
+        String monthTotalLabel = formatRupees(total);
+        expenseMonthTotal.setText(monthTotalLabel);
+        expenseMonthTotal.setTextSize(monthTotalLabel.length() >= 12 ? 21f
+                : monthTotalLabel.length() >= 10 ? 24f : 27f);
         expenseTransactionCount.setText(
                 expenses.size() + (expenses.size() == 1 ? " transaction" : " transactions")
         );
@@ -4028,7 +4141,8 @@ public class MainActivity extends ComponentActivity {
                 10,
                 MUTED
         );
-        autoDescription.setMaxLines(3);
+        autoDescription.setMaxLines(4);
+        autoDescription.setEllipsize(android.text.TextUtils.TruncateAt.END);
         autoDescription.setPadding(0, dp(4), 0, 0);
         autoText.addView(autoDescription);
 
