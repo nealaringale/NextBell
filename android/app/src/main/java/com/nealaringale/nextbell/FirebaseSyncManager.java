@@ -467,7 +467,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                     && java.util.Arrays.asList(CollegeScheduleData.practicalGroups(collegeId, division))
                             .contains(practicalGroup)) {
                 editor.putString("practical_group", practicalGroup);
-            } else if (!CollegeCatalog.DYPIT.equals(collegeId)) {
+            } else {
                 editor.remove("practical_group");
             }
             editor.putString("firebase_profile_extras_v1", extras.toString());
