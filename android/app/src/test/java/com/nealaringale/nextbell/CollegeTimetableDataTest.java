@@ -5,14 +5,18 @@ import static org.junit.Assert.assertTrue;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.Test;
-/** Regression tests for the supported NMIET First Year timetable package. */
+/** Regression tests for both supported First Year college timetable packages. */
 public class CollegeTimetableDataTest {
-    @Test public void catalogExposesOnlyNMIET() {
+    @Test public void catalogExposesNMIETAndDYPIT() {
         assertEquals(CollegeCatalog.NMIET, CollegeCatalog.normalize(CollegeCatalog.NMIET));
+        assertEquals(CollegeCatalog.DYPIT, CollegeCatalog.normalize(CollegeCatalog.DYPIT));
         assertTrue(CollegeCatalog.isSupported(CollegeCatalog.NMIET));
+        assertTrue(CollegeCatalog.isSupported(CollegeCatalog.DYPIT));
         assertFalse(CollegeCatalog.isSupported("UNKNOWN"));
-        assertEquals(1, CollegeCatalog.ids().length);
-        assertEquals(1, CollegeCatalog.names().length);
+        assertEquals(2, CollegeCatalog.ids().length);
+        assertEquals(2, CollegeCatalog.names().length);
+        assertEquals("Dr. D. Y. Patil Institute of Technology, Pimpri, Pune",
+                CollegeCatalog.name(CollegeCatalog.DYPIT));
     }
     @Test public void timetableExposesSixteenFirstYearDivisions() {
         assertEquals(5, CollegeScheduleData.days(CollegeCatalog.NMIET).length);
@@ -38,6 +42,18 @@ public class CollegeTimetableDataTest {
             assertEquals(legacy.get(i).end, routed.get(i).end);
             assertEquals(legacy.get(i).subject, routed.get(i).subject);
         }
+    }
+    @Test public void dypitHasTwentyDivisionsAndExplicitPracticalGroups() {
+        assertEquals(20, CollegeScheduleData.divisions(CollegeCatalog.DYPIT).length);
+        assertTrue(CollegeScheduleData.supportsDivision(CollegeCatalog.DYPIT, "T"));
+        assertFalse(CollegeScheduleData.supportsDivision(CollegeCatalog.DYPIT, "U"));
+        assertEquals("A1", CollegeScheduleData.practicalGroups(
+                CollegeCatalog.DYPIT, "A")[0]);
+        assertEquals("A2", CollegeScheduleData.practicalGroups(
+                CollegeCatalog.DYPIT, "A")[1]);
+        assertEquals("", CollegeScheduleData.batchForRoll(
+                CollegeCatalog.DYPIT, "A", 34));
+        assertTrue(CollegeScheduleData.isValidRoll(CollegeCatalog.DYPIT, "A", 34));
     }
     @Test public void sundayHasNoWeeklyClasses() {
         assertTrue(CollegeScheduleData.forDate(CollegeCatalog.NMIET, "B", 34,
