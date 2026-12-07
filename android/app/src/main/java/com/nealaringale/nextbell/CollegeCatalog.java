@@ -21,7 +21,10 @@ public final class CollegeCatalog {
     }
 
     public static boolean isSupported(String collegeId) {
-        return NMIET.equals(normalize(collegeId)) || DYPIT.equals(normalize(collegeId));
+        if (collegeId == null) return false;
+        String value = collegeId.trim().toUpperCase(Locale.ENGLISH);
+        return NMIET.equals(value) || DYPIT.equals(value)
+                || "DY_PATIL".equals(value) || "DYP".equals(value);
     }
 
     public static String[] ids() {
