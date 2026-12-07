@@ -4197,46 +4197,60 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("MONEY"), sectionParams(0, 7));
 
-        LinearLayout autoCard = settingRow(R.drawable.ic_wallet, ACCENT_2);
+        LinearLayout autoCard = cardColumn();
 
-        LinearLayout autoText = new LinearLayout(this);
-        autoText.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout paymentHeader = new LinearLayout(this);
+        paymentHeader.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView paymentIcon = new ImageView(this);
+        paymentIcon.setImageResource(R.drawable.ic_wallet);
+        paymentIcon.setColorFilter(ACCENT_2);
+        paymentIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        paymentIcon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, SMALL_RADIUS));
+        paymentHeader.addView(paymentIcon, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
+        LinearLayout paymentTitleBlock = new LinearLayout(this);
+        paymentTitleBlock.setOrientation(LinearLayout.VERTICAL);
         TextView autoTitle = text("Payment tracking", 14, TEXT);
         autoTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        autoText.addView(autoTitle);
+        paymentTitleBlock.addView(autoTitle);
+
+        TextView safeBadge = text(
+                TransactionNotificationAccess.hasAccess(this)
+                        ? (SmsTransactionService.isEnabled(preferences) ? "CONNECTED" : "PAUSED")
+                        : "NOT CONNECTED",
+                8, ACCENT
+        );
+        safeBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        safeBadge.setPadding(0, dp(3), 0, 0);
+        paymentTitleBlock.addView(safeBadge);
+
+        LinearLayout.LayoutParams titleBlockParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        titleBlockParams.setMargins(dp(11), 0, 0, 0);
+        paymentHeader.addView(paymentTitleBlock, titleBlockParams);
+        autoCard.addView(paymentHeader);
 
         TextView autoDescription = text(
                 TransactionNotificationAccess.hasAccess(this)
                         && SmsTransactionService.isEnabled(preferences)
-                        ? "Connected. Bank/UPI alerts are parsed locally; raw notification text is not saved. Parsed details sync only with optional Cloud Sync."
+                        ? "Supported bank and UPI alerts are parsed on this device. Raw message and notification text is not saved. Parsed transaction details sync only when you separately enable Cloud Sync."
                         : (TransactionNotificationAccess.hasAccess(this)
-                        ? "Access is ready but tracking is paused. Tap to enable automatic payment alerts."
-                        : "Connect notification access to detect supported bank and UPI alerts automatically."),
-                10,
-                MUTED
+                        ? "Access is ready, but automatic payment tracking is paused. Open Manage to turn it on."
+                        : "Connect SMS or notification access to detect supported bank and UPI payment alerts. Manual expense entry always remains available."),
+                10, MUTED
         );
-        autoDescription.setMaxLines(4);
-        autoDescription.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        autoDescription.setPadding(0, dp(4), 0, 0);
-        autoText.addView(autoDescription);
+        autoDescription.setLineSpacing(dp(2), 1f);
+        autoDescription.setPadding(0, dp(12), 0, dp(14));
+        autoCard.addView(autoDescription);
 
-        TextView safeBadge = text(
-                TransactionNotificationAccess.hasAccess(this)
-                        ? (SmsTransactionService.isEnabled(preferences) ? "AUTO ON" : "PAUSED")
-                        : "CONNECT",
-                8, ACCENT
-        );
-        safeBadge.setGravity(Gravity.CENTER);
-        safeBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        safeBadge.setPadding(dp(9), 0, dp(9), 0);
-        safeBadge.setBackground(round(ACCENT_BG, Color.TRANSPARENT, PILL_RADIUS()));
-
-        autoCard.addView(autoText, new LinearLayout.LayoutParams(0, -2, 1f));
-        autoCard.addView(safeBadge, new LinearLayout.LayoutParams(-2, dp(32)));
+        TextView managePayment = actionButton("MANAGE PAYMENT TRACKING", false);
+        autoCard.addView(managePayment, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         autoCard.setClickable(true);
         autoCard.setFocusable(true);
         autoCard.setOnClickListener(v -> {
+            tap(v);
+            showPaymentAlertTrackingManager();
+        });
+        managePayment.setOnClickListener(v -> {
             tap(v);
             showPaymentAlertTrackingManager();
         });
