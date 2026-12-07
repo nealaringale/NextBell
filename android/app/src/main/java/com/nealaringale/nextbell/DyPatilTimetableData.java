@@ -128,8 +128,16 @@ public final class DyPatilTimetableData {
     private static TimetableData.ClassItem parseItem(
             String day, String division, String start, String end,
             String group, String source) {
-        String raw = source.trim();
+        String raw = source == null ? "" : source.trim();
         if (raw.isEmpty()) return null;
+
+        String normalizedGroup = "COMMON".equals(group) ? "" : group;
+        // Practical timetable cells start with their audience tag (A1-, B2-, etc.).
+        // Remove that tag before parsing the subject/faculty/location fields.
+        if (!normalizedGroup.isEmpty()
+                && raw.regionMatches(true, 0, normalizedGroup + "-", 0, normalizedGroup.length() + 1)) {
+            raw = raw.substring(normalizedGroup.length() + 1).trim();
+        }
 
         String code;
         String faculty = "";
@@ -168,7 +176,6 @@ public final class DyPatilTimetableData {
             default: subject = code;
         }
 
-        String normalizedGroup = "COMMON".equals(group) ? "" : group;
         String teacher = faculty.isEmpty() ? "" : "Faculty " + faculty;
         TimetableData.Kind kind = "LIBRARY".equals(code)
                 ? TimetableData.Kind.LIBRARY
