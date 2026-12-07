@@ -356,7 +356,12 @@ public class MainActivity extends ComponentActivity {
 
     private String getBatch() {
         if (CollegeCatalog.DYPIT.equals(getCollegeId())) {
-            return preferences.getString(KEY_PRACTICAL_GROUP, "").trim().toUpperCase(Locale.ENGLISH);
+            String savedGroup = preferences.getString(KEY_PRACTICAL_GROUP, "")
+                    .trim().toUpperCase(Locale.ENGLISH);
+            for (String validGroup : CollegeScheduleData.practicalGroups(getCollegeId(), getDivision())) {
+                if (validGroup.equals(savedGroup)) return savedGroup;
+            }
+            return "";
         }
         return CollegeScheduleData.batchForRoll(getCollegeId(), getDivision(), getRollNumber());
     }
