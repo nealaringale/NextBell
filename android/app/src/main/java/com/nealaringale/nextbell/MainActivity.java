@@ -71,6 +71,7 @@ public class MainActivity extends ComponentActivity {
     private static final String KEY_ROLL_NUMBER = "roll_number";
     private static final String KEY_DIVISION = "division";
     private static final String KEY_COLLEGE_ID = "college_id";
+    private static final String KEY_PRACTICAL_GROUP = "practical_group";
     private static final String KEY_NOTIFICATION_PROMPTED = "notification_prompted";
     private static final String KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested";
     private static final String KEY_THEME = "theme";
@@ -330,7 +331,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private boolean hasSavedProfile() {
-        return !getName().isEmpty() && preferences.getInt(KEY_ROLL_NUMBER, -1) > 0;
+        if (getName().isEmpty() || preferences.getInt(KEY_ROLL_NUMBER, -1) <= 0) return false;
+        return !CollegeCatalog.DYPIT.equals(getCollegeId()) || !getBatch().isEmpty();
     }
 
     private String getName() {
@@ -348,25 +350,43 @@ public class MainActivity extends ComponentActivity {
     private String getDivision() {
         String saved = preferences.getString(KEY_DIVISION, "B");
         String division = saved == null ? "B" : saved.trim().toUpperCase(Locale.ENGLISH);
-        return CollegeScheduleData.supportsDivision(getCollegeId(), division) ? division : "B";
+        return CollegeScheduleData.supportsDivision(getCollegeId(), division)
+                ? division : CollegeScheduleData.divisions(getCollegeId())[0];
     }
 
     private String getBatch() {
+        if (CollegeCatalog.DYPIT.equals(getCollegeId())) {
+            return preferences.getString(KEY_PRACTICAL_GROUP, "").trim().toUpperCase(Locale.ENGLISH);
+        }
         return CollegeScheduleData.batchForRoll(getCollegeId(), getDivision(), getRollNumber());
     }
 
     private String getStudentGroupLabel() {
-        return CollegeScheduleData.studentGroupLabel(getCollegeId(), getDivision(), getRollNumber());
+        return CollegeScheduleData.studentGroupLabel(
+                getCollegeId(), getDivision(), getRollNumber(), getBatch());
     }
 
     private void saveProfile(String name, int rollNumber, String division, String collegeId) {
+        saveProfile(name, rollNumber, division, collegeId,
+                CollegeScheduleData.batchForRoll(collegeId, division, rollNumber));
+    }
+
+    private void saveProfile(
+            String name, int rollNumber, String division, String collegeId, String practicalGroup) {
+        String normalizedCollege = CollegeCatalog.normalize(collegeId);
         String normalizedDivision = division == null ? "" : division.trim().toUpperCase(Locale.ENGLISH);
-        preferences.edit()
+        SharedPreferences.Editor editor = preferences.edit()
                 .putString(KEY_NAME, name.trim())
                 .putInt(KEY_ROLL_NUMBER, rollNumber)
                 .putString(KEY_DIVISION, normalizedDivision)
-                .putString(KEY_COLLEGE_ID, CollegeCatalog.normalize(collegeId))
-                .apply();
+                .putString(KEY_COLLEGE_ID, normalizedCollege);
+        if (CollegeCatalog.DYPIT.equals(normalizedCollege)) {
+            editor.putString(KEY_PRACTICAL_GROUP,
+                    practicalGroup == null ? "" : practicalGroup.trim().toUpperCase(Locale.ENGLISH));
+        } else {
+            editor.remove(KEY_PRACTICAL_GROUP);
+        }
+        editor.apply();
     }
 
     private void applyTheme() {
@@ -1114,7 +1134,7 @@ public class MainActivity extends ComponentActivity {
         java.util.Map<String, TimetableData.ClassItem> courses = new java.util.LinkedHashMap<>();
         for (String day : CollegeScheduleData.days(getCollegeId())) {
             for (TimetableData.ClassItem item :
-                    CollegeScheduleData.forDay(getCollegeId(), getDivision(), getRollNumber(),
+                    CollegeScheduleData.forDay(getCollegeId(), getDivision(), getRollNumber(), getBatch(),
                             day, LocalDate.now(zone))) {
                 if (item.isAcademic() && !item.subject.trim().isEmpty()) {
                     courses.putIfAbsent(item.subject, item);
@@ -1226,7 +1246,7 @@ public class MainActivity extends ComponentActivity {
                 java.time.format.TextStyle.FULL, Locale.ENGLISH
         );
         List<TimetableData.ClassItem> classes = CollegeScheduleData.forDate(
-                getCollegeId(), getDivision(), getRollNumber(), date);
+                getCollegeId(), getDivision(), getRollNumber(), getBatch(), date);
         classes = classes.stream().filter(TimetableData.ClassItem::isAcademic)
                 .collect(java.util.stream.Collectors.toList());
         if (classes.isEmpty()) {
@@ -3862,7 +3882,7 @@ public class MainActivity extends ComponentActivity {
         timetableTitle.setTypeface(Typeface.DEFAULT_BOLD);
         timetableCard.addView(timetableTitle);
 
-        String coverage = "NMIET First Year timetable available Monday to Friday for divisions A–P. Practical groups are selected from your division and roll number.";
+        String coverage = CollegeCatalog.timetableDescription(getCollegeId());
         TextView coverageText = text(coverage, 10, MUTED);
         coverageText.setPadding(0, dp(6), 0, dp(13));
         timetableCard.addView(coverageText);
@@ -3876,11 +3896,13 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("PERSONALISED FEATURES"), sectionParams(0, 8));
         LinearLayout features = cardColumn();
-        String featureCopy = "• Home and Week use your NMIET division timetable\n"
+        String featureCopy = "• Home and Week use the selected college timetable\n"
                 + "• Next-class countdown follows your weekly schedule\n"
                 + "• Class reminders and the home-screen widget use the same schedule\n"
                 + "• Attendance course lists are built from your subjects\n"
-                + "• Your roll number selects the correct practical batch";
+                + (CollegeCatalog.DYPIT.equals(getCollegeId())
+                    ? "• Choose the practical group printed on your timetable"
+                    : "• Your roll number selects the NMIET practical batch");
         TextView featureText = text(featureCopy, 10, MUTED);
         featureText.setLineSpacing(dp(5), 1f);
         features.addView(featureText);
@@ -3890,7 +3912,9 @@ public class MainActivity extends ComponentActivity {
         TextView campusTitle = text("Campus information", 13, TEXT);
         campusTitle.setTypeface(Typeface.DEFAULT_BOLD);
         campusInfo.addView(campusTitle);
-        String campusDescription = "Campus room and map details can be added as verified NMIET information becomes available.";
+        String campusDescription = CollegeCatalog.DYPIT.equals(getCollegeId())
+                ? "Room and wing details are displayed only where they are listed in the supplied D. Y. Patil master timetable."
+                : "Campus room and map details can be added as verified NMIET information becomes available.";
         TextView campusText = text(campusDescription, 9, MUTED);
         campusText.setPadding(0, dp(5), 0, 0);
         campusInfo.addView(campusText);
@@ -4667,7 +4691,7 @@ public class MainActivity extends ComponentActivity {
         boolean isWeekend = today.isEmpty();
         String day = isWeekend ? "Monday" : today;
         List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
-                getCollegeId(), getDivision(), getRollNumber(), day, scheduleDate);
+                getCollegeId(), getDivision(), getRollNumber(), getBatch(), day, scheduleDate);
 
         int now = isWeekend ? -1 : nowSeconds();
         TimetableData.ClassItem currentClass = null;
@@ -4796,7 +4820,7 @@ public class MainActivity extends ComponentActivity {
 
         LocalDate todayDate = LocalDate.now(zone);
         List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
-                getCollegeId(), getDivision(), getRollNumber(), weekSelectedDay, todayDate);
+                getCollegeId(), getDivision(), getRollNumber(), getBatch(), weekSelectedDay, todayDate);
         String today = todayName();
         boolean viewingToday = weekSelectedDay.equals(today) && !today.isEmpty();
         int now = viewingToday ? nowSeconds() : -1;
@@ -5287,9 +5311,10 @@ public class MainActivity extends ComponentActivity {
                         .matcher(item.room);
         if (matcher.find()) return matcher.group().replace("wing", "Wing");
 
-        // The official timetable is headed Wing C; room-only three-digit
-        // common classrooms therefore use Wing C as the displayed default.
-        if (item.room.matches("\\d{3}")) return "Wing C";
+        // Only NMIET room-only common classrooms default to Wing C.
+        if (CollegeCatalog.NMIET.equals(getCollegeId()) && item.room.matches("\\d{3}")) {
+            return "Wing C";
+        }
         return "";
     }
 
