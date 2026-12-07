@@ -2,7 +2,7 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav"]
+    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore"]
     tags: ["nextbell-v*"]
   pull_request:
     branches: ["main"]
@@ -103,7 +103,7 @@ jobs:
   release-aab:
     # Keep release signing separate from everyday debug CI. Manual runs and
     # nextbell-v* tags create a signed Play upload bundle for the student app.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav' || github.ref == 'refs/heads/playstore'))
     runs-on: ubuntu-latest
 
     steps:
