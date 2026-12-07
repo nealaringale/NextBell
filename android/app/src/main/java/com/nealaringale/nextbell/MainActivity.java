@@ -4208,12 +4208,14 @@ public class MainActivity extends ComponentActivity {
         autoTitle.setTypeface(Typeface.DEFAULT_BOLD);
         paymentTitleBlock.addView(autoTitle);
 
-        TextView safeBadge = text(
-                TransactionNotificationAccess.hasAccess(this)
-                        ? (SmsTransactionService.isEnabled(preferences) ? "CONNECTED" : "PAUSED")
-                        : "NOT CONNECTED",
-                8, ACCENT
-        );
+        boolean smsTrackingEnabled = SmsTransactionService.isEnabled(preferences);
+        boolean smsTrackingReady = smsTrackingEnabled && SmsTransactionService.hasReceivePermission(this);
+        boolean notificationTrackingReady = TransactionNotificationAccess.hasAccess(this);
+        boolean paymentTrackingReady = smsTrackingReady || notificationTrackingReady;
+        String paymentStatus = paymentTrackingReady ? "CONNECTED"
+                : (smsTrackingEnabled ? "CHECK PERMISSION" : "NOT CONNECTED");
+
+        TextView safeBadge = text(paymentStatus, 8, ACCENT);
         safeBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         safeBadge.setPadding(0, dp(3), 0, 0);
         paymentTitleBlock.addView(safeBadge);
@@ -4223,15 +4225,19 @@ public class MainActivity extends ComponentActivity {
         paymentHeader.addView(paymentTitleBlock, titleBlockParams);
         autoCard.addView(paymentHeader);
 
-        TextView autoDescription = text(
-                TransactionNotificationAccess.hasAccess(this)
-                        && SmsTransactionService.isEnabled(preferences)
-                        ? "Supported bank and UPI alerts are parsed on this device. Raw message and notification text is not saved. Parsed transaction details sync only when you separately enable Cloud Sync."
-                        : (TransactionNotificationAccess.hasAccess(this)
-                        ? "Access is ready, but automatic payment tracking is paused. Open Manage to turn it on."
-                        : "Connect SMS or notification access to detect supported bank and UPI payment alerts. Manual expense entry always remains available."),
-                10, MUTED
-        );
+        String paymentDescription;
+        if (smsTrackingReady && notificationTrackingReady) {
+            paymentDescription = "Supported incoming bank SMS and compatible payment notifications are parsed on this device. Raw message and notification text is not saved. Parsed transaction details sync only when you separately enable Cloud Sync.";
+        } else if (smsTrackingReady) {
+            paymentDescription = "Supported incoming bank SMS alerts are parsed on this device. Raw message text is not saved. Notification access remains an optional fallback; parsed transaction details sync only when you separately enable Cloud Sync.";
+        } else if (notificationTrackingReady) {
+            paymentDescription = "Compatible UPI and payment notifications are parsed on this device. Direct bank SMS tracking is not currently enabled. Raw notification text is not saved.";
+        } else if (smsTrackingEnabled) {
+            paymentDescription = "SMS tracking is enabled in NextBell, but Android's RECEIVE_SMS permission is missing. Restore that permission in Android settings or connect notification access.";
+        } else {
+            paymentDescription = "Connect SMS access for supported bank alerts or notification access as a UPI/payment-alert fallback. Manual expense entry always remains available.";
+        }
+        TextView autoDescription = text(paymentDescription, 10, MUTED);
         autoDescription.setLineSpacing(dp(2), 1f);
         autoDescription.setPadding(0, dp(12), 0, dp(14));
         autoCard.addView(autoDescription);
