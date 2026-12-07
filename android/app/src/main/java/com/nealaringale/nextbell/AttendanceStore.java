@@ -23,14 +23,20 @@ public final class AttendanceStore {
         public final LocalDate date;
         public final String status;
         public final String collegeId;
+        public final String studentGroup;
 
         Session(String key, String subject, String start, String end,
                 LocalDate date, String status) {
-            this(key, subject, start, end, date, status, CollegeCatalog.NMIET);
+            this(key, subject, start, end, date, status, CollegeCatalog.NMIET, "");
         }
 
         Session(String key, String subject, String start, String end,
                 LocalDate date, String status, String collegeId) {
+            this(key, subject, start, end, date, status, collegeId, "");
+        }
+
+        Session(String key, String subject, String start, String end,
+                LocalDate date, String status, String collegeId, String studentGroup) {
             this.key = key;
             this.subject = subject;
             this.start = start;
@@ -38,6 +44,7 @@ public final class AttendanceStore {
             this.date = date;
             this.status = status;
             this.collegeId = CollegeCatalog.normalize(collegeId);
+            this.studentGroup = studentGroup == null ? "" : studentGroup.trim().toUpperCase(java.util.Locale.ENGLISH);
         }
     }
 
@@ -88,15 +95,17 @@ public final class AttendanceStore {
                     if (subject.isEmpty()) continue;
                     String collegeId = CollegeCatalog.normalize(
                             value.optString("collegeId", CollegeCatalog.NMIET));
+                    String studentGroup = value.optString("studentGroup", "");
                     sessions.add(new Session(
                             value.optString("key", key(date, subject,
-                                    value.optString("start", ""), collegeId)),
+                                    value.optString("start", ""), collegeId, studentGroup)),
                             subject,
                             value.optString("start", ""),
                             value.optString("end", ""),
                             date,
                             status,
-                            collegeId
+                            collegeId,
+                            studentGroup
                     ));
                 } catch (Exception ignored) {
                     // A damaged meeting does not hide the other attendance records.
@@ -114,10 +123,17 @@ public final class AttendanceStore {
 
     public static void mark(SharedPreferences preferences, LocalDate date,
                             TimetableData.ClassItem item, String status, String collegeId) {
+        mark(preferences, date, item, status, collegeId, "");
+    }
+
+    public static void mark(SharedPreferences preferences, LocalDate date,
+                            TimetableData.ClassItem item, String status,
+                            String collegeId, String studentGroup) {
         if (item == null || !item.isAcademic() || date == null) return;
         if (!"PRESENT".equals(status) && !"ABSENT".equals(status)) return;
         String normalizedCollege = CollegeCatalog.normalize(collegeId);
-        String meetingKey = key(date, item.subject, item.start, normalizedCollege);
+        String normalizedGroup = studentGroup == null ? "" : studentGroup.trim();
+        String meetingKey = key(date, item.subject, item.start, normalizedCollege, normalizedGroup);
         JSONArray values = safeArray(preferences);
         JSONArray updated = new JSONArray();
         for (int i = 0; i < values.length(); i++) {
@@ -134,6 +150,7 @@ public final class AttendanceStore {
             record.put("date", date.toString());
             record.put("status", status);
             record.put("collegeId", normalizedCollege);
+            record.put("studentGroup", normalizedGroup);
             updated.put(record);
             preferences.edit().putString(KEY, updated.toString()).apply();
         } catch (Exception ignored) {}
@@ -146,8 +163,13 @@ public final class AttendanceStore {
 
     public static void clear(SharedPreferences preferences, LocalDate date,
                              TimetableData.ClassItem item, String collegeId) {
+        clear(preferences, date, item, collegeId, "");
+    }
+
+    public static void clear(SharedPreferences preferences, LocalDate date,
+                             TimetableData.ClassItem item, String collegeId, String studentGroup) {
         if (item == null || date == null) return;
-        String meetingKey = key(date, item.subject, item.start, collegeId);
+        String meetingKey = key(date, item.subject, item.start, collegeId, studentGroup);
         JSONArray values = safeArray(preferences);
         JSONArray updated = new JSONArray();
         for (int i = 0; i < values.length(); i++) {
@@ -164,11 +186,21 @@ public final class AttendanceStore {
 
     public static String statusFor(List<Session> sessions, LocalDate date,
                                     TimetableData.ClassItem item, String collegeId) {
+        return statusFor(sessions, date, item, collegeId, "");
+    }
+
+    public static String statusFor(List<Session> sessions, LocalDate date,
+                                    TimetableData.ClassItem item,
+                                    String collegeId, String studentGroup) {
         if (item == null || date == null) return "";
         String normalizedCollege = CollegeCatalog.normalize(collegeId);
-        String meetingKey = key(date, item.subject, item.start, normalizedCollege);
+        String normalizedGroup = studentGroup == null ? "" : studentGroup.trim().toUpperCase(java.util.Locale.ENGLISH);
+        String meetingKey = key(date, item.subject, item.start, normalizedCollege, normalizedGroup);
         for (Session session : sessions) {
-            if (normalizedCollege.equals(session.collegeId) && meetingKey.equals(session.key)) {
+            if (normalizedCollege.equals(session.collegeId)
+                    && meetingKey.equals(session.key)
+                    && (!CollegeCatalog.DYPIT.equals(normalizedCollege)
+                        || normalizedGroup.equals(session.studentGroup))) {
                 return session.status;
             }
         }
@@ -181,11 +213,19 @@ public final class AttendanceStore {
 
     public static Stats stats(List<Session> sessions, String subject, int targetPercent,
                               String collegeId) {
+        return stats(sessions, subject, targetPercent, collegeId, "");
+    }
+
+    public static Stats stats(List<Session> sessions, String subject, int targetPercent,
+                              String collegeId, String studentGroup) {
         int attended = 0;
         int held = 0;
         String normalizedCollege = CollegeCatalog.normalize(collegeId);
+        String normalizedGroup = studentGroup == null ? "" : studentGroup.trim().toUpperCase(java.util.Locale.ENGLISH);
         for (Session session : sessions) {
             if (!session.subject.equals(subject) || !normalizedCollege.equals(session.collegeId)) continue;
+            if (CollegeCatalog.DYPIT.equals(normalizedCollege)
+                    && !normalizedGroup.equals(session.studentGroup)) continue;
             held++;
             if ("PRESENT".equals(session.status)) attended++;
         }
@@ -210,11 +250,17 @@ public final class AttendanceStore {
     }
 
     private static String key(LocalDate date, String subject, String start, String collegeId) {
+        return key(date, subject, start, collegeId, "");
+    }
+
+    private static String key(
+            LocalDate date, String subject, String start, String collegeId, String studentGroup) {
         String base = date + "|" + subject.trim().toLowerCase(java.util.Locale.ENGLISH)
                 + "|" + (start == null ? "" : start.trim());
         String normalizedCollege = CollegeCatalog.normalize(collegeId);
-        // Preserve legacy NMIET keys; other colleges use their own namespace.
-        return CollegeCatalog.NMIET.equals(normalizedCollege)
-                ? base : normalizedCollege + "|" + base;
+        // Preserve legacy NMIET keys; DYP records are additionally scoped to their selected subgroup.
+        if (CollegeCatalog.NMIET.equals(normalizedCollege)) return base;
+        String group = studentGroup == null ? "" : studentGroup.trim().toUpperCase(java.util.Locale.ENGLISH);
+        return normalizedCollege + "|" + group + "|" + base;
     }
 }
