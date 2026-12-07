@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "NextBell release version name (for example 0.6.1)"
+        description: "NextBell release version name (for example 0.7.0)"
         required: false
         type: string
-        default: "0.6.0"
+        default: "0.7.0"
       version_code:
         description: "Optional positive integer greater than the last Play release. Leave blank to use the automatic CI value."
         required: false
