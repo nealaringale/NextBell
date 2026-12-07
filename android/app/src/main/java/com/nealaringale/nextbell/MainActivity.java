@@ -4039,12 +4039,6 @@ public class MainActivity extends ComponentActivity {
         TextView timetableInfo = text(CollegeCatalog.timetableDescription(getCollegeId()), 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
         collegeCard.addView(timetableInfo);
-        TextView changeCollege = actionButton("EDIT STUDENT PROFILE", false);
-        collegeCard.addView(changeCollege, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
-        changeCollege.setOnClickListener(v -> {
-            tap(v);
-            showEditProfile();
-        });
         page.addView(collegeCard, sectionParams(0, 20));
 
         page.addView(sectionLabel("PROFILE"), sectionParams(0, 9));
