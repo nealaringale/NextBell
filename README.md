@@ -110,6 +110,10 @@ the home-screen widget and optional Firebase profile sync.
 - **Admin companion:** a separate local draft tool. It does not publish timetable changes to student devices.
 - **Browser prototype:** `src/` is an older Vite demo with fixture data; it is not the Android app or the download website and should not be treated as the live timetable source.
 
+
+
+**Play Store release baseline:** branch `playstore`, version `0.7.0`. Build artifacts must be produced from the current branch head after the final profile, payment-settings and timetable validation changes.
+
 ## Multi-college Android profile and timetable routing
 
 The first-run setup asks students to choose NMIET or D. Y. Patil, then displays only
