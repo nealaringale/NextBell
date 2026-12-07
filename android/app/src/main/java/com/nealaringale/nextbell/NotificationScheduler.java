@@ -53,6 +53,7 @@ public final class NotificationScheduler {
         String division = preferences.getString(KEY_DIVISION, "B");
         String collegeId = CollegeCatalog.normalize(
                 preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
+        String practicalGroup = preferences.getString("practical_group", "");
         if (roll < 1) return;
 
         ensureChannel(context);
@@ -87,7 +88,7 @@ public final class NotificationScheduler {
             );
 
             List<TimetableData.ClassItem> classes =
-                    CollegeScheduleData.forDate(collegeId, division, roll, date);
+                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
 
             for (TimetableData.ClassItem item : classes) {
                 if (!item.isAcademic()) continue;
