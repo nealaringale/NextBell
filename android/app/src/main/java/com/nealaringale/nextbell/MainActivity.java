@@ -686,102 +686,150 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setGravity(Gravity.CENTER);
-        page.setPadding(dp(24), dp(28), dp(24), dp(28));
+        page.setPadding(dp(22), dp(26), dp(22), dp(30));
         page.setBackgroundColor(BG);
 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_nextbell_logo);
         logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         logo.setContentDescription("NextBell logo");
-        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(82), dp(82));
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(72), dp(72));
         logoParams.gravity = Gravity.CENTER_HORIZONTAL;
         page.addView(logo, logoParams);
 
-        TextView title = text("Welcome to NextBell", 29, TEXT);
+        TextView title = text("Welcome to NextBell", 28, TEXT);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, dp(18), 0, 0);
+        title.setPadding(0, dp(14), 0, 0);
         page.addView(title);
 
         TextView subtitle = text(
-                "Set up your NMIET profile once. NextBell will personalise your timetable, attendance and reminders.",
-                13, MUTED
+                "Choose your college first. NextBell will load only the timetable and divisions for that campus.",
+                12, MUTED
         );
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(8), 0, dp(26));
+        subtitle.setPadding(0, dp(7), 0, dp(22));
         page.addView(subtitle);
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(20), dp(20), dp(20));
-        card.setBackground(round(SURFACE, BORDER, 22));
+        LinearLayout card = cardColumn();
+        card.setPadding(dp(17), dp(18), dp(17), dp(18));
 
+        final String[] selectedCollege = {""};
         final String[] selectedDivision = {""};
-        card.addView(sectionLabel("YOUR NAME"), sectionParams(0, 18));
+        final String[] selectedGroup = {""};
+
+        card.addView(sectionLabel("YOUR NAME"), sectionParams(0, 6));
         EditText nameInput = field("e.g. Your name", false);
-        LinearLayout.LayoutParams fieldParams1 = fieldParams();
-        fieldParams1.setMargins(0, dp(8), 0, 0);
-        card.addView(nameInput, fieldParams1);
+        LinearLayout.LayoutParams nameParams = fieldParams();
+        nameParams.setMargins(0, 0, 0, dp(17));
+        card.addView(nameInput, nameParams);
 
-        TextView rollLabel = sectionLabel("ROLL NUMBER");
-        LinearLayout.LayoutParams rollLabelParams = new LinearLayout.LayoutParams(-1, -2);
-        rollLabelParams.setMargins(0, dp(18), 0, 0);
-        card.addView(rollLabel, rollLabelParams);
-        EditText rollInput = field("Enter your roll number", true);
-        LinearLayout.LayoutParams fieldParams2 = fieldParams();
-        fieldParams2.setMargins(0, dp(8), 0, 0);
-        card.addView(rollInput, fieldParams2);
+        card.addView(sectionLabel("YOUR COLLEGE"), sectionParams(0, 8));
+        LinearLayout collegeChoices = new LinearLayout(this);
+        collegeChoices.setOrientation(LinearLayout.VERTICAL);
+        card.addView(collegeChoices);
 
-        TextView divisionLabel = sectionLabel("YOUR DIVISION");
-        LinearLayout.LayoutParams divisionLabelParams = new LinearLayout.LayoutParams(-1, -2);
-        divisionLabelParams.setMargins(0, dp(18), 0, 0);
-        card.addView(divisionLabel, divisionLabelParams);
+        TextView selectedCollegeLabel = text("Select the institution where you study.", 9, MUTED);
+        selectedCollegeLabel.setPadding(dp(2), dp(7), dp(2), dp(12));
+        card.addView(selectedCollegeLabel);
 
+        card.addView(sectionLabel("YOUR DIVISION"), sectionParams(0, 7));
         LinearLayout divisionChoices = new LinearLayout(this);
         divisionChoices.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams divisionChoicesParams = new LinearLayout.LayoutParams(-1, -2);
-        divisionChoicesParams.setMargins(0, dp(9), 0, 0);
-        card.addView(divisionChoices, divisionChoicesParams);
+        card.addView(divisionChoices);
 
-        TextView divisionStatus = text("Tap your division below.", 10, MUTED);
-        divisionStatus.setPadding(dp(2), dp(7), dp(2), dp(17));
-        card.addView(divisionStatus);
+        card.addView(sectionLabel("ROLL NUMBER"), sectionParams(0, 14));
+        EditText rollInput = field("Enter your roll number", true);
+        card.addView(rollInput, fieldParams());
 
-        populateDivisionGrid(divisionChoices, selectedDivision, () -> {
-            divisionStatus.setText("Selected: Division " + selectedDivision[0]);
-            divisionStatus.setTextColor(ACCENT);
+        TextView groupLabel = sectionLabel("YOUR PRACTICAL GROUP");
+        groupLabel.setPadding(0, dp(15), 0, dp(5));
+        card.addView(groupLabel);
+        LinearLayout groupChoices = new LinearLayout(this);
+        groupChoices.setOrientation(LinearLayout.HORIZONTAL);
+        card.addView(groupChoices);
+
+        TextView groupHint = text(
+                "The supplied D. Y. Patil master timetable lists groups such as A1/A2 but does not publish roll-number ranges. Choose the group shown in your batch notice.",
+                9, MUTED
+        );
+        groupHint.setPadding(0, dp(6), 0, dp(14));
+        card.addView(groupHint);
+
+        Runnable refreshAcademicChoices = () -> {
+            selectedCollegeLabel.setText(selectedCollege[0].isEmpty()
+                    ? "Select the institution where you study."
+                    : CollegeCatalog.name(selectedCollege[0]));
+            selectedCollegeLabel.setTextColor(selectedCollege[0].isEmpty() ? MUTED : ACCENT);
+
+            populateDivisionGrid(divisionChoices, selectedCollege[0], selectedDivision, () -> {
+                selectedGroup[0] = "";
+                populatePracticalGroupGrid(groupChoices, selectedCollege[0],
+                        selectedDivision[0], selectedGroup);
+            });
+
+            boolean needsGroup = CollegeCatalog.DYPIT.equals(selectedCollege[0]);
+            groupLabel.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            groupChoices.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            groupHint.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            if (needsGroup) {
+                populatePracticalGroupGrid(groupChoices, selectedCollege[0],
+                        selectedDivision[0], selectedGroup);
+            } else {
+                selectedGroup[0] = "";
+            }
+        };
+
+        populateCollegeChoices(collegeChoices, selectedCollege, () -> {
+            selectedDivision[0] = "";
+            selectedGroup[0] = "";
+            refreshAcademicChoices.run();
         });
+        refreshAcademicChoices.run();
 
-        TextView continueButton = actionButton("Continue", true);
-        card.addView(continueButton, new LinearLayout.LayoutParams(-1, dp(50)));
+        TextView continueButton = actionButton("CREATE MY TIMETABLE", true);
+        LinearLayout.LayoutParams continueParams = new LinearLayout.LayoutParams(-1, dp(50));
+        continueParams.setMargins(0, dp(18), 0, 0);
+        card.addView(continueButton, continueParams);
         continueButton.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
             String raw = rollInput.getText().toString().trim();
+
             if (name.isEmpty()) {
                 nameInput.setError("Enter your name.");
+                nameInput.requestFocus();
+                return;
+            }
+            if (selectedCollege[0].isEmpty()) {
+                Toast.makeText(this, "Choose your college first.", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (selectedDivision[0].isEmpty()) {
-                divisionStatus.setText("Choose one division from A–P to continue.");
-                divisionStatus.setTextColor(Color.rgb(255, 177, 120));
                 Toast.makeText(this, "Select your division.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (CollegeCatalog.DYPIT.equals(selectedCollege[0]) && selectedGroup[0].isEmpty()) {
+                Toast.makeText(this, "Choose the practical group printed on your timetable.", Toast.LENGTH_LONG).show();
+                groupHint.setTextColor(Color.rgb(255, 177, 120));
                 return;
             }
             try {
                 int roll = Integer.parseInt(raw);
-                if (!CollegeScheduleData.isValidRoll(CollegeCatalog.NMIET, selectedDivision[0], roll)) {
-                    int maximum = CollegeScheduleData.maximumRoll(CollegeCatalog.NMIET, selectedDivision[0]);
-                    rollInput.setError(maximum == Integer.MAX_VALUE
-                            ? "Enter a valid roll number."
-                            : "For this division, enter a roll from 1 to " + maximum + ".");
+                if (!CollegeScheduleData.isValidRoll(
+                        selectedCollege[0], selectedDivision[0], roll)) {
+                    rollInput.setError("Enter a valid roll number for this division.");
                     return;
                 }
-                saveProfile(name, roll, selectedDivision[0], CollegeCatalog.NMIET);
+                String group = CollegeCatalog.DYPIT.equals(selectedCollege[0])
+                        ? selectedGroup[0]
+                        : CollegeScheduleData.batchForRoll(
+                                selectedCollege[0], selectedDivision[0], roll);
+                saveProfile(name, roll, selectedDivision[0], selectedCollege[0], group);
                 weekSelectedDay = todayNameOrMonday();
                 selectedScreen = "home";
                 NotificationScheduler.scheduleUpcoming(this);
                 NextClassWidgetProvider.refreshAll(this);
+                LiveStatusReceiver.updateNow(this);
                 openApp();
             } catch (NumberFormatException e) {
                 rollInput.setError("Enter your roll number.");
@@ -789,9 +837,12 @@ public class MainActivity extends ComponentActivity {
         });
 
         page.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        TextView privacy = text("Your profile is saved on this phone.", 10, MUTED);
+        TextView privacy = text(
+                "Your student profile is saved on this phone. You can change your college later in Settings → College & Academics.",
+                9, MUTED
+        );
         privacy.setGravity(Gravity.CENTER);
-        privacy.setPadding(0, dp(14), 0, 0);
+        privacy.setPadding(dp(8), dp(12), dp(8), 0);
         page.addView(privacy);
 
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
@@ -4526,61 +4577,89 @@ public class MainActivity extends ComponentActivity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         sheet.addView(title);
         TextView subtitle = text(
-                "Update your name, roll number or NMIET division. Your timetable and practical batch update automatically.",
-                11, MUTED
+                "Change your college, division or practical group. Your timetable, attendance course list and class reminders will follow the new profile.",
+                10, MUTED
         );
-        subtitle.setPadding(0, dp(5), 0, dp(15));
+        subtitle.setPadding(0, dp(5), 0, dp(14));
         sheet.addView(subtitle);
 
+        final String[] selectedCollege = {getCollegeId()};
         final String[] selectedDivision = {getDivision()};
+        final String[] selectedGroup = {getBatch()};
 
         EditText nameInput = field("Your name", false);
         nameInput.setText(getName());
-        nameInput.setSelection(nameInput.length());
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(50));
-        nameParams.setMargins(0, dp(5), 0, 0);
+        nameParams.setMargins(0, 0, 0, dp(9));
         sheet.addView(nameInput, nameParams);
 
         EditText rollInput = field("Roll number", true);
         rollInput.setText(String.valueOf(getRollNumber()));
         LinearLayout.LayoutParams rollParams = new LinearLayout.LayoutParams(-1, dp(50));
-        rollParams.setMargins(0, dp(9), 0, 0);
+        rollParams.setMargins(0, 0, 0, dp(13));
         sheet.addView(rollInput, rollParams);
 
-        TextView divisionLabel = sectionLabel("YOUR DIVISION");
-        divisionLabel.setPadding(0, dp(15), 0, dp(5));
-        sheet.addView(divisionLabel);
+        sheet.addView(sectionLabel("COLLEGE"), new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout collegeChoices = new LinearLayout(this);
+        collegeChoices.setOrientation(LinearLayout.VERTICAL);
+        sheet.addView(collegeChoices);
+
+        sheet.addView(sectionLabel("DIVISION"), sectionParams(0, 5));
         LinearLayout divisionChoices = new LinearLayout(this);
         divisionChoices.setOrientation(LinearLayout.VERTICAL);
-        sheet.addView(divisionChoices, new LinearLayout.LayoutParams(-1, -2));
+        sheet.addView(divisionChoices);
 
-        final TextView batchSummary = text("", 10, MUTED);
-        batchSummary.setPadding(0, dp(8), 0, 0);
-        sheet.addView(batchSummary);
+        TextView groupLabel = sectionLabel("PRACTICAL GROUP");
+        groupLabel.setPadding(0, dp(13), 0, dp(5));
+        sheet.addView(groupLabel);
+        LinearLayout groupChoices = new LinearLayout(this);
+        groupChoices.setOrientation(LinearLayout.HORIZONTAL);
+        sheet.addView(groupChoices);
+        TextView groupHint = text(
+                "D. Y. Patil's supplied master timetable does not provide roll-number ranges for groups. Use the group shown on your batch notice.",
+                9, MUTED
+        );
+        groupHint.setPadding(0, dp(5), 0, dp(4));
+        sheet.addView(groupHint);
 
-        Runnable updateBatchSummary = () -> {
-            int previewRoll = getRollNumber();
-            try {
-                previewRoll = Integer.parseInt(rollInput.getText().toString().trim());
-            } catch (NumberFormatException ignored) {}
-            String batch = CollegeScheduleData.batchForRoll(
-                    CollegeCatalog.NMIET, selectedDivision[0], previewRoll);
-            String description = batch.isEmpty()
-                    ? "Enter a roll number within this division's published range."
-                    : "Your practical batch: " + batch + "  •  "
-                            + CollegeScheduleData.rollRangeForBatch(
-                                    CollegeCatalog.NMIET, selectedDivision[0], batch);
-            batchSummary.setText(description);
+        TextView currentSummary = text("", 9, ACCENT);
+        currentSummary.setPadding(0, dp(8), 0, 0);
+        sheet.addView(currentSummary);
+
+        Runnable render = () -> {
+            populateDivisionGrid(divisionChoices, selectedCollege[0], selectedDivision, () -> {
+                selectedGroup[0] = "";
+                populatePracticalGroupGrid(groupChoices, selectedCollege[0],
+                        selectedDivision[0], selectedGroup);
+            });
+            boolean needsGroup = CollegeCatalog.DYPIT.equals(selectedCollege[0]);
+            groupLabel.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            groupChoices.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            groupHint.setVisibility(needsGroup ? View.VISIBLE : View.GONE);
+            if (needsGroup) {
+                populatePracticalGroupGrid(groupChoices, selectedCollege[0],
+                        selectedDivision[0], selectedGroup);
+            } else {
+                selectedGroup[0] = "";
+            }
+            currentSummary.setText("Selected: " + CollegeCatalog.shortName(selectedCollege[0])
+                    + " · Division " + selectedDivision[0]
+                    + (selectedGroup[0].isEmpty() ? "" : " · " + selectedGroup[0]));
         };
-        populateDivisionGrid(divisionChoices, selectedDivision, updateBatchSummary);
-        updateBatchSummary.run();
+
+        populateCollegeChoices(collegeChoices, selectedCollege, () -> {
+            selectedDivision[0] = "";
+            selectedGroup[0] = "";
+            render.run();
+        });
+        render.run();
 
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         TextView cancel = dialogTextAction("CANCEL");
         TextView save = dialogAction("SAVE CHANGES", true);
         actions.addView(cancel, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(48), 1.35f);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(0, dp(48), 1.25f);
         saveParams.setMargins(dp(8), 0, 0, 0);
         actions.addView(save, saveParams);
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(48));
@@ -4594,30 +4673,33 @@ public class MainActivity extends ComponentActivity {
         });
         save.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
-            if (selectedDivision[0].isEmpty()) {
-                Toast.makeText(this, "Select your division.", Toast.LENGTH_SHORT).show();
-                shake(save);
-                return;
-            }
             if (name.isEmpty()) {
                 nameInput.setError("Enter your name.");
-                shake(save);
+                return;
+            }
+            if (selectedCollege[0].isEmpty() || selectedDivision[0].isEmpty()) {
+                Toast.makeText(this, "Choose your college and division.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (CollegeCatalog.DYPIT.equals(selectedCollege[0]) && selectedGroup[0].isEmpty()) {
+                Toast.makeText(this, "Choose your practical group.", Toast.LENGTH_SHORT).show();
                 return;
             }
             try {
                 int roll = Integer.parseInt(rollInput.getText().toString().trim());
                 if (!CollegeScheduleData.isValidRoll(
-                        CollegeCatalog.NMIET, selectedDivision[0], roll)) {
-                    int maximum = CollegeScheduleData.maximumRoll(
-                            CollegeCatalog.NMIET, selectedDivision[0]);
-                    rollInput.setError(maximum == Integer.MAX_VALUE
-                            ? "Enter a valid roll number."
-                            : "For this division, enter a roll from 1 to " + maximum + ".");
-                    shake(save);
+                        selectedCollege[0], selectedDivision[0], roll)) {
+                    rollInput.setError("Enter a valid roll number for this division.");
                     return;
                 }
-                saveProfile(name, roll, selectedDivision[0], CollegeCatalog.NMIET);
+                String group = CollegeCatalog.DYPIT.equals(selectedCollege[0])
+                        ? selectedGroup[0]
+                        : CollegeScheduleData.batchForRoll(
+                                selectedCollege[0], selectedDivision[0], roll);
+                saveProfile(name, roll, selectedDivision[0], selectedCollege[0], group);
                 weekSelectedDay = todayNameOrMonday();
+                lastHomeScheduleSignature = "";
+                lastWeekScheduleSignature = "";
                 NotificationScheduler.scheduleUpcoming(this);
                 NextClassWidgetProvider.refreshAll(this);
                 LiveStatusReceiver.updateNow(this);
@@ -4626,15 +4708,70 @@ public class MainActivity extends ComponentActivity {
                 navigate("home");
             } catch (NumberFormatException ignored) {
                 rollInput.setError("Enter a valid roll number.");
-                shake(save);
             }
         });
     }
 
-    /** Keeps all NMIET divisions visible on a phone; selecting one never opens a popup. */
-    private void populateDivisionGrid(LinearLayout container, String[] selected, Runnable onChanged) {
+    private void populateCollegeChoices(
+            LinearLayout container, String[] selected, Runnable onChanged) {
         container.removeAllViews();
-        String[] divisions = CollegeScheduleData.divisions(CollegeCatalog.NMIET);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        String[] ids = CollegeCatalog.ids();
+        for (int i = 0; i < ids.length; i++) {
+            String id = ids[i];
+            String label = CollegeCatalog.NMIET.equals(id) ? "NMIET" : "DY PATIL\nPIMPRI";
+            TextView choice = actionButton(
+                    id.equals(selected[0]) ? "✓  " + label : label,
+                    id.equals(selected[0]));
+            choice.setTextSize(10);
+            choice.setMinHeight(dp(54));
+            choice.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(54), 1f);
+            if (i > 0) params.setMargins(dp(8), 0, 0, 0);
+            row.addView(choice, params);
+            choice.setContentDescription("Select " + CollegeCatalog.name(id));
+            choice.setOnClickListener(v -> {
+                tap(v);
+                selected[0] = id;
+                populateCollegeChoices(container, selected, onChanged);
+                if (onChanged != null) onChanged.run();
+            });
+        }
+        container.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void populatePracticalGroupGrid(
+            LinearLayout container, String collegeId, String division, String[] selected) {
+        container.removeAllViews();
+        if (!CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))
+                || !CollegeScheduleData.supportsDivision(collegeId, division)) return;
+        String[] groups = CollegeScheduleData.practicalGroups(collegeId, division);
+        for (int i = 0; i < groups.length; i++) {
+            String group = groups[i];
+            TextView chip = actionButton(
+                    group.equalsIgnoreCase(selected[0]) ? "✓  " + group : group,
+                    group.equalsIgnoreCase(selected[0]));
+            chip.setGravity(Gravity.CENTER);
+            chip.setTextSize(12);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            if (i > 0) params.setMargins(dp(8), 0, 0, 0);
+            container.addView(chip, params);
+            chip.setOnClickListener(v -> {
+                tap(v);
+                selected[0] = group;
+                populatePracticalGroupGrid(container, collegeId, division, selected);
+            });
+        }
+    }
+
+    /** Keeps all supported divisions visible and evenly spaced on a phone. */
+    private void populateDivisionGrid(
+            LinearLayout container, String collegeId, String[] selected, Runnable onChanged) {
+        container.removeAllViews();
+        if (collegeId == null || collegeId.isEmpty()) return;
+        String[] divisions = CollegeScheduleData.divisions(collegeId);
         final int columns = 4;
         for (int index = 0; index < divisions.length; index += columns) {
             LinearLayout row = new LinearLayout(this);
@@ -4648,8 +4785,7 @@ public class MainActivity extends ComponentActivity {
                 }
                 String division = divisions[optionIndex];
                 boolean isSelected = division.equalsIgnoreCase(selected[0]);
-                TextView chip = actionButton(
-                        isSelected ? "✓  " + division : division, isSelected);
+                TextView chip = actionButton(isSelected ? "✓  " + division : division, isSelected);
                 chip.setTextSize(13);
                 chip.setMinHeight(dp(44));
                 chip.setGravity(Gravity.CENTER);
@@ -4661,7 +4797,7 @@ public class MainActivity extends ComponentActivity {
                 chip.setOnClickListener(v -> {
                     tap(v);
                     selected[0] = division;
-                    populateDivisionGrid(container, selected, onChanged);
+                    populateDivisionGrid(container, collegeId, selected, onChanged);
                     if (onChanged != null) onChanged.run();
                 });
             }
