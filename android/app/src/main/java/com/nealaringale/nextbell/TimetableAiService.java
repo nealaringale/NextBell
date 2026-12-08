@@ -213,6 +213,10 @@ public final class TimetableAiService {
                 postError(callback, "No readable timetable grid or text was found. Try a sharper, straight-on image with the full timetable visible.");
                 return;
             }
+            if (gridTimetable == null && hasParallelBatchLayout(lines)) {
+                postError(callback, "NextBell detected multiple parallel timetable batches, but could not verify their exact grid positions. It has not created or activated a timetable. Upload the original PDF or a sharper, straight-on scan and make sure the full table is visible.");
+                return;
+            }
 
             JSONObject timetable = gridTimetable != null
                     ? gridTimetable : parseTimetable(lines, division, studentBatch);
@@ -327,6 +331,28 @@ public final class TimetableAiService {
     private static void postError(Callback callback, String message) {
         if (callback == null) return;
         new Handler(Looper.getMainLooper()).post(() -> callback.onError(message));
+    }
+
+    /**
+     * Do not fall back to nearest-text parsing for a multi-batch timetable.
+     * That legacy method flattens separate groups and is unsafe for schedules
+     * such as M1/M2/M3 lanes. If the grid parser cannot resolve them, fail closed.
+     */
+    private static boolean hasParallelBatchLayout(List<OcrLine> lines) {
+        Set<String> days = new HashSet<>();
+        Set<String> batches = new HashSet<>();
+        Pattern batchPattern = Pattern.compile(
+                "(?i)(?<![A-Z0-9])([A-Z]{1,2}\\s*\\d{1,2})(?![A-Z0-9])");
+        for (OcrLine line : lines) {
+            String day = findDay(line.text);
+            if (!day.isEmpty()) days.add(day);
+            Matcher matcher = batchPattern.matcher(line.text);
+            while (matcher.find()) {
+                batches.add(matcher.group(1).replaceAll("\\s+", "")
+                        .toUpperCase(Locale.ENGLISH));
+            }
+        }
+        return days.size() >= 3 && batches.size() >= 2;
     }
 
     private static JSONObject parseTimetable(
