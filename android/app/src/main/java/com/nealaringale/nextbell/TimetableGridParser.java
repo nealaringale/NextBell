@@ -192,8 +192,8 @@ public final class TimetableGridParser {
                     candidate.add(null);
                 }
             }
-            int required = Math.max(3, (int) Math.ceil(slotCount * 0.60));
-            if (score >= required && score > bestHeaderScore) {
+            int required = slotCount;
+            if (score == required && score > bestHeaderScore) {
                 headerRuleIndex = i;
                 slots = candidate;
                 bestHeaderScore = score;
@@ -224,7 +224,7 @@ public final class TimetableGridParser {
 
         int slotCountParsed = 0;
         for (Slot slot : slots) if (slot != null) slotCountParsed++;
-        if (slotCountParsed < Math.max(3, (int) Math.ceil(slotCount * 0.60))) return null;
+        if (slotCountParsed != slotCount) return null;
 
         for (DayRow dayRow : dayRows) {
             int slotIndex = 0;
