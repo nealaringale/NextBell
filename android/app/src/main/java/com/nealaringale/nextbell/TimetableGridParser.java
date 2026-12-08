@@ -223,6 +223,10 @@ public final class TimetableGridParser {
         Set<String> seen = new HashSet<>();
         boolean unresolvedBatch = false;
         boolean unresolvedRoll = false;
+        boolean foundBatchMarker = false;
+        boolean matchedBatchMarker = false;
+        boolean foundRollMarker = false;
+        boolean matchedRollMarker = false;
         String selectorBatch = extractBatchMarker(studentBatch);
         Integer selectorRoll = extractStandaloneNumber(studentBatch);
 
@@ -276,17 +280,23 @@ public final class TimetableGridParser {
                         String batchMarker = extractBatchMarker(subject);
                         String rollMarker = extractRollMarker(subject);
                         if (!batchMarker.isEmpty()) {
+                            foundBatchMarker = true;
                             if (selectorBatch.isEmpty()) {
                                 unresolvedBatch = true;
                             } else if (!selectorBatch.equalsIgnoreCase(batchMarker)) {
                                 continue;
+                            } else {
+                                matchedBatchMarker = true;
                             }
                         }
                         if (!rollMarker.isEmpty()) {
+                            foundRollMarker = true;
                             if (selectorRoll == null) {
                                 unresolvedRoll = true;
                             } else if (!rollMatches(rollMarker, selectorRoll)) {
                                 continue;
+                            } else {
+                                matchedRollMarker = true;
                             }
                         }
 
@@ -302,6 +312,8 @@ public final class TimetableGridParser {
             }
         }
 
+        if (foundBatchMarker && !matchedBatchMarker) unresolvedBatch = true;
+        if (foundRollMarker && !matchedRollMarker) unresolvedRoll = true;
         if (entries.length() < 2) return null;
         if (unresolvedBatch) {
             notes.put("Parallel practical/tutorial groups were detected. Enter your exact batch (for example M2 or B2) and run extraction again. Activation stays locked until the batch is resolved.");
