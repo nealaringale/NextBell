@@ -1,132 +1,152 @@
-# 07 — Data Protection and Privacy
+# 07 — Data Protection, Privacy and Security
 
-## 1. Privacy model
+## 1. Executive privacy model
 
-The current NextBell `hackathon` branch is designed around a **local-first, single-device** operating model. It does not have an account service, remote database or automatic cross-device synchronisation path.
+NextBell is **local-first, single-device software** for its core student workflows. It does not provide student accounts, a remote student-record database, institutional LMS access or automatic cross-device synchronisation.
 
-This is a description of the current source code, not a substitute for a formal privacy review or legal advice. Before public distribution, permission disclosures, privacy-policy wording and Play Console declarations must be checked against the exact release build and applicable platform policies.
+There are two important exceptions to a strict offline model:
 
-## 2. Android data storage
+1. The optional Study Coach sends the academic topic and selected response mode that the student submits to Google through Firebase AI Logic.
+2. The optional payment-notification feature receives Android notification previews after the student grants notification-listener access and separately enables the feature in NextBell.
 
-The Android app uses app-private SharedPreferences stores. Important data classes include:
-- selected student profile and college/division/batch;
-- custom approved timetable JSON;
-- attendance session records and target percentage;
-- assignments/exams/tasks;
-- expense records and spending controls;
-- recurring-expense rules;
-- payment-alert processing status and duplicate fingerprints;
-- theme and notification preferences.
+This document describes the current `hackathon` source. It is not a security certification, legal opinion or guarantee that a platform review will approve a release. Always review the exact release artifact and current platform policies before distribution.
 
-The application manifest sets `android:allowBackup="false"`. The application also provides a user-directed JSON export/restore flow through `LocalDataBackup`.
+## 2. Data inventory and storage locations
 
-## 3. Browser data storage
+| Data category | Primary source | Current storage / processing | Cloud transfer |
+|---|---|---|---|
+| Student profile | Student setup | App-private Android preferences | None by core profile flow |
+| Built-in timetable | Bundled institution data | App resources / local repository | None |
+| Imported timetable | User-selected PDF/image | Local file read, local ML Kit OCR, local parser; approved schedule saved locally | None by importer |
+| Attendance | Student input | App-private local preferences | None |
+| Assignments, exams and tasks | Student input | App-private local preferences | None |
+| Expenses and budgets | Student input or parsed notification | App-private local preferences | None |
+| Payment notification preview | Android notification-listener API | In-memory filtering/parsing; derived fields and operational metadata stored locally | No NextBell backend upload |
+| Study Coach prompt | Student-entered topic + response mode | Sent to Google through Firebase AI Logic after consent; local daily usage counter | Google AI service |
+| Browser companion records | Browser user input | Browser `localStorage` | None by current browser code |
+| Admin announcement drafts | Admin operator | Admin app's local preferences | No broadcast backend |
 
-The React/Vite browser companion stores its own profile, theme, attendance, tasks, expenses, recurring entries and daily limit in browser `localStorage`. Its service worker caches the static application shell and same-origin assets so the interface can reopen offline after a successful first visit.
+The browser companion, Android Student app and Android Admin app do not share a cloud datastore. A browser-local record is not automatically visible in the Android app.
 
-Browser local storage is not the same store as Android SharedPreferences. A browser user and an Android user do not share records automatically.
+## 3. Android manifest permissions and sensitive access
 
-## 4. Timetable document handling
+The current Student manifest declares:
+- `POST_NOTIFICATIONS` — allows user-visible app notifications on Android versions that require runtime permission.
+- `INTERNET` — required for the optional Firebase AI Logic Study Coach request.
+- `RECEIVE_BOOT_COMPLETED` — supports rescheduling relevant local reminders after device restart.
 
-The timetable import path:
-- reads the selected URI locally;
-- rasterises PDF pages through Android `PdfRenderer`;
-- invokes bundled ML Kit OCR;
-- parses the resulting text and cell geometry locally;
-- deletes the temporary PDF cache file in the cleanup path;
-- persists only the approved extracted timetable JSON and related profile metadata.
+The manifest does **not** declare `READ_SMS` or `RECEIVE_SMS`, and the SMS broadcast receiver has been removed from this branch.
 
-No Gemini API, Firebase AI Logic, remote OCR service, HTTP inference endpoint or document-upload API is used by this importer.
+The payment-notification listener is protected by Android's `BIND_NOTIFICATION_LISTENER_SERVICE` service permission. The user must explicitly enable NextBell in Android's Notification Access settings. This is a broad, sensitive operating-system capability: the listener may receive notification previews beyond the subset NextBell ultimately recognises as payment events.
 
-## 5. SMS and notification permissions
+### Two independent controls
 
-The Android manifest declares:
-- `POST_NOTIFICATIONS` — for user-visible notifications on supported Android versions;
-- `RECEIVE_SMS` and `READ_SMS` — for optional transaction-alert capture and user-initiated recent inbox import;
-- `RECEIVE_BOOT_COMPLETED` — for rescheduling supported background work after device restart;
-- an optional telephony feature declaration (telephony hardware is not required).
+- **System-level control:** the user grants or revokes notification access in Android settings.
+- **Application-level control:** the user separately enables or disables automatic payment tracking in NextBell.
 
-The transaction-notification listener also uses Android's protected notification-listener service permission. The student must explicitly grant notification access in system settings.
+The service re-checks both controls while handling a candidate event. A backup restore does not regrant notification access or re-enable application consent. A user must deliberately opt in again after restoring data.
 
-### Data-processing behaviour
+## 4. Payment-notification data lifecycle
 
-- SMS tracking is disabled by default in the service preference.
-- Incoming SMS is parsed for a completed financial transaction and only derived transaction fields are saved to the ledger.
-- User-initiated recent inbox import is bounded to a 30-day window and a maximum scan of 2,000 messages per run.
-- Notification processing checks user enablement, notification access, supported source/app context and financial-content cues.
-- Duplicate detection uses fingerprints/reference details to reduce repeated imports.
-- Raw SMS/notification text is not stored as a transaction ledger field by the current processing service.
+1. Android dispatches a notification callback to `TransactionNotificationListener`.
+2. The listener ignores NextBell's own package and checks the app-level tracking flag and Android notification access.
+3. It reads notification preview fields in memory and applies package/content heuristics.
+4. A candidate is handed to `PaymentAlertService`, which validates payload length, calls the notification parser and performs duplicate detection.
+5. Only derived transaction details, a duplicate fingerprint, source package metadata and operational status are retained.
+6. The transaction is visible in the local Money ledger for student review.
 
-### Limitations and user control
+The system-level listener is inherently capable of receiving sensitive previews. NextBell's filtering reduces what it processes; it does not make the OS permission narrow or guarantee that unrelated notification data never enters the process. The app should not log raw notification payloads or introduce analytics that capture them.
 
-- Provider templates change; amount, merchant or direction can be missing or ambiguous.
-- Some notification sources hide the full transaction details.
-- Permission revocation or Android background restrictions may stop future capture.
-- The user must be able to disable tracking and review imported records.
-- Notification-listener access is sensitive because Android exposes notification contents to the listener service. The permission should only be enabled for the disclosed transaction-tracking purpose.
+The feature is best-effort and rule-based. Notifications may be hidden, truncated, duplicated or formatted differently across app versions. Students should review the resulting record and must retain manual expense entry as a reliable fallback.
 
-Do not describe this as a direct bank integration. NextBell parses supported local message/notification content; it does not connect to bank account APIs.
+## 5. Timetable-import data lifecycle
 
-## 6. Backup and restore
+- The app uses Android's document picker so the student selects the PDF or image.
+- PDF pages are rendered locally with Android `PdfRenderer`.
+- Image/PDF page bitmaps are passed to bundled ML Kit text recognition.
+- The timetable parser uses text and spatial/cell geometry to infer sessions.
+- Validation warnings and an editable preview appear before activation.
+- The student explicitly confirms the schedule; only the approved timetable representation is persisted.
 
-`LocalDataBackup` writes a readable JSON document containing:
-- format identifier;
+The current importer does not call Gemini, Firebase AI Logic, a remote OCR service or an external document-upload API. OCR output is not equivalent to a verified schedule: the student review/activation gate is essential.
+
+## 6. Optional Study Coach data lifecycle
+
+The Study Coach is not part of the default offline path.
+
+- The student types a topic and chooses a response mode.
+- An in-app notice explains that this request is sent to Google; the student must affirm consent for the request.
+- `StudyCoachInputPolicy` screens for empty/oversized topics and some common personal identifiers.
+- The app sends only the entered topic and selected mode; it does not automatically attach profile, roll number, college, timetable, attendance, assignments, notification contents, merchant names or expense records.
+- Firebase AI Logic routes the request through Firebase's proxy to the configured Gemini model.
+- App Check is configured with a debug provider for development and Play Integrity for release builds. Firebase Console enforcement and a real release-like request must be verified for the target project before public demonstration.
+- A local daily request counter is a courtesy guard, not a server-enforced quota or a security boundary. Clearing app data can reset it.
+
+A client-side text filter cannot guarantee that users never enter personal information. Students should only submit non-sensitive academic topics. Review Google's current AI service terms and data-use terms for the selected billing tier before enabling the feature for real users.
+
+## 7. Backup and restore contract
+
+`LocalDataBackup` uses a versioned JSON format with:
+- a fixed format identifier;
 - schema version;
 - creation timestamp;
 - app version;
-- encoded preference values.
+- encoded preference values and explicit value types.
 
-The current implementation applies input bounds (including file-size and preference-count limits) and restores values into local preferences.
+Safety controls in the current implementation include:
+- bounded input size and maximum preference count;
+- validation of the format identifier and schema version;
+- validation of preference keys and value types;
+- rejection of malformed values and oversized files;
+- exclusion of permission, consent, diagnostic and cloud-runtime preferences from portable exports;
+- restoration as an overlay rather than clearing the entire preference store;
+- a forced-off payment-notification tracking state after restore.
 
-**Backup sensitivity:** the export is readable JSON, not an encrypted cloud vault. Anyone who obtains the file may be able to read profile, timetable, attendance, tasks and expense values. Store it in a private location and do not share it publicly.
+This is a data portability feature, not an encrypted vault. The exported JSON is human-readable and can contain student profile, attendance, timetable, planner and expense data. Anyone who can read the file can inspect its contents. Store it privately and do not upload real student backups to public issues, pull requests or demo repositories.
 
-## 7. Network and Firebase status
+## 8. Browser and Admin data boundaries
 
-The Android manifest includes `android.permission.INTERNET` for the optional Study Coach. Core schedule, attendance, planner, spending and timetable OCR workflows remain local. The Android build includes Firebase AI Logic and App Check SDKs; Firebase project configuration is optional for compiling and using the local-first features.
+The browser companion uses browser `localStorage` and a service worker for static app-shell caching. Local storage is scoped to the browser profile/origin and is not an encrypted database. Anyone using the same unlocked browser profile may access that local data.
 
-The root `firebase.json` references a Firestore rules path that is not present in this branch and is not used by the current implementation. The Android app uses Firebase AI Logic only for the optional Study Coach and App Check for attestation. It does not implement Firebase Authentication, Firestore sync, cloud timetable storage or Firebase Cloud Messaging. The browser companion has no Firebase integration.
+The Admin companion is currently a local announcement-draft utility. It does not have a connected server, role management, multi-admin collaboration, push-notification publishing or student broadcast service. Do not present the Admin companion as an operational campus broadcast system.
 
-## 8. Privacy threat considerations
+## 9. Threat model and residual risks
 
-| Risk | Current mitigation / design | Remaining consideration |
+| Threat | Mitigation present in source | Residual risk / required validation |
 |---|---|---|
-| Uploaded timetable disclosure | Local-only OCR; no remote upload in importer | Validate on-device file lifecycle and logs on physical devices |
-| Shared-device access | App-private Android storage | Device unlock and Android account security remain relevant |
-| Backup file exposure | User chooses export destination; readable schema | Export is not encrypted; user must protect file |
-| Excessive SMS/notification collection | Optional permission and local parser | Permission review, disclosure and source filtering remain critical |
-| Incorrect transaction extraction | Rule-based parsing, duplicate checks, manual ledger review | False positives/negatives remain possible |
-| Browser profile exposure | Browser localStorage | Anyone with access to the same browser profile may access stored data |
-| Cross-device data mismatch | No automatic sync claim | Separate stores require explicit backup/restore |
+| Untrusted backup JSON | Input bounds, schema/type/key validation, protected-key exclusion, overlay restore | Fuzz parser and test round trips across old schema-v1 backups |
+| Restore re-enables sensitive features | Consent/runtime keys excluded; tracking forced off | Test on an upgraded install with prior notification consent |
+| Excessive notification access | Explicit Android settings grant plus in-app opt-in and package/content heuristics | OS permission remains broad; test revocation and listener disconnect behaviour |
+| Incorrect transaction extraction | Rule-based parser, duplicate checks, local review and manual correction | False positives/negatives remain; validate multiple real app templates with redacted fixtures |
+| Timetable OCR misclassification | Local parsing, warnings, editable preview and confirmation gate | Requires labelled image/PDF corpus and device performance testing |
+| Study Coach input disclosure | Per-request consent, limited payload, identifier heuristics, App Check integration | Users can type sensitive data; verify project enforcement, retention terms and quota policy |
+| Browser-local data exposure | Same-origin browser storage, local-only implementation | Shared browser profiles and XSS remain relevant |
+| Secret leakage | Git ignore patterns and CI secrets for private signing/Firebase config | Review repository history, Actions logs and all release artifacts |
+| Supply-chain compromise | Locked npm dependencies and Gradle/Actions automation | Add dependency review, keep actions/dependencies updated and inspect update PRs |
 
-## 9. Security review checklist before public deployment
+## 10. Security verification checklist
 
-- Verify every Android permission against actual user-facing functionality.
-- Review the first-run and Settings disclosures for SMS and notification access.
-- Confirm that SMS bodies and notification payloads are not logged or persisted.
-- Verify local backup contents, size limits and failure behaviour.
-- Test revocation of SMS, notification and notification-listener access.
-- Review exported backup file sensitivity and user guidance.
-- Inspect browser storage and service-worker caches for unintended sensitive content.
-- Reconcile the privacy policy and public account/data-deletion pages with the actual feature set.
-- Do not add Firebase services or cloud sync without a separate data-flow, rules, consent and security design.
+Before each public build:
+- [ ] Confirm the merged manifest contains no SMS read/receive permission or SMS broadcast receiver.
+- [ ] Verify the notification-listener and in-app opt-in are both required for automatic transaction processing.
+- [ ] Revoke notification access and confirm processing stops.
+- [ ] Disable tracking in-app and confirm queued notification work re-checks the flag.
+- [ ] Confirm no raw notification title/body text appears in preferences, logs, crash reports or exported backups.
+- [ ] Import malformed, oversized and older schema-v1 backup files; verify invalid input leaves current data unchanged.
+- [ ] Confirm backup restore does not re-enable notification tracking.
+- [ ] Confirm the timetable import does not upload the selected PDF/image.
+- [ ] Confirm no Gemini request occurs before the explicit consent action.
+- [ ] Verify App Check enforcement and Play Integrity on the configured release project.
+- [ ] Confirm no Google/Firebase config, API key, upload keystore or password is committed.
+- [ ] Reconcile privacy policy, data safety form, permission declarations and release manifest with the actual artifact.
 
+## 11. Incident handling
 
-## 10. AI Study Coach data handling
+If a suspected secret, personal-data leak or exploitable vulnerability is discovered:
+1. Stop distributing affected artifacts and preserve the relevant commit/run identifiers.
+2. Revoke or rotate exposed credentials in the issuing console; do not merely delete the secret from the latest commit.
+3. Assess whether student data or notification content was exposed and preserve only the minimum evidence necessary.
+4. Patch the issue, add a regression test and inspect repository history and CI logs.
+5. Update this document and the public privacy notice when the actual data practice changes.
 
-The Study Coach uses Gemini Developer API through Firebase AI Logic. It sends only:
-- the topic string entered by the student;
-- the selected response mode;
-- app-authored prompt instructions.
-
-It does not access the saved profile, timetable, attendance, planner, SMS, notification payloads, expenses or backups. The UI explains the transfer and requires per-request consent. The app's best-effort client-side filter rejects email-like strings, Indian mobile numbers and long digit sequences, but no regex can guarantee that a user never enters sensitive information.
-
-**Free-tier data-use trade-off:** as of 8 December 2026, the Gemini Developer API pricing page lists standard text input/output for Gemini 4 Hydrogen as free of charge on the Free tier, but free-tier content may be used to improve Google's products. The Paid tier lists different data-use terms. Do not submit personal/sensitive content on the free tier. Pricing and model availability can change.
-
-The five-request daily limit is stored locally and can be reset by clearing app data; it is a courtesy control, not an anti-abuse or billing control. App Check provides app/device attestation. The owner must separately monitor provider quotas.
-
-## 11. App Check and environment separation
-
-- Debug variant: App Check debug provider. Obtain the local debug token from Logcat and register it under Firebase Console → Security → App Check → Apps → Manage debug tokens. Never commit or share the token.
-- Release variant: Play Integrity provider. Register the Android app and relevant signing certificate in Firebase Console.
-- Firebase automatically enforced App Check for Firebase AI Logic from 2 November 2026. Requests without valid attestation may be rejected.
-- Replay protection / limited-use tokens are not enabled in this code. Do not enable replay protection until the client implements and tests limited-use token support.
+Use the repository's [Security Policy](../../SECURITY.md) for vulnerability reporting and disclosure expectations.
