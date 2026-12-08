@@ -8,7 +8,7 @@ NextBell is a local-first, multi-surface student application. The current branch
 2. **React/Vite browser companion** — an interactive browser prototype with browser-local state and static offline-shell caching.
 3. **Android Admin companion** — a local announcement-draft tool whose cloud delivery is not connected.
 
-These surfaces do not share a backend or automatically synchronise their records.
+These surfaces do not share student-record storage or automatically synchronise their records. The Android Study Coach is the one optional cloud-backed capability: it sends only the topic the student explicitly enters to Gemini through Firebase AI Logic after consent. Firebase App Check protects that request path.
 
 ## 2. System context
 
@@ -52,7 +52,7 @@ flowchart TB
     AdminUser --> AndroidAdmin
 ```
 
-There is intentionally no API/database/authentication node in this diagram. No such service is connected in the current `hackathon` branch.
+There is intentionally no student-record API/database/authentication node in this diagram. Firebase AI Logic is used separately by the optional Android Study Coach; no student-record sync or Admin publishing service is connected.
 
 ## 3. Android application architecture
 
@@ -165,7 +165,13 @@ The parser extracts derived transaction fields from supported text/notification 
 - `NextClassWidgetProvider` renders the next timetable class on the Android home screen.
 - `LocalDataBackup` exports and restores the app's local preference values through a user-selected JSON file.
 
-## 4. Browser architecture
+## 4. Optional Google AI architecture
+
+The Android Study Coach uses Firebase AI Logic with the Gemini Developer API model `gemini-4-hydrogen`. The student enters an academic topic, chooses explain/plan/quiz mode, reviews the privacy notice and explicitly consents. `StudyCoachInputPolicy` validates the topic and builds the prompt; `StudyCoachUsageStore` applies a five-request-per-India-day local guard; Firebase AI Logic sends the request through Google's proxy. Debug builds use the Firebase App Check debug provider and release builds use Play Integrity. The response is displayed in the activity and is not saved to the student's profile or backup.
+
+This is the only current cloud-backed student feature. Firebase Authentication, Firestore, Cloud Messaging, remote timetable sync and Admin broadcast are not implemented.
+
+## 5. Browser architecture
 
 The browser application is a separate React/Vite single-page app:
 - `src/main.jsx` mounts `src/App.jsx`.

@@ -3806,3 +3806,75 @@ select:focus-visible {
 .theme-card:hover {
   transform: translateY(-1px);
 }
+
+
+/* Accessibility hardening: keyboard skip navigation, visible focus and usable targets. */
+.skip-link {
+  position: fixed;
+  top: 0;
+  left: 12px;
+  z-index: 1000;
+  padding: 12px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  color: var(--accent-text);
+  background: var(--accent);
+  font-size: 14px;
+  font-weight: 800;
+  transform: translateY(-160%);
+  transition: transform 120ms ease;
+}
+
+.skip-link:focus {
+  transform: translateY(12px);
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+.nav-item,
+.btn-primary,
+.btn-secondary,
+.btn-ghost-danger,
+.amt-chip {
+  min-height: 44px;
+}
+
+.btn-delete-trans,
+.btn-delete-task,
+.btn-close-dialog {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (max-width: 640px) {
+  .nav-label {
+    font-size: 10px;
+  }
+
+  .form-group span {
+    font-size: 12px;
+  }
+
+  .trans-info p,
+  .task-tag,
+  .task-course,
+  .task-due,
+  .priority-tag {
+    font-size: 10px;
+  }
+}
+
+@media (forced-colors: active) {
+  .nav-item.active,
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}

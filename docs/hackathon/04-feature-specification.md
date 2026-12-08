@@ -139,7 +139,11 @@ Settings include on-device storage messaging, profile/college editing, themes, r
 
 `LocalDataBackup` writes a readable JSON document with a format identifier, schema version, timestamp, app version and encoded SharedPreferences values. It validates input bounds before restoration.
 
-## 11. Admin companion
+## 11. AI Study Coach
+
+The Android Study area includes an optional Google Gemini-powered study helper through Firebase AI Logic. The student may request a first-principles concept explanation, a five-day study plan or a five-question practice quiz. It sends only the text deliberately entered into the topic field, after explicit consent. The screen warns that Free-tier prompts may be used to improve Google's products and that personal or sensitive information must not be entered. A local five-request/day guard is a convenience limit, not server-enforced abuse protection. Firebase/App Check configuration is required; no request is sent when consent is absent or the Firebase app is not configured.
+
+## 12. Admin companion
 
 The Admin companion is a separate Android module for drafting announcements. It saves drafts in its own app-private preferences. The current screen says “Setup mode · Cloud delivery not connected.” It is not part of the live student timetable or a remote publishing pipeline.
 

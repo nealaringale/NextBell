@@ -23,6 +23,7 @@ NextBell is submitted under the **Campus** vertical. The pack is written against
 | [13 — Limitations and roadmap](13-limitations-and-roadmap.md) | Current constraints and prioritised next engineering steps |
 | [14 — Submission checklist](14-submission-checklist.md) | Requirement-by-requirement readiness and outstanding blockers |
 | [15 — Project file structure](15-project-file-structure.md) | Root tree map and explanation of where code, data and docs live |
+| [16 — Google services and AI Study Coach](16-google-services-and-ai-study-coach.md) | Current Google SDK/API integrations, Firebase setup, privacy and free-tier caveats |
 
 ## Source-of-truth rules
 

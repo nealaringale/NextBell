@@ -23,6 +23,7 @@ Current test classes include:
 | `RecurringExpenseStoreTest` | Recurring-rule persistence and monthly generation |
 | `SmsTransactionParserTest` | Transaction parsing, debit/credit classification, merchant/date/balance handling and rejection of unrelated/pending messages |
 | `StudentPlannerStoreTest` | Assignment/exam/task storage and item operations |
+| `StudyCoachInputPolicyTest` | AI topic length/contact-data screening and prompt-mode construction |
 | `TimetableDataTest` | Timetable data and related domain calculations |
 
 The tests are deterministic JUnit tests under `android/app/src/test/`. The current tree does not include an Android instrumentation/UI test suite.

@@ -64,25 +64,42 @@ function getTodayDateStringIST() {
   return `${y}-${m}-${d}`;
 }
 
+function safeStorageGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const persistedLocalDataRef = useRef({
-    profile: localStorage.getItem('nextbell_profile') !== null,
-    theme: localStorage.getItem('nextbell_theme') !== null,
-    attendance: localStorage.getItem('nextbell_attendance') !== null,
-    attendanceTarget: localStorage.getItem('nextbell_attendance_target') !== null,
-    tasks: localStorage.getItem('nextbell_tasks') !== null,
-    expenses: localStorage.getItem('nextbell_expenses') !== null,
-    dailyLimit: localStorage.getItem('nextbell_daily_limit') !== null,
-    settings: localStorage.getItem('nextbell_theme') !== null
-      || localStorage.getItem('nextbell_attendance_target') !== null
-      || localStorage.getItem('nextbell_daily_limit') !== null,
-    recurringExpenses: localStorage.getItem('nextbell_recurring_expenses') !== null,
+    profile: safeStorageGet('nextbell_profile') !== null,
+    theme: safeStorageGet('nextbell_theme') !== null,
+    attendance: safeStorageGet('nextbell_attendance') !== null,
+    attendanceTarget: safeStorageGet('nextbell_attendance_target') !== null,
+    tasks: safeStorageGet('nextbell_tasks') !== null,
+    expenses: safeStorageGet('nextbell_expenses') !== null,
+    dailyLimit: safeStorageGet('nextbell_daily_limit') !== null,
+    settings: safeStorageGet('nextbell_theme') !== null
+      || safeStorageGet('nextbell_attendance_target') !== null
+      || safeStorageGet('nextbell_daily_limit') !== null,
+    recurringExpenses: safeStorageGet('nextbell_recurring_expenses') !== null,
   });
 
   // --- Persistent State ---
   const [profile, setProfile] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_profile');
+      const saved = safeStorageGet('nextbell_profile');
       return saved ? JSON.parse(saved) : DEFAULT_PROFILE;
     } catch {
       return DEFAULT_PROFILE;
@@ -91,7 +108,7 @@ export default function App() {
 
   const [themeIndex, setThemeIndex] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_theme');
+      const saved = safeStorageGet('nextbell_theme');
       return saved !== null ? Number(saved) : 4;
     } catch {
       return 4;
@@ -100,7 +117,7 @@ export default function App() {
 
   const [attendance, setAttendance] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_attendance');
+      const saved = safeStorageGet('nextbell_attendance');
       return saved ? JSON.parse(saved) : INITIAL_ATTENDANCE;
     } catch {
       return INITIAL_ATTENDANCE;
@@ -109,7 +126,7 @@ export default function App() {
 
   const [attendanceTarget, setAttendanceTarget] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_attendance_target');
+      const saved = safeStorageGet('nextbell_attendance_target');
       return saved ? Number(saved) : 75;
     } catch {
       return 75;
@@ -118,7 +135,7 @@ export default function App() {
 
   const [tasks, setTasks] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_tasks');
+      const saved = safeStorageGet('nextbell_tasks');
       return saved ? JSON.parse(saved) : INITIAL_TASKS;
     } catch {
       return INITIAL_TASKS;
@@ -127,7 +144,7 @@ export default function App() {
 
   const [expenses, setExpenses] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_expenses');
+      const saved = safeStorageGet('nextbell_expenses');
       return saved ? JSON.parse(saved) : INITIAL_EXPENSES;
     } catch {
       return INITIAL_EXPENSES;
@@ -138,7 +155,7 @@ export default function App() {
   // keeps the records and syncs them so a second device cannot erase them.
   const [recurringExpenses, setRecurringExpenses] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_recurring_expenses');
+      const saved = safeStorageGet('nextbell_recurring_expenses');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -147,7 +164,7 @@ export default function App() {
 
   const [dailyLimitPaise, setDailyLimitPaise] = useState(() => {
     try {
-      const saved = localStorage.getItem('nextbell_daily_limit');
+      const saved = safeStorageGet('nextbell_daily_limit');
       return saved ? Number(saved) : 50000; // Rs 500 default
     } catch {
       return 50000;
@@ -208,44 +225,44 @@ export default function App() {
 
   // Save to LocalStorage
   useEffect(() => {
-    localStorage.setItem('nextbell_profile', JSON.stringify(profile));
+    safeStorageSet('nextbell_profile', JSON.stringify(profile));
     if (JSON.stringify(profile) !== initialLocalStateRef.current.profile) persistedLocalDataRef.current.profile = true;
   }, [profile]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_theme', String(themeIndex));
+    safeStorageSet('nextbell_theme', String(themeIndex));
     if (themeIndex !== initialLocalStateRef.current.themeIndex) persistedLocalDataRef.current.settings = true;
     const activeTheme = THEMES[themeIndex] || THEMES[0];
     document.documentElement.setAttribute('data-theme', activeTheme.id);
   }, [themeIndex]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_attendance', JSON.stringify(attendance));
+    safeStorageSet('nextbell_attendance', JSON.stringify(attendance));
     if (JSON.stringify(attendance) !== initialLocalStateRef.current.attendance) persistedLocalDataRef.current.attendance = true;
   }, [attendance]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_attendance_target', String(attendanceTarget));
+    safeStorageSet('nextbell_attendance_target', String(attendanceTarget));
     if (attendanceTarget !== initialLocalStateRef.current.attendanceTarget) persistedLocalDataRef.current.settings = true;
   }, [attendanceTarget]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_tasks', JSON.stringify(tasks));
+    safeStorageSet('nextbell_tasks', JSON.stringify(tasks));
     if (JSON.stringify(tasks) !== initialLocalStateRef.current.tasks) persistedLocalDataRef.current.tasks = true;
   }, [tasks]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_expenses', JSON.stringify(expenses));
+    safeStorageSet('nextbell_expenses', JSON.stringify(expenses));
     if (JSON.stringify(expenses) !== initialLocalStateRef.current.expenses) persistedLocalDataRef.current.expenses = true;
   }, [expenses]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_recurring_expenses', JSON.stringify(recurringExpenses));
+    safeStorageSet('nextbell_recurring_expenses', JSON.stringify(recurringExpenses));
     if (JSON.stringify(recurringExpenses) !== initialLocalStateRef.current.recurringExpenses) persistedLocalDataRef.current.recurringExpenses = true;
   }, [recurringExpenses]);
 
   useEffect(() => {
-    localStorage.setItem('nextbell_daily_limit', String(dailyLimitPaise));
+    safeStorageSet('nextbell_daily_limit', String(dailyLimitPaise));
     if (dailyLimitPaise !== initialLocalStateRef.current.dailyLimitPaise) persistedLocalDataRef.current.settings = true;
   }, [dailyLimitPaise]);
 
@@ -569,7 +586,9 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
+    <>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <div className="app-shell">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="live-toast" role="status" aria-live="polite">
@@ -671,7 +690,7 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="main-content">
+      <main id="main-content" className="main-content" tabIndex="-1">
         {/* Top Header Bar */}
         <header className="topbar">
           <div>
@@ -1261,7 +1280,7 @@ export default function App() {
                         <button
                           className="btn-delete-trans"
                           onClick={() => handleDeleteExpense(exp.id)}
-                          title="Delete expense"
+                          aria-label={`Delete expense: ${exp.note || "unnamed transaction"}`}
                         >
                           ✕
                         </button>
@@ -1674,5 +1693,6 @@ export default function App() {
         </div>
       </dialog>
     </div>
+    </>
   );
 }
