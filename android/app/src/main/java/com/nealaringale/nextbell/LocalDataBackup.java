@@ -84,9 +84,13 @@ public final class LocalDataBackup {
         if (names == null) return restored;
         for (int i = 0; i < names.length(); i++) {
             String key = names.getString(i);
-            if (!isPortablePreferenceKey(key)) {
-                throw new JSONException("The backup contains a protected or invalid setting.");
+            if (!isValidPreferenceKey(key)) {
+                throw new JSONException("The backup contains an invalid setting.");
             }
+            // Older schema-v1 exports included runtime flags. Ignore them so an
+            // otherwise valid historical backup remains importable without
+            // restoring access grants or background-tracking consent.
+            if (!isPortablePreferenceKey(key)) continue;
             JSONObject encoded = values.optJSONObject(key);
             if (encoded == null) {
                 throw new JSONException("The backup contains an invalid setting.");
@@ -148,13 +152,16 @@ public final class LocalDataBackup {
      * Permission, consent, telemetry and runtime state must be re-established
      * on the destination install and must never be enabled by importing JSON.
      */
-    static boolean isPortablePreferenceKey(String key) {
+    static boolean isValidPreferenceKey(String key) {
         if (key == null || key.isEmpty() || key.length() > 150) return false;
         for (int i = 0; i < key.length(); i++) {
-            char ch = key.charAt(i);
-            if (Character.isISOControl(ch)) return false;
+            if (Character.isISOControl(key.charAt(i))) return false;
         }
+        return true;
+    }
 
+    static boolean isPortablePreferenceKey(String key) {
+        if (!isValidPreferenceKey(key)) return false;
         String normalized = key.toLowerCase(Locale.ROOT);
         if ("sms_transaction_tracking_enabled".equals(normalized)
                 || "payment_notification_tracking_enabled".equals(normalized)
