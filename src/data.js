@@ -134,7 +134,7 @@ export const DEFAULT_PROFILE = {
   year: 'FE 2026–27',
   division: 'B',
   rollNo: 34,
-  themeIndex: 0,
+  themeIndex: 4,
 };
 
 export const INITIAL_TASKS = [
