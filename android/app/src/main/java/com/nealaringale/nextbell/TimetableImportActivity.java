@@ -108,7 +108,7 @@ public final class TimetableImportActivity extends ComponentActivity {
 
         LinearLayout uploadCard = card();
         uploadCard.addView(text("1  ·  UPLOAD YOUR TIMETABLE", 11, 0xFF8BEFC0, true));
-        TextView uploadHint = text("PDF or a clear JPG, PNG or WEBP image. Up to 15 MB.",
+        TextView uploadHint = text("PDF up to 12 MB, or a clear JPG / PNG / WEBP image up to 5 MB.",
                 11, 0xFF9DAABD, false);
         uploadHint.setPadding(0, dp(7), 0, dp(12));
         uploadCard.addView(uploadHint);
