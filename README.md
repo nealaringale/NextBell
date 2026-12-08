@@ -132,7 +132,7 @@ Detailed commands, CI behaviour and deployment notes are in [Build, run and CI](
 
 ## 7. Testing and current evidence
 
-The repository contains JUnit tests for timetable routing and batch boundaries, attendance storage/calculations, expense storage and recurring rules, student planner storage, and payment-notification parsing (with legacy SMS-format parser regression fixtures only). The Android GitHub Actions workflow runs Android unit tests, lint and debug APK builds. A separate web workflow runs `npm ci` and `npm run build`.
+The repository contains JUnit tests for timetable routing and batch boundaries, attendance storage/calculations, expense storage and recurring rules, student planner storage, payment-notification parsing, backup boundaries and notification-source filtering. The Android GitHub Actions workflow runs Android unit tests, lint and debug APK builds. A separate web workflow runs `npm ci` and `npm run build`.
 
 At source commit `d950c73df01097b7e2f4a199d7816ad20c968f04`, the Android workflow and browser build workflow both completed successfully. This is build/test evidence, not a claim that every feature has been field-tested on physical devices.
 
