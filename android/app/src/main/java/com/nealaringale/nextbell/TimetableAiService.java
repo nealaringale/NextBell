@@ -252,6 +252,9 @@ public final class TimetableAiService {
             cleanItem.put("kind", normalizeKind(item.optString("kind", "CLASS")));
             int confidence = item.optInt("confidence", 70);
             cleanItem.put("confidence", Math.max(0, Math.min(100, confidence)));
+            if ("MANUAL".equalsIgnoreCase(item.optString("source", ""))) {
+                cleanItem.put("source", "MANUAL");
+            }
             normalized.put(cleanItem);
         }
 
