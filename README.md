@@ -157,7 +157,7 @@ See [Data protection and privacy](docs/hackathon/07-data-protection-and-privacy.
 - No demonstrated 99% OCR accuracy claim or production-wide timetable benchmark.
 - No rotating A/B-week engine, date-specific cancellation feed, exam-calendar synchronisation or automatic timetable-change detection.
 - The web companion is a browser-local prototype and does not provide feature parity with the native Android app.
-- Payment-notification parsing is rule-based and format-dependent; it cannot guarantee capture of every bank/payment provider notification. The parser's legacy SMS-format tests do not mean the app reads SMS.
+- Payment-notification parsing is rule-based and format-dependent; it cannot guarantee capture of every bank/payment provider notification. The platform integration does not read an SMS inbox or receive SMS broadcasts.
 
 A full status and prioritised roadmap is maintained in [Limitations and roadmap](docs/hackathon/13-limitations-and-roadmap.md).
 
