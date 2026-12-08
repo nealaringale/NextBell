@@ -17,7 +17,7 @@ public class RecurringExpenseStoreTest {
                 expense(3, LocalDate.of(2026, 11, 5), 100_00),
                 new ExpenseStore.Expense(4, 5_000, LocalDate.of(2026, 11, 5),
                         "Income & Refunds", "", "UPI", "Rent", "SMS", 1f,
-                        "credit", SmsTransactionParser.CREDIT, -1L)
+                        "credit", PaymentTransactionParser.CREDIT, -1L)
         );
 
         List<RecurringExpenseStore.Candidate> candidates =
