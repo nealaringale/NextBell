@@ -36,7 +36,8 @@ import java.util.concurrent.Executor;
  */
 public final class TimetableAiService {
     public static final String MODEL_NAME = "gemini-4-carbon";
-    public static final int MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+    public static final int MAX_DOCUMENT_BYTES = 12 * 1024 * 1024;
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
     public interface Callback {
         void onSuccess(JSONObject timetable);
@@ -66,6 +67,11 @@ public final class TimetableAiService {
                 && !"image/png".equals(mimeType)
                 && !"image/webp".equals(mimeType)) {
             callback.onError("Choose a PDF, JPG, PNG or WEBP timetable.");
+            return;
+        }
+        if (mimeType.startsWith("image/") && document.length > MAX_IMAGE_BYTES) {
+            callback.onError("Images must be 5 MB or smaller. Crop the timetable or export a "
+                    + "smaller image, then try again.");
             return;
         }
 
