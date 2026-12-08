@@ -5924,8 +5924,8 @@ public class MainActivity extends ComponentActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Replace this phone’s NextBell data?")
                 .setMessage(
-                        "Restoring replaces the profile, theme, reminders and spending currently in NextBell. "
-                                + "The backup has been checked and your current data is not changed unless you continue."
+                        "Restoring applies the saved student profile, timetable, attendance, planner and spending data over the matching records on this phone. "
+                                + "Notification permissions, automatic-tracking consent and app runtime state are not restored; automatic payment tracking will remain off until you enable it again."
                 )
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Restore backup", (dialog, which) -> {
