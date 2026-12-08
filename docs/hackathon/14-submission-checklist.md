@@ -20,15 +20,15 @@ Audit performed against `nealaringale/NextBell` `hackathon` branch on 8 December
 | Check | Observed state | Decision |
 |---|---|---|
 | Repository visibility | Public | Pass |
-| Repository size | GitHub metadata reported approximately 1,055 KB | Pass at audit time; re-check immediately before submission |
-| Branch count | 23 remote branches | **Fail — single-branch rule not met** |
+| Repository size | GitHub metadata reports 1,055 KB on the current audit | Under 10 MB at audit time; re-check in submission repository |
+| Branch count | 23 remote branches, re-counted 8 December 2026 | **Fail — single-branch rule not met** |
 | Hackathon source branch | `hackathon` | Present |
 | Root README | Updated with problem, vertical, solution, stack, assumptions and links | Present |
-| Detailed documentation | `docs/hackathon/` | Present after this documentation update |
+| Detailed documentation | `docs/hackathon/` (23 numbered pages), plus root SECURITY.md and CONTRIBUTING.md | Present; keep synced to source |
 | Android source | `android/app` and `android/admin` | Present |
 | Browser source | `src/`, root Vite files and `public/` | Present |
-| Android CI | Workflow configured; latest source revision must be checked after doc commit | Verify |
-| Browser build CI | Workflow configured; latest source revision must be checked after doc commit | Verify |
+| Android CI | Workflow configured; latest run for the current head is not yet verified in this audit | Verify |
+| Browser build CI | Workflow configured; latest run for the current head is not yet verified in this audit | Verify |
 | Public deployment | Deployment workflow exists | **Live URL must be verified** |
 | Maximum two attempts | Controlled by submitter/team | Do not spend an attempt before all checks pass |
 
