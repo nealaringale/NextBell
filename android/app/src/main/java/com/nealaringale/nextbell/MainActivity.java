@@ -211,6 +211,7 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AppCheckSetup.install(this);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -294,6 +295,16 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (preferences != null
+                && preferences.getBoolean("custom_timetable_changed", false)) {
+            preferences.edit().remove("custom_timetable_changed").apply();
+            NotificationScheduler.scheduleUpcoming(this);
+            NextClassWidgetProvider.refreshAll(this);
+            LiveStatusReceiver.updateNow(this);
+            if ("home".equals(selectedScreen)) buildHomeScreen();
+            else if ("week".equals(selectedScreen)) buildWeekScreen();
+            else if ("study".equals(selectedScreen)) buildStudyScreen();
+        }
         if (preferences != null && openedNotificationSettings && isNotificationGranted()) {
             openedNotificationSettings = false;
             NotificationScheduler.scheduleUpcoming(this);
@@ -836,6 +847,9 @@ public class MainActivity extends ComponentActivity {
                 NextClassWidgetProvider.refreshAll(this);
                 LiveStatusReceiver.updateNow(this);
                 openApp();
+                if (CollegeCatalog.CUSTOM.equals(selectedCollege[0])) {
+                    startActivity(new Intent(this, TimetableImportActivity.class));
+                }
             } catch (NumberFormatException e) {
                 rollInput.setError("Enter your roll number.");
             }
@@ -1190,7 +1204,7 @@ public class MainActivity extends ComponentActivity {
         java.util.Map<String, TimetableData.ClassItem> courses = new java.util.LinkedHashMap<>();
         for (String day : CollegeScheduleData.days(getCollegeId())) {
             for (TimetableData.ClassItem item :
-                    CollegeScheduleData.forDay(getCollegeId(), getDivision(), getRollNumber(), getBatch(),
+                    TimetableRepository.forDay(this, getCollegeId(), getDivision(), getRollNumber(), getBatch(),
                             day, LocalDate.now(zone))) {
                 if (item.isAcademic() && !item.subject.trim().isEmpty()) {
                     courses.putIfAbsent(item.subject, item);
@@ -1301,8 +1315,8 @@ public class MainActivity extends ComponentActivity {
         String day = date.getDayOfWeek().getDisplayName(
                 java.time.format.TextStyle.FULL, Locale.ENGLISH
         );
-        List<TimetableData.ClassItem> classes = CollegeScheduleData.forDate(
-                getCollegeId(), getDivision(), getRollNumber(), getBatch(), date);
+        List<TimetableData.ClassItem> classes = TimetableRepository.forDate(
+                this, getCollegeId(), getDivision(), getRollNumber(), getBatch(), date);
         classes = classes.stream().filter(TimetableData.ClassItem::isAcademic)
                 .collect(java.util.stream.Collectors.toList());
         if (classes.isEmpty()) {
@@ -4044,6 +4058,18 @@ public class MainActivity extends ComponentActivity {
         TextView timetableInfo = text(CollegeCatalog.timetableDescription(getCollegeId()), 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
         collegeCard.addView(timetableInfo);
+        TextView importTimetable = actionButton(
+                CustomTimetableStore.hasSchedule(this)
+                        ? "REPLACE MY TIMETABLE WITH AI"
+                        : "IMPORT MY OWN TIMETABLE WITH AI",
+                true
+        );
+        collegeCard.addView(importTimetable,
+                new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
+        importTimetable.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, TimetableImportActivity.class));
+        });
         page.addView(collegeCard, sectionParams(0, 20));
 
         page.addView(sectionLabel("PROFILE"), sectionParams(0, 9));
@@ -4744,7 +4770,8 @@ public class MainActivity extends ComponentActivity {
         String[] ids = CollegeCatalog.ids();
         for (int i = 0; i < ids.length; i++) {
             String id = ids[i];
-            String label = CollegeCatalog.NMIET.equals(id) ? "NMIET" : "DY PATIL\nPIMPRI";
+            String label = CollegeCatalog.NMIET.equals(id) ? "NMIET"
+                    : CollegeCatalog.DYPIT.equals(id) ? "DY PATIL\nPIMPRI" : "MY COLLEGE\nIMPORT";
             TextView choice = actionButton(
                     id.equals(selected[0]) ? "✓  " + label : label,
                     id.equals(selected[0]));
@@ -4856,8 +4883,8 @@ public class MainActivity extends ComponentActivity {
         String today = todayName();
         boolean isWeekend = today.isEmpty();
         String day = isWeekend ? "Monday" : today;
-        List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
-                getCollegeId(), getDivision(), getRollNumber(), getBatch(), day, scheduleDate);
+        List<TimetableData.ClassItem> entries = TimetableRepository.forDay(
+                this, getCollegeId(), getDivision(), getRollNumber(), getBatch(), day, scheduleDate);
 
         int now = isWeekend ? -1 : nowSeconds();
         TimetableData.ClassItem currentClass = null;
