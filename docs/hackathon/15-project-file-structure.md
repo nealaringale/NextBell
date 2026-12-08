@@ -76,12 +76,14 @@ NextBell/
 │   │           ├── DyPatilTimetableDataTest.java
 │   │           ├── ExpenseStoreTest.java
 │   │           ├── FirstYearTimetableDataTest.java
-│           ├── LocalDataBackupTest.java
-│           ├── PaymentAlertServiceTest.java
-│           ├── TransactionNotificationAccessTest.java
 │   │           ├── LocalDataBackupTest.java
 │   │           ├── PaymentAlertServiceTest.java
-│   │           ├── TransactionNotificationAccessTest.java
+│   │           ├── RecurringExpenseStoreTest.java
+│   │           ├── SmsTransactionParserTest.java
+│   │           ├── StudentPlannerStoreTest.java
+│   │           ├── StudyCoachInputPolicyTest.java
+│   │           ├── TimetableDataTest.java
+│   │           └── TransactionNotificationAccessTest.java
 │   │           ├── RecurringExpenseStoreTest.java
 │   │           ├── SmsTransactionParserTest.java
 │   │           ├── StudentPlannerStoreTest.java
