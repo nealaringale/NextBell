@@ -39,12 +39,25 @@ public final class PaymentAlertService {
     private PaymentAlertService() {}
 
     public static boolean isEnabled(SharedPreferences preferences) {
-        if (preferences.contains(KEY_ENABLED)) {
-            return preferences.getBoolean(KEY_ENABLED, false);
+        if (preferences == null) return false;
+        boolean hasCurrentConsent = preferences.contains(KEY_ENABLED);
+        boolean currentConsent = hasCurrentConsent
+                && preferences.getBoolean(KEY_ENABLED, false);
+        if (!hasCurrentConsent) {
+            // SMS consent is not notification-listener consent. Never migrate
+            // an old SMS opt-in into permission to inspect payment notifications.
+            preferences.edit()
+                    .remove(LEGACY_ENABLED_KEY)
+                    .putBoolean(KEY_ENABLED, false)
+                    .apply();
         }
-        // One-time compatibility read for installs upgraded from the earlier
-        // SMS + notification implementation. The old key is never re-exported.
-        return preferences.getBoolean(LEGACY_ENABLED_KEY, false);
+        return isCurrentConsentEnabled(hasCurrentConsent, currentConsent);
+    }
+
+    static boolean isCurrentConsentEnabled(
+            boolean hasCurrentConsent, boolean currentConsent
+    ) {
+        return hasCurrentConsent && currentConsent;
     }
 
     public static void setEnabled(SharedPreferences preferences, boolean enabled) {
