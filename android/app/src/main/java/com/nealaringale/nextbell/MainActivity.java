@@ -2390,7 +2390,7 @@ public class MainActivity extends ComponentActivity {
 
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        boolean incoming = SmsTransactionParser.CREDIT.equals(expense.direction);
+        boolean incoming = PaymentTransactionParser.CREDIT.equals(expense.direction);
         TextView amount = text((incoming ? "+" : "") + formatRupees(expense.amountPaise),
                 12, incoming ? ACCENT : TEXT);
         amount.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -2406,7 +2406,7 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = dialogIcon(R.drawable.ic_wallet, ACCENT);
         sheet.addView(icon, dialogMarginParams(48, 0, 0, 14));
 
-        boolean incoming = SmsTransactionParser.CREDIT.equals(expense.direction);
+        boolean incoming = PaymentTransactionParser.CREDIT.equals(expense.direction);
         TextView title = text((incoming ? "+" : "") + formatRupees(expense.amountPaise),
                 26, incoming ? ACCENT : TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -2470,7 +2470,7 @@ public class MainActivity extends ComponentActivity {
         sheet.addView(title);
 
         TextView message = text(
-                (SmsTransactionParser.CREDIT.equals(expense.direction) ? "+" : "")
+                (PaymentTransactionParser.CREDIT.equals(expense.direction) ? "+" : "")
                         + formatRupees(expense.amountPaise) + "  •  " + expense.category
                         + "\n" + formatLongDate(expense.date),
                 10,
@@ -2566,7 +2566,7 @@ public class MainActivity extends ComponentActivity {
         TextView splitStatus = dialogAction("SPLIT EXPENSE", false);
         LinearLayout.LayoutParams splitStatusParams = new LinearLayout.LayoutParams(-1, dp(42));
         splitStatusParams.setMargins(0, 0, 0, dp(14));
-        if (existing == null || !SmsTransactionParser.CREDIT.equals(existing.direction)) {
+        if (existing == null || !PaymentTransactionParser.CREDIT.equals(existing.direction)) {
             sheet.addView(splitStatus, splitStatusParams);
         }
         splitStatus.setOnClickListener(v -> {
@@ -2714,8 +2714,8 @@ public class MainActivity extends ComponentActivity {
                 float confidence = existing == null ? 1.0f : existing.confidence;
                 String fingerprint = existing == null ? "" : existing.fingerprint;
 
-                if (!SmsTransactionParser.CREDIT.equals(existing == null
-                        ? SmsTransactionParser.DEBIT : existing.direction)) {
+                if (!PaymentTransactionParser.CREDIT.equals(existing == null
+                        ? PaymentTransactionParser.DEBIT : existing.direction)) {
                     ExpenseStore.learnMerchantCategory(preferences, merchant, selectedCategory[0]);
                 }
 
@@ -2730,7 +2730,7 @@ public class MainActivity extends ComponentActivity {
                         source,
                         confidence,
                         fingerprint,
-                        existing == null ? SmsTransactionParser.DEBIT : existing.direction,
+                        existing == null ? PaymentTransactionParser.DEBIT : existing.direction,
                         existing == null ? -1L : existing.availableBalancePaise
                 ));
 
