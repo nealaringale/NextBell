@@ -139,7 +139,7 @@ The parser can extract amount, direction, merchant/counterparty, date, available
 
 ### Deliberate scope reduction
 
-Direct SMS inbox import, SMS receive permissions and the SMS broadcast receiver were removed from the hackathon branch. This avoids requesting restricted SMS permissions for an app whose primary role is not SMS handling. The parser retains legacy SMS-format unit fixtures for regression coverage, but those fixtures do not mean the application reads or imports SMS.
+Direct SMS inbox import, SMS receive permissions and the SMS broadcast receiver were removed from the hackathon branch. This avoids requesting restricted SMS permissions for an app whose primary role is not SMS handling. The payment parser retains bank-alert text-format fixtures for regression coverage; the Android app has no SMS inbox, receiver or permission integration.
 
 **Caution:** parser recognition is format-dependent. Notification previews may hide or truncate details, provider templates change, and amount/direction extraction can fail. The feature is a convenience, not a bank integration, statement reconciliation system or guaranteed record of every payment.
 
