@@ -10,11 +10,15 @@ public class CollegeTimetableDataTest {
     @Test public void catalogExposesNMIETAndDYPIT() {
         assertEquals(CollegeCatalog.NMIET, CollegeCatalog.normalize(CollegeCatalog.NMIET));
         assertEquals(CollegeCatalog.DYPIT, CollegeCatalog.normalize(CollegeCatalog.DYPIT));
+        assertEquals(CollegeCatalog.CUSTOM, CollegeCatalog.normalize(CollegeCatalog.CUSTOM));
         assertTrue(CollegeCatalog.isSupported(CollegeCatalog.NMIET));
         assertTrue(CollegeCatalog.isSupported(CollegeCatalog.DYPIT));
+        assertTrue(CollegeCatalog.isSupported(CollegeCatalog.CUSTOM));
         assertFalse(CollegeCatalog.isSupported("UNKNOWN"));
-        assertEquals(2, CollegeCatalog.ids().length);
-        assertEquals(2, CollegeCatalog.names().length);
+        assertEquals(3, CollegeCatalog.ids().length);
+        assertEquals(3, CollegeCatalog.names().length);
+        assertEquals(CollegeCatalog.CUSTOM, CollegeCatalog.ids()[2]);
+        assertEquals("My college", CollegeCatalog.name(CollegeCatalog.CUSTOM));
         assertEquals("Dr. D. Y. Patil Institute of Technology, Pimpri, Pune",
                 CollegeCatalog.name(CollegeCatalog.DYPIT));
     }
@@ -25,6 +29,17 @@ public class CollegeTimetableDataTest {
         assertTrue(CollegeScheduleData.supportsDivision(CollegeCatalog.NMIET, "P"));
         assertFalse(CollegeScheduleData.supportsDivision(CollegeCatalog.NMIET, "Q"));
     }
+    @Test public void customCollegeSupportsPersonalSevenDayTimetable() {
+        assertEquals(7, CollegeScheduleData.days(CollegeCatalog.CUSTOM).length);
+        assertEquals("General", CollegeScheduleData.divisions(CollegeCatalog.CUSTOM)[0]);
+        assertTrue(CollegeScheduleData.supportsDivision(CollegeCatalog.CUSTOM, "General"));
+        assertTrue(CollegeScheduleData.isValidRoll(CollegeCatalog.CUSTOM, "General", 1));
+        assertEquals("", CollegeScheduleData.batchForRoll(
+                CollegeCatalog.CUSTOM, "General", 1));
+        assertEquals("Personal timetable",
+                CollegeScheduleData.studentGroupLabel(CollegeCatalog.CUSTOM, "General", 1));
+    }
+
     @Test public void practicalBatchAndRollRangesAreValidated() {
         assertEquals("B2", CollegeScheduleData.batchForRoll(CollegeCatalog.NMIET, "B", 34));
         assertTrue(CollegeScheduleData.isValidRoll(CollegeCatalog.NMIET, "B", 34));
