@@ -8,6 +8,18 @@ import org.junit.Test;
 
 public class PaymentAlertServiceTest {
     @Test
+    public void legacySmsConsentNeverEnablesNotificationTracking() {
+        assertFalse(PaymentAlertService.isCurrentConsentEnabled(false, true));
+        assertFalse(PaymentAlertService.isCurrentConsentEnabled(false, false));
+    }
+
+    @Test
+    public void currentNotificationConsentControlsTracking() {
+        assertTrue(PaymentAlertService.isCurrentConsentEnabled(true, true));
+        assertFalse(PaymentAlertService.isCurrentConsentEnabled(true, false));
+    }
+
+    @Test
     public void rejectsEmptyOrOversizedNotificationPayloads() {
         assertFalse(PaymentAlertService.isSafePayload(null, null));
         assertFalse(PaymentAlertService.isSafePayload("  ", ""));
