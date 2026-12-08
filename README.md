@@ -1,13 +1,11 @@
 # NextBell
 
-## AI-powered personal timetable import (hackathon branch)
+## Fully local timetable import (hackathon branch)
 
-Students can upload their own college timetable instead of waiting for NextBell to add their institution. The Android app uses Gemini 4 Carbon through Firebase AI Logic to extract a weekly schedule from a PDF or image, validates the result, and presents an editable review screen before activation. Once approved, the custom schedule drives Home, Week, attendance subject lists, class reminders, live status and the home-screen widget through a shared timetable repository.
+Students can import their own college timetable from a PDF, JPG, PNG or WEBP. Android uses bundled ML Kit OCR (Latin with Devanagari fallback), Android's local PDF renderer and an on-device grid parser. The file is not sent to a remote AI service. The editable preview requires student review before activation. Once approved, the custom schedule drives Home, Week, attendance subject lists, class reminders, live status and the home-screen widget through a shared timetable repository.
 
-Setup, Firebase/App Check requirements, supported files, privacy notes and current limitations are documented in [AI timetable import setup](docs/AI_TIMETABLE_IMPORT.md). Gemini 4 Carbon requires billing to be enabled for the selected API provider. The uploaded file is sent to Google Gemini for extraction; only the approved timetable is stored in the app's local preferences. Students should verify all extracted entries before activation.
+The companion web dashboard stores records in browser localStorage. Android uses app-private storage. There is no Firebase account, cloud record storage, remote timetable inference or automatic cross-device sync. Use NextBell's JSON backup/export flow to move records manually. Setup, privacy and extraction limitations are documented in [local timetable import setup](docs/AI_TIMETABLE_IMPORT.md).
 
-
-NextBell is a local-only, multi-college student planner. Android keeps profile, timetable, attendance, tasks, expenses and preferences in app-private storage. The companion web dashboard keeps records in browser localStorage. There is no Firebase account, remote timetable inference or automatic cross-device sync. The app includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions and optional on-device bank SMS parsing.
 
 ## NMIET First Year timetable source imports
 
@@ -108,8 +106,8 @@ the home-screen widget. Profile and timetable information stays on-device.
 - **Android app:** Java, Android SDK 36 (Android 16), minimum Android 8.0 (API 26), target SDK 36. Screens are native views hosted in `MainActivity`; timetable, attendance, planner, finance, notification, SMS parsing, and backup logic live in Java classes.
 - **Timetable:** NMIET First Year Engineering, Semester I supports divisions A–P and derives practical batches from the published roll ranges. Dr. D. Y. Patil Institute of Technology, Pimpri, First Year Engineering, Semester I supports divisions A–T and requires an explicit A1/A2-style practical-group choice because the supplied master timetable has no roll ranges. Both schedules are bundled and available offline. Existing installations with a missing or legacy college identifier migrate to NMIET.
 - **Study planning:** attendance marks, assignment/exam/task items, and due dates are stored locally. Bunk estimates use only sessions the student has recorded. Deadline reminders are approximate Android alarms and require notifications to be enabled.
-- **Profile, study data, and money:** stored locally in the app's private `SharedPreferences` by default. The selected college, division, roll number and DYP practical group are included in local backups and optional Firebase profile sync. DYP attendance meeting keys are scoped to the selected practical group; NMIET's existing attendance keys remain backward-compatible. Attendance meeting keys keep each recorded class session distinct and consistent across devices. Optional Cloud Sync uses Firebase Authentication and Cloud Firestore when the user configures it and signs in. Android system cloud backup and device-to-device transfer are excluded. The user can export a readable JSON backup to a file they choose. Anyone who receives that file can read it.
-- **Money entry:** direct SMS ingestion is the primary bank-alert path after the user explicitly enables RECEIVE_SMS. Notification access remains an additional fallback for UPI/wallet alerts. The private debug APK must be installed via ADB so Android's shell installer can allowlist hard-restricted SMS permissions; tapping an APK in a file manager may not allow RECEIVE_SMS/READ_SMS. READ_SMS is requested separately only when the user chooses a 30-day inbox import. Raw message text is not saved or uploaded; only parsed transaction fields and duplicate fingerprints are retained. Parsed expense records can sync to the user's own Firebase account only when Cloud Sync is separately enabled. Google Play lists SMS-based money management (including budgeting apps) as an eligible SMS-permission use case, subject to the Play Console declaration and review/approval. Keep the prominent disclosure, consent, privacy policy and Data safety answers aligned with the actual on-device parsing and optional cloud-sync behaviour.
+- **Profile, study data, and money:** stored locally in the app's private `SharedPreferences`. The selected college, division, roll number and DYP practical group are included in local JSON backups. Android system cloud backup and device-to-device transfer are excluded. The user can export a readable JSON backup to a file they choose. Anyone who receives that file can read it.
+- **Money entry:** direct SMS ingestion is the primary bank-alert path after the user explicitly enables RECEIVE_SMS. Notification access remains an additional fallback for UPI/wallet alerts. Raw message text is not saved or uploaded; only parsed transaction fields and duplicate fingerprints are retained locally. Google Play lists SMS-based money management (including budgeting apps) as an eligible SMS-permission use case, subject to the Play Console declaration and review/approval. Keep the prominent disclosure, consent, privacy policy and Data safety answers aligned with the actual on-device processing.
 - **Private debug install (Windows):** enable USB debugging, connect the phone, extract the student APK, then run `adb install -r NextBell-student-debug.apk` from the folder containing the APK. ADB's shell package installer allowlists restricted permissions by default unless told to restrict them; this does not itself grant runtime permissions. Open NextBell → Money → Manage → Enable SMS tracking and grant the Android prompt.
 - **realme/ColorOS background settings:** allow NextBell background activity/auto-launch and remove battery restrictions when available. OEM power controls can stop background listener services even while Notification access still appears granted.
 - **Distribution note:** notification access is highly sensitive and must be transparently disclosed and used only for the user's requested transaction tracking. The app retains its opt-in SMS ingestion and inbox-import features; Google Play lists SMS-based money management as a possible exception, but it requires the feature to be core, there must be no alternative, and approval is not automatic; see the release checklist in [.github/PLAY_STORE_RELEASE.md](.github/PLAY_STORE_RELEASE.md). See the release checklist in [.github/PLAY_STORE_RELEASE.md](.github/PLAY_STORE_RELEASE.md).
@@ -130,7 +128,7 @@ College, division and practical group changes are available from Settings → Pr
 the bottom navigation has no College tab.
 
 The selected profile drives Home, Week, attendance courses, class reminders, live
-status, the home-screen widget and optional Firebase profile sync. NMIET practical
+status, the home-screen widget. Profile and timetable information stays on-device. NMIET practical
 batches continue to be derived from the original roll ranges; divisions J, K, L, M
 and P reject rolls above 74 as their published sheets specify. DYP practical groups
 are explicit, not roll-derived. Changing DYP groups also isolates their attendance
@@ -138,7 +136,7 @@ records. Division B continues to delegate to the original `TimetableData` schedu
 
 Existing installations without a division preference are migrated to Division B,
 and installations without a college identifier are migrated to NMIET. The Android
-JSON backup includes all preferences; Firebase profile sync includes the selected
+JSON backup includes all local preferences; there is no account-based sync.
 college, division, roll number and practical group.
 
 **Verification:** `FirstYearTimetableDataTest`, `CollegeTimetableDataTest` and
@@ -186,93 +184,3 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 Android only accepts an in-place update when the app ID and signing certificate match. If installation reports a signature conflict, first export the profile and spending from **Settings → Backup & Restore**. Reinstalling by removing the old app can erase its local data.
 
-
-## Firebase cross-device sync (website + Android)
-
-NextBell uses one Firebase project for Firebase Authentication (Email/Password) and Cloud Firestore. Both clients write per-record documents under `users/{uid}/records`. The website and Android app must use the **same Firebase project** and the **same account email/password**.
-
-### 1. Configure the Firebase project
-
-1. Open the Firebase Console and select the project you already created for NextBell.
-2. Under **Authentication → Sign-in method**, enable **Email/Password**.
-3. Create **Cloud Firestore** in production mode.
-4. In **Project settings → General → Your apps**, register a Web app and copy its config values.
-5. Register an Android app with package name `com.nealaringale.nextbell`, download its `google-services.json`, and keep that file private to your build machine.
-6. In **Firestore → Rules**, publish the repository's `firestore.rules`. These rules restrict reads and writes to the authenticated user's own `users/{uid}` path.
-
-Firebase Web config values (apiKey, authDomain, projectId, appId, messagingSenderId and storageBucket) are public client identifiers. Never use a service-account JSON, service-account private key, or Admin SDK credential in either client.
-
-### 2. Local website configuration
-
-Copy `.env.example` to `.env.local` in the repository root and fill in the six `VITE_FIREBASE_*` values from the Web app config. Then run:
-
-```powershell
-npm install
-npm run dev
-```
-
-The website uses Firebase Auth's local persistence and Firestore multi-tab offline persistence on a trusted personal browser. The browser's localStorage copy is retained as a fallback and as the first-sync migration source.
-
-### 3. Local Android configuration
-
-Place the downloaded Android client file at:
-
-```
-android/app/google-services.json
-```
-
-It is deliberately ignored by Git. Gradle applies the Google Services plugin only when this file exists. After placing it, rebuild the student app and open **Settings → Cloud Sync**.
-
-### 4. Configure GitHub Actions for the live website and APK builds
-
-In GitHub, open **NextBell → Settings → Secrets and variables → Actions → New repository secret**.
-
-Add these six secrets from the Web app config:
-
-- `VITE_FIREBASE_API_KEY`
-- `VITE_FIREBASE_AUTH_DOMAIN`
-- `VITE_FIREBASE_PROJECT_ID`
-- `VITE_FIREBASE_STORAGE_BUCKET`
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`
-- `VITE_FIREBASE_APP_ID`
-
-For Android APKs built by GitHub Actions, create a base64 copy of `google-services.json` on Windows PowerShell:
-
-```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\google-services.json")) | Set-Clipboard
-```
-
-Create one more repository secret named `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64` and paste the clipboard value. Do not commit the JSON file or its base64 contents. When this secret is absent, CI still builds an APK, but Firebase cloud sign-in is not configured in that APK.
-
-The website deployment workflow injects the six `VITE_FIREBASE_*` secrets at build time. The Android workflow decodes the Google Services file into the ignored app module path before Gradle runs.
-
-### 5. Connect both clients
-
-1. Deploy the website after adding the six web secrets.
-2. Install the Android APK built after adding `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64`.
-3. Open **Settings → Cloud Sync** on either client and create one Email/Password account.
-4. On the other client, sign in using that exact same email and password.
-
-Do not create separate accounts for the website and app.
-
-### 6. What syncs
-
-- Expenses and transaction metadata (merchant, payment mode, amount, source and debit/credit direction)
-- Attendance sessions and attendance target
-- Planner tasks and completion status
-- Profile and settings, including theme and daily limit
-- Recurring-expense rules, retained in Firestore even though the website does not yet expose their editor
-
-Each expense, attendance session, task and recurring rule is a separate Firestore record. Deletions use tombstones so an offline device does not resurrect removed rows. Initial sync merges local-only records with cloud records; cloud copies win when both sides already have the same record ID. The Android client also merges device-only finance settings (weekly allowance, monthly budgets, daily alerts and learned merchant categories) into the cloud settings document rather than discarding them when the website signs in first.
-
-**Attendance keys are shared across platforms:** `date|lowercase subject|scheduled start time`. That lets the same class meeting update one attendance record rather than create a second row.
-
-Offline edits are queued by Firestore and delivered after reconnecting. Different records merge independently. If two devices edit the exact same record while offline, Firestore uses last-write-wins for that record; the app does not attempt field-level merging of simultaneous edits.
-
-### 7. First connection / migration safety
-
-- Export the Android backup and website JSON backup before linking accounts.
-- The first successful online snapshot is used to merge existing local records; demo fixture data that has never been saved by the user is not bulk-uploaded.
-- When linking a different Firebase account on a device, NextBell clears the previous account's synced local data before loading the new account, to avoid mixing students' records.
-- Never set Firestore rules to public read/write. Keep the owner-only rules in `firestore.rules`.
-- Web Firestore persistence stores cached documents in the browser profile. Use it only on a trusted personal browser and sign out on shared computers.
