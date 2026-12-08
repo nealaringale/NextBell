@@ -7,7 +7,7 @@ Students can upload their own college timetable instead of waiting for NextBell 
 Setup, Firebase/App Check requirements, supported files, privacy notes and current limitations are documented in [AI timetable import setup](docs/AI_TIMETABLE_IMPORT.md). Gemini 4 Carbon requires billing to be enabled for the selected API provider. The uploaded file is sent to Google Gemini for extraction; only the approved timetable is stored in the app's local preferences. Students should verify all extracted entries before activation.
 
 
-NextBell is a local-first, multi-college Android student planner. The Play Store release line supports the verified NMIET First Year Engineering timetable (divisions A–P) and Dr. D. Y. Patil Institute of Technology, Pimpri, Pune (divisions A–T). It includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions, optional on-device bank SMS parsing and Firebase cross-device sync.
+NextBell is a local-only, multi-college student planner. Android keeps profile, timetable, attendance, tasks, expenses and preferences in app-private storage. The companion web dashboard keeps records in browser localStorage. There is no Firebase account, remote timetable inference or automatic cross-device sync. The app includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions and optional on-device bank SMS parsing.
 
 ## NMIET First Year timetable source imports
 
@@ -101,7 +101,7 @@ The college selector is shown during first-run profile setup. Existing profiles 
 their college; a student can switch college, division and (for DYP) practical group
 from Settings → Profile. The bottom navigation contains no College tab. College-specific
 routing is shared by Home, Week, attendance course lists, reminders, live status,
-the home-screen widget and optional Firebase profile sync.
+the home-screen widget. Profile and timetable information stays on-device.
 
 ## Product and data model
 
