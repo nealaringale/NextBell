@@ -30,7 +30,7 @@ The timetable importer is designed to work without an internet connection and do
 - No Gemini, Firebase AI Logic, HTTP inference endpoint, remote OCR or cloud-sync SDK is used by the Android importer.
 - The Android application manifest does not request internet permission.
 - Timetable, profile, attendance, tasks and expense data remain in Android app-private storage.
-- The web dashboard uses browser localStorage. It does not load the Firebase web SDK or upload records.
+- The web dashboard uses browser localStorage and a same-origin service worker that precaches its static JS/CSS app shell on first load. It does not load the Firebase web SDK or upload records.
 - Android and browser storage are separate. Use NextBell's JSON backup/export flow to move data manually; keep the exported file private.
 
 ## Supported inputs and known limits
