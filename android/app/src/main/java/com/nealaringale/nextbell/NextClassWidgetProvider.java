@@ -98,7 +98,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         TimetableData.ClassItem item = current != null ? current : next;
         if (item == null || nextDate == null) {
             views.setTextViewText(R.id.widget_eyebrow,
-                    "NEXTBELL · " + collegeLabel + (CollegeCatalog.CUSTOM.equals(collegeId) ? "" : " · DIV " + division.toUpperCase(Locale.ENGLISH)) + "" + division.toUpperCase(Locale.ENGLISH));
+                    "NEXTBELL · " + collegeLabel + (CollegeCatalog.CUSTOM.equals(collegeId) ? "" : " · DIV " + division.toUpperCase(Locale.ENGLISH)));
             views.setTextViewText(R.id.widget_subject, "No upcoming class");
             views.setTextViewText(R.id.widget_meta, "Your timetable is clear for now");
             views.setContentDescription(R.id.widget_next_class_root, "No upcoming class");
