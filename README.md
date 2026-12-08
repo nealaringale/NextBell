@@ -1,5 +1,12 @@
 # NextBell
 
+## AI-powered personal timetable import (hackathon branch)
+
+Students can upload their own college timetable instead of waiting for NextBell to add their institution. The Android app uses Gemini 4 Carbon through Firebase AI Logic to extract a weekly schedule from a PDF or image, validates the result, and presents an editable review screen before activation. Once approved, the custom schedule drives Home, Week, attendance subject lists, class reminders, live status and the home-screen widget through a shared timetable repository.
+
+Setup, Firebase/App Check requirements, supported files, privacy notes and current limitations are documented in [AI timetable import setup](docs/AI_TIMETABLE_IMPORT.md). Gemini 4 Carbon requires billing to be enabled for the selected API provider. The uploaded file is sent to Google Gemini for extraction; only the approved timetable is stored in the app's local preferences. Students should verify all extracted entries before activation.
+
+
 NextBell is a local-first, multi-college Android student planner. The Play Store release line supports the verified NMIET First Year Engineering timetable (divisions A–P) and Dr. D. Y. Patil Institute of Technology, Pimpri, Pune (divisions A–T). It includes assignment, exam and task reminders, a next-class widget, attendance tracking, daily and weekly money controls, recurring-expense suggestions, optional on-device bank SMS parsing and Firebase cross-device sync.
 
 ## NMIET First Year timetable source imports
