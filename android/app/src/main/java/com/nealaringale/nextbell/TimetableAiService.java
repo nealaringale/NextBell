@@ -141,6 +141,7 @@ public final class TimetableAiService {
             devanagariRecognizer = TextRecognition.getClient(
                     new DevanagariTextRecognizerOptions.Builder().build());
             List<OcrLine> lines = new ArrayList<>();
+            JSONObject gridTimetable = null;
 
             if ("application/pdf".equals(mimeType)) {
                 pdfFile = File.createTempFile("nextbell-local-timetable-", ".pdf",
@@ -161,8 +162,20 @@ public final class TimetableAiService {
                         try (PdfRenderer.Page page = renderer.openPage(pageNumber)) {
                             Bitmap bitmap = renderPdfPage(page);
                             try {
-                                lines.addAll(recognizePage(recognizer, devanagariRecognizer, bitmap,
-                                        pageNumber, bitmap.getWidth(), bitmap.getHeight()));
+                                JSONObject gridPage = null;
+                                try {
+                                    gridPage = TimetableGridParser.tryExtract(
+                                            recognizer, bitmap, division, studentBatch);
+                                } catch (Exception gridError) {
+                                    // A page that cannot be parsed as a ruled grid
+                                    // falls back to the text-position parser below.
+                                }
+                                if (gridPage != null) {
+                                    gridTimetable = mergeGridPages(gridTimetable, gridPage);
+                                } else {
+                                    lines.addAll(recognizePage(recognizer, devanagariRecognizer,
+                                            bitmap, pageNumber, bitmap.getWidth(), bitmap.getHeight()));
+                                }
                             } finally {
                                 bitmap.recycle();
                             }
@@ -176,19 +189,32 @@ public final class TimetableAiService {
                     return;
                 }
                 try {
-                    lines.addAll(recognizePage(recognizer, devanagariRecognizer, bitmap, 0,
-                            bitmap.getWidth(), bitmap.getHeight()));
+                    JSONObject gridPage = null;
+                    try {
+                        gridPage = TimetableGridParser.tryExtract(
+                                recognizer, bitmap, division, studentBatch);
+                    } catch (Exception gridError) {
+                        // Keep the legacy OCR path available for photos or layouts
+                        // whose table rules cannot be detected reliably.
+                    }
+                    if (gridPage != null) {
+                        gridTimetable = mergeGridPages(gridTimetable, gridPage);
+                    } else {
+                        lines.addAll(recognizePage(recognizer, devanagariRecognizer, bitmap, 0,
+                                bitmap.getWidth(), bitmap.getHeight()));
+                    }
                 } finally {
                     bitmap.recycle();
                 }
             }
 
-            if (lines.isEmpty()) {
-                postError(callback, "No readable text was found. Try a sharper, straight-on image with the full timetable visible.");
+            if (gridTimetable == null && lines.isEmpty()) {
+                postError(callback, "No readable timetable grid or text was found. Try a sharper, straight-on image with the full timetable visible.");
                 return;
             }
 
-            JSONObject timetable = parseTimetable(lines, division, studentBatch);
+            JSONObject timetable = gridTimetable != null
+                    ? gridTimetable : parseTimetable(lines, division, studentBatch);
             new Handler(Looper.getMainLooper()).post(() -> callback.onSuccess(timetable));
         } catch (Exception error) {
             String detail = error.getMessage();
@@ -203,6 +229,34 @@ public final class TimetableAiService {
                 pdfFile.delete();
             }
         }
+    }
+
+    private static JSONObject mergeGridPages(JSONObject current, JSONObject next)
+            throws JSONException {
+        if (current == null) return next;
+        JSONArray mergedEntries = current.optJSONArray("entries");
+        JSONArray nextEntries = next.optJSONArray("entries");
+        if (mergedEntries == null) mergedEntries = new JSONArray();
+        if (nextEntries != null) {
+            for (int i = 0; i < nextEntries.length(); i++) {
+                mergedEntries.put(nextEntries.opt(i));
+            }
+        }
+        JSONArray mergedNotes = current.optJSONArray("notes");
+        if (mergedNotes == null) mergedNotes = new JSONArray();
+        JSONArray nextNotes = next.optJSONArray("notes");
+        if (nextNotes != null) {
+            for (int i = 0; i < nextNotes.length(); i++) {
+                String note = nextNotes.optString(i, "");
+                if (!note.isEmpty()) mergedNotes.put(note);
+            }
+        }
+        current.put("entries", mergedEntries);
+        current.put("notes", mergedNotes);
+        current.put("requiresBatchSelection",
+                current.optBoolean("requiresBatchSelection", false)
+                        || next.optBoolean("requiresBatchSelection", false));
+        return current;
     }
 
     private static Bitmap renderPdfPage(PdfRenderer.Page page) {
