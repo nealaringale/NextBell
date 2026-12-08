@@ -22,7 +22,7 @@ flowchart TB
       Timetable[TimetableRepository]
       Attendance[AttendanceStore]
       Planner[StudentPlannerStore]
-      Money[ExpenseStore and SMS service]
+      Money[ExpenseStore and payment-notification service]
       Reminder[NotificationScheduler and receivers]
       Backup[LocalDataBackup]
       Main --> Timetable
@@ -138,24 +138,24 @@ Attendance is not sourced from institutional systems; the student maintains the 
 
 ### 3.6 Money domain
 
-The local transaction processing path is:
+The current Android source supports only the optional payment-notification path:
 
 ```mermaid
 flowchart LR
-    SMS[Incoming SMS]
-    Notification[Payment / bank notification]
-    SMSReceiver[SmsTransactionReceiver]
+    Android[Android notification stream]
+    Consent{System access AND in-app opt-in?}
     Listener[TransactionNotificationListener]
-    Service[SmsTransactionService]
-    Parser[SmsTransactionParser]
+    Filter[TransactionNotificationAccess]
+    Service[PaymentAlertService]
+    Parser[SmsTransactionParser.parseNotification]
     Dedup[ExpenseStore duplicate check]
     Store[ExpenseStore]
-    SMS --> SMSReceiver --> Service
-    Notification --> Listener --> Service
-    Service --> Parser --> Dedup --> Store
+    Android --> Listener --> Consent
+    Consent -->|No| Drop[Ignore]
+    Consent -->|Yes| Filter --> Service --> Parser --> Dedup --> Store
 ```
 
-The parser extracts derived transaction fields from supported text/notification formats. The local store applies duplicate checks before inserting automatic records. The app does not connect to a bank API.
+The listener can see notification previews after the student grants the OS-level notification-listener permission. The app applies a second opt-in, filters candidate events, processes the preview in memory and stores only derived transaction fields plus a duplicate fingerprint. It does not read the SMS inbox, receive SMS broadcasts or connect to bank account APIs. The parser class retains legacy SMS-format parsing fixtures, but those are not wired to Android SMS permissions or receivers.
 
 ### 3.7 Android platform integrations
 
