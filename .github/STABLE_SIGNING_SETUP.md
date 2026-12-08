@@ -51,13 +51,9 @@ base64 < nextbell-upload.jks | tr -d '\n'
 
 Do not place any password or key material in source files, workflow YAML, issues, logs, or chat messages.
 
-## Required Firebase configuration for the full-feature Play release
+## Local-only app configuration
 
-To preserve NextBell's existing Firebase email sign-in and Firestore sync in the release AAB, configure this required secret:
-
-- `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64`: Base64 contents of the Android Firebase `google-services.json` for package `com.nealaringale.nextbell`.
-
-The workflow validates and decodes this file into the ignored `android/app/google-services.json` path. The Play release workflow fails if this secret is missing or the JSON does not include package `com.nealaringale.nextbell`. Debug builds may still run without this secret, but a full-feature Play upload requires it.
+The Android student app now uses on-device timetable OCR and local app storage. Firebase configuration and cloud-sync secrets are not required for debug or Play release builds.
 
 ## Build a Play Store AAB
 
