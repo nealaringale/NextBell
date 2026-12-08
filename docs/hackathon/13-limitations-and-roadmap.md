@@ -36,7 +36,7 @@ The current `hackathon` branch is a working local-first student workspace protot
 
 ### Money
 
-- Transactions can be entered manually or parsed from supported local SMS/notification formats.
+- Transactions can be entered manually or derived from supported local payment notifications after Android notification access and the in-app opt-in. The current Android app does not read the SMS inbox or receive SMS broadcasts; legacy SMS-format parser fixtures are retained for parser regression coverage only.
 - The app does not use bank APIs or open-banking connectivity.
 - Parser output can be incomplete or wrong when message templates change or notification details are hidden.
 - The student should review imported records and correct them where necessary.
