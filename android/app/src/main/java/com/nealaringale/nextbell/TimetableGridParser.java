@@ -262,7 +262,8 @@ public final class TimetableGridParser {
                     List<String> lines = readCropLines(recognizer, bitmap,
                             cellLeft + 3, subCell.top + 3,
                             cellRight - 3, subCell.bottom - 3);
-                    if (lines.isEmpty()) continue;
+                    if (lines.isEmpty()
+                            || isVerticalBreakNoise(lines, cellRight - cellLeft)) continue;
 
                     List<String> alternatives = splitAlternatives(lines);
                     for (String raw : alternatives) {
@@ -544,10 +545,26 @@ public final class TimetableGridParser {
 
     private static Slot parseTimeRange(String text, int left, int right) {
         if (text == null) return null;
-        Matcher matcher = TIME_RANGE.matcher(text.replace(',', ' '));
-        if (!matcher.find()) return null;
-        String start = toTime(matcher.group(1), matcher.group(2), matcher.group(3));
-        String end = toTime(matcher.group(4), matcher.group(5), matcher.group(6));
+        String cleaned = text.replace(',', ' ')
+                .replaceAll("(?i)\\bom\\b", "pm")
+                .replaceAll("(?i)\\b0m\\b", "pm");
+        Matcher matcher = TIME_RANGE.matcher(cleaned);
+        if (!matcher.find()) {
+            // Some OCR engines drop the dot in narrow timetable columns:
+            // "1.30 pm" can be returned as "130 pm". Only accept this
+            // compact form when it still yields a valid increasing time range.
+            Pattern compact = Pattern.compile(
+                    "(?i)(\\d{1,2})\\s*[:.]?\\s*(\\d{2})\\s*(am|pm)?\\s*(?:-|–|—|to)\\s*(\\d{1,2})\\s*[:.]?\\s*(\\d{2})\\s*(am|pm)?");
+            matcher = compact.matcher(cleaned);
+            if (!matcher.find()) return null;
+        }
+        String startMeridiem = matcher.group(3);
+        String endMeridiem = matcher.group(6);
+        if (endMeridiem == null && startMeridiem != null) {
+            endMeridiem = startMeridiem;
+        }
+        String start = toTime(matcher.group(1), matcher.group(2), startMeridiem);
+        String end = toTime(matcher.group(4), matcher.group(5), endMeridiem);
         if (start.isEmpty() || end.isEmpty()) return null;
         try {
             if (!LocalTime.parse(end).isAfter(LocalTime.parse(start))) return null;
@@ -563,9 +580,12 @@ public final class TimetableGridParser {
             int minute = Integer.parseInt(minuteText);
             if (minute < 0 || minute > 59) return "";
             if (meridiem != null) {
+                String mer = meridiem.trim().toUpperCase(Locale.ENGLISH);
+                if ("OM".equals(mer) || "0M".equals(mer)) mer = "PM";
                 if (hour < 1 || hour > 12) return "";
-                if ("AM".equalsIgnoreCase(meridiem)) hour = hour == 12 ? 0 : hour;
-                else hour = hour == 12 ? 12 : hour + 12;
+                if ("AM".equals(mer)) hour = hour == 12 ? 0 : hour;
+                else if ("PM".equals(mer)) hour = hour == 12 ? 12 : hour + 12;
+                else return "";
             }
             if (hour < 0 || hour > 23) return "";
             return LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm"));
@@ -594,6 +614,21 @@ public final class TimetableGridParser {
                 .replace('|', ' ')
                 .replaceAll("\\s+", " ")
                 .trim();
+    }
+
+    private static boolean isVerticalBreakNoise(List<String> lines, int cellWidth) {
+        if (cellWidth > 135 || lines == null || lines.isEmpty()) return false;
+        int letterCount = 0;
+        int substantialLines = 0;
+        for (String line : lines) {
+            String value = cleanText(line);
+            int letters = value.replaceAll("[^A-Za-z]", "").length();
+            letterCount += letters;
+            if (value.length() > 3) substantialLines++;
+        }
+        // Narrow columns contain vertically printed "Short Break" / "Lunch
+        // Break". Their OCR fragments are isolated letters, not course names.
+        return substantialLines == 0 && letterCount <= 5;
     }
 
     private static boolean isAdministrativeNoise(String raw) {
