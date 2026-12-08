@@ -73,7 +73,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
             LocalDate date = today.plusDays(offset);
             String day = date.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
             List<TimetableData.ClassItem> entries =
-                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
+                    TimetableRepository.forDate(context, collegeId, division, roll, practicalGroup, date);
             for (TimetableData.ClassItem item : entries) {
                 if (!item.isAcademic()) continue;
                 LocalTime start = LocalTime.parse(item.start);
