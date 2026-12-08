@@ -757,6 +757,9 @@ public final class TimetableAiService {
         result.put("division", cleanCellText(source.optString("division", "")));
         result.put("entries", normalized);
         result.put("notes", notes);
+        result.put("batchSelector", source.optString("batchSelector", ""));
+        result.put("requiresBatchSelection", source.optBoolean("requiresBatchSelection", false));
+        result.put("parser", source.optString("parser", ""));
         return result;
     }
 
