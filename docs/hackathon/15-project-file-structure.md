@@ -12,6 +12,8 @@ The application source paths have intentionally **not** been moved. Gradle modul
 NextBell/
 ├── README.md
 ├── .gitignore
+├── SECURITY.md
+├── CONTRIBUTING.md
 ├── .github/
 │   ├── workflows/
 │   │   ├── android.yml
@@ -74,6 +76,9 @@ NextBell/
 │   │           ├── DyPatilTimetableDataTest.java
 │   │           ├── ExpenseStoreTest.java
 │   │           ├── FirstYearTimetableDataTest.java
+│           ├── LocalDataBackupTest.java
+│           ├── PaymentAlertServiceTest.java
+│           ├── TransactionNotificationAccessTest.java
 │   │           ├── LocalDataBackupTest.java
 │   │           ├── PaymentAlertServiceTest.java
 │   │           ├── TransactionNotificationAccessTest.java
