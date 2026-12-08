@@ -148,7 +148,7 @@ A `firebase.json` file exists at the repository root and refers to a Firestore r
 | Browser page opened as blank/file error | Start with `npm run dev`; do not open `index.html` via `file://` |
 | Browser assets 404 on Pages | Confirm Pages path and `vite.config.js` base `/NextBell/` |
 | Notification not received | Check notification permission, channel settings, alarm restrictions and OEM battery optimisation |
-| SMS tracking unavailable | Check explicit enablement, Android permissions and supported message format |
+| Automatic payment detection unavailable | Check exact source package, Android notification-listener access, in-app opt-in and supported notification preview format |
 | Notification tracking unavailable | Check that Android notification-listener access is enabled in system settings |
 | Timetable import returns an error | Retry with a clear, straight-on PDF/image and verify batch/roll context; use manual correction where appropriate |
 
