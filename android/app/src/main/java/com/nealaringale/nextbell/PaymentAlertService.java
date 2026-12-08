@@ -2,12 +2,22 @@ package com.nealaringale.nextbell;
 
 import android.content.SharedPreferences;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Locally parses transaction alerts and saves derived ledger fields, never alert text. */
+/**
+ * Processes candidate payment notifications locally.
+ *
+ * The service never stores the raw notification title/body. It stores only
+ * parsed ledger fields, duplicate fingerprints, source package metadata and
+ * operational status. Access is gated by Android's notification-listener
+ * permission and the app's separate in-app opt-in.
+ */
 public final class PaymentAlertService {
     public static final String PREFS_NAME = "nextbell_profile";
-    public static final String KEY_ENABLED = "sms_transaction_tracking_enabled";
+    public static final String KEY_ENABLED = "payment_notification_tracking_enabled";
+    private static final String LEGACY_ENABLED_KEY = "sms_transaction_tracking_enabled";
+
     public static final String KEY_LAST_NOTIFICATION_AT = "payment_alert_last_seen_at";
     public static final String KEY_LAST_NOTIFICATION_PACKAGE = "payment_alert_last_package";
     public static final String KEY_LAST_NOTIFICATION_RESULT = "payment_alert_last_result";
@@ -29,11 +39,19 @@ public final class PaymentAlertService {
     private PaymentAlertService() {}
 
     public static boolean isEnabled(SharedPreferences preferences) {
-        return preferences.getBoolean(KEY_ENABLED, false);
+        if (preferences.contains(KEY_ENABLED)) {
+            return preferences.getBoolean(KEY_ENABLED, false);
+        }
+        // One-time compatibility read for installs upgraded from the earlier
+        // SMS + notification implementation. The old key is never re-exported.
+        return preferences.getBoolean(LEGACY_ENABLED_KEY, false);
     }
 
     public static void setEnabled(SharedPreferences preferences, boolean enabled) {
-        preferences.edit().putBoolean(KEY_ENABLED, enabled).apply();
+        preferences.edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .remove(LEGACY_ENABLED_KEY)
+                .apply();
     }
 
     public static void recordListenerConnected(SharedPreferences preferences) {
@@ -57,7 +75,7 @@ public final class PaymentAlertService {
         preferences.edit()
                 .putLong(KEY_NOTIFICATION_CALLBACK_COUNT,
                         preferences.getLong(KEY_NOTIFICATION_CALLBACK_COUNT, 0L) + 1L)
-                .putString(KEY_LAST_CALLBACK_PACKAGE, packageName == null ? "" : packageName)
+                .putString(KEY_LAST_CALLBACK_PACKAGE, safePackageName(packageName))
                 .putLong(KEY_LAST_CALLBACK_AT, System.currentTimeMillis())
                 .putString(KEY_LAST_CALLBACK_RESULT, "Notification callback received")
                 .apply();
@@ -66,10 +84,13 @@ public final class PaymentAlertService {
     public static void recordNotificationCallbackIgnored(
             SharedPreferences preferences, String reason
     ) {
-        preferences.edit().putString(KEY_LAST_CALLBACK_RESULT, reason).apply();
+        // Callers must pass a fixed, app-authored reason. Never pass raw alert text.
+        preferences.edit()
+                .putString(KEY_LAST_CALLBACK_RESULT, reason == null ? "Notification ignored" : reason)
+                .apply();
     }
 
-    /** Records one supported notification and adds a matching transaction only once. */
+    /** Records one candidate alert and imports it only when the parser validates it. */
     public static synchronized boolean processNotification(
             SharedPreferences preferences, String packageName, String title,
             String body, LocalDate receivedDate
@@ -81,6 +102,11 @@ public final class PaymentAlertService {
             SharedPreferences preferences, String packageName, String title,
             String body, LocalDate receivedDate, long eventTimestampMillis
     ) {
+        if (receivedDate == null || !isSafePayload(title, body)) {
+            recordNotificationCallbackIgnored(preferences, "Notification content was empty or too large");
+            return false;
+        }
+
         SmsTransactionParser.ParsedTransaction parsed =
                 SmsTransactionParser.parseNotification(
                         packageName, title, body, receivedDate, eventTimestampMillis
@@ -100,7 +126,7 @@ public final class PaymentAlertService {
         }
 
         ExpenseStore.Expense expense = toExpense(
-                preferences, parsed, ExpenseStore.nextId(preferences), "NOTIFICATION"
+                preferences, parsed, ExpenseStore.nextId(preferences)
         );
         if (!ExpenseStore.insertIfAbsent(preferences, expense)) {
             preferences.edit()
@@ -114,7 +140,7 @@ public final class PaymentAlertService {
         }
 
         long importedCount = preferences.getLong(KEY_NOTIFICATION_IMPORTED_COUNT, 0L) + 1L;
-        String amountText = java.math.BigDecimal.valueOf(parsed.amountPaise, 2)
+        String amountText = BigDecimal.valueOf(parsed.amountPaise, 2)
                 .stripTrailingZeros().toPlainString();
         String directionText = SmsTransactionParser.CREDIT.equals(parsed.direction)
                 ? "credit" : "debit";
@@ -133,7 +159,7 @@ public final class PaymentAlertService {
     public static void recordNotificationSeen(SharedPreferences preferences, String packageName) {
         preferences.edit()
                 .putLong(KEY_LAST_NOTIFICATION_AT, System.currentTimeMillis())
-                .putString(KEY_LAST_NOTIFICATION_PACKAGE, packageName == null ? "" : packageName)
+                .putString(KEY_LAST_NOTIFICATION_PACKAGE, safePackageName(packageName))
                 .putLong(KEY_NOTIFICATION_SEEN_COUNT,
                         preferences.getLong(KEY_NOTIFICATION_SEEN_COUNT, 0L) + 1L)
                 .putString(KEY_LAST_NOTIFICATION_RESULT, "Reading notification preview")
@@ -153,11 +179,23 @@ public final class PaymentAlertService {
                 .apply();
     }
 
+    private static boolean isSafePayload(String title, String body) {
+        return (title != null || body != null)
+                && (title == null || title.length() <= 2_000)
+                && (body == null || body.length() <= 2_000)
+                && !((title == null || title.trim().isEmpty())
+                && (body == null || body.trim().isEmpty()));
+    }
+
+    private static String safePackageName(String packageName) {
+        if (packageName == null || packageName.length() > 200) return "";
+        return packageName;
+    }
+
     private static ExpenseStore.Expense toExpense(
             SharedPreferences preferences,
             SmsTransactionParser.ParsedTransaction parsed,
-            long id,
-            String source
+            long id
     ) {
         String category = parsed.category;
         if (SmsTransactionParser.DEBIT.equals(parsed.direction)) {
@@ -166,19 +204,9 @@ public final class PaymentAlertService {
         }
         return new ExpenseStore.Expense(
                 id, parsed.amountPaise, parsed.date, category, "", parsed.paymentMode,
-                parsed.merchant, source, parsed.confidence, parsed.fingerprint,
+                parsed.merchant, "NOTIFICATION", parsed.confidence, parsed.fingerprint,
                 parsed.direction, parsed.availableBalancePaise,
                 parsed.referenceId, parsed.accountSuffix, parsed.eventTimestampMillis
         );
-    }
-
-}
-        } catch (SecurityException | IllegalArgumentException ignored) {
-        }
-        if (imported > 0) ExpenseStore.save(preferences, expenses);
-        preferences.edit().putString(KEY_LAST_SMS_RESULT, imported > 0
-                ? "Imported " + imported + " recent bank transactions"
-                : "No supported bank transactions found in recent inbox").apply();
-        return imported;
     }
 }
