@@ -133,7 +133,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                                 .getString("division", "")));
         contextCard.addView(divisionInput);
 
-        batchInput = field("Your practical / lab batch (optional, e.g. B2 or A1)");
+        batchInput = field("Batch + roll number when needed (e.g. M2, 34 or B2)");
         String defaultBatch = getSharedPreferences(
                 CustomTimetableStore.PREFS_NAME, MODE_PRIVATE).getString(
                 CustomTimetableStore.KEY_BATCH,
@@ -243,7 +243,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                                 analyzeButton.setEnabled(true);
                                 extracted = timetable;
                                 renderPreview();
-                                activateButton.setEnabled(true);
+                                activateButton.setEnabled(canActivateExtracted());
                                 statusLabel.setText("Extraction complete. Check every day, time "
                                         + "and batch against the uploaded original.");
                             }
@@ -305,7 +305,10 @@ public final class TimetableImportActivity extends ComponentActivity {
         notesLabel.setText(noteText.toString());
         notesLabel.setVisibility(noteText.length() == 0 ? View.GONE : View.VISIBLE);
 
-        if (entries == null) return;
+        if (entries == null) {
+            activateButton.setEnabled(false);
+            return;
+        }
         for (int i = 0; i < entries.length(); i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) continue;
@@ -352,6 +355,7 @@ public final class TimetableImportActivity extends ComponentActivity {
             rowParams.setMargins(0, 0, 0, dp(7));
             previewList.addView(row, rowParams);
         }
+        activateButton.setEnabled(canActivateExtracted());
     }
 
     private void appendOverlapWarnings(JSONArray entries, StringBuilder warnings) {
@@ -442,7 +446,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                         JSONArray entries = extracted.optJSONArray("entries");
                         entries.put(entry);
                         renderPreview();
-                        activateButton.setEnabled(true);
+                        activateButton.setEnabled(canActivateExtracted());
                     } catch (Exception invalidTime) {
                         Toast.makeText(this, "Use 24-hour HH:mm times, such as 08:30.",
                                 Toast.LENGTH_SHORT).show();
@@ -542,10 +546,36 @@ public final class TimetableImportActivity extends ComponentActivity {
             return;
         }
         renderPreview();
-        activateButton.setEnabled(replacement.length() > 0);
+        activateButton.setEnabled(canActivateExtracted());
+    }
+
+    private boolean canActivateExtracted() {
+        if (extracted == null || batchInput == null) return false;
+        JSONArray entries = extracted.optJSONArray("entries");
+        if (entries == null || entries.length() == 0) return false;
+        String extractedSelector = extracted.optString("batchSelector", "").trim();
+        String currentSelector = batchInput.getText().toString().trim();
+        if (!extractedSelector.equalsIgnoreCase(currentSelector)) return false;
+        return !extracted.optBoolean("requiresBatchSelection", false);
     }
 
     private void activateTimetable() {
+        if (extracted != null && !canActivateExtracted()) {
+            String extractedSelector = extracted.optString("batchSelector", "").trim();
+            String currentSelector = batchInput.getText().toString().trim();
+            String message;
+            if (!extractedSelector.equalsIgnoreCase(currentSelector)) {
+                message = "Your batch/roll selection changed. Tap READ TIMETABLE again so NextBell can apply it.";
+            } else if (extracted.optBoolean("requiresBatchSelection", false)) {
+                message = "This timetable contains parallel batches or roll-number groups. Enter your exact batch and roll number above, then read it again.";
+            } else {
+                message = "Review the timetable extraction before activating.";
+            }
+            statusLabel.setText(message);
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            activateButton.setEnabled(false);
+            return;
+        }
         if (extracted == null || extracted.optJSONArray("entries") == null
                 || extracted.optJSONArray("entries").length() == 0) {
             Toast.makeText(this, "There are no timetable entries to activate.", Toast.LENGTH_SHORT).show();
