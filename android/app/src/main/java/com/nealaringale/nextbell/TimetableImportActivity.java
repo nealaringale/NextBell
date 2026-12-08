@@ -134,7 +134,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                                 .getString("division", "")));
         contextCard.addView(divisionInput);
 
-        batchInput = field("Batch + roll number when needed (e.g. M2, 34 or B2)");
+        batchInput = field("Your practical batch + roll number (e.g. M2, 34)");
         String defaultBatch = getSharedPreferences(
                 CustomTimetableStore.PREFS_NAME, MODE_PRIVATE).getString(
                 CustomTimetableStore.KEY_BATCH,
@@ -154,8 +154,8 @@ public final class TimetableImportActivity extends ComponentActivity {
         contextCard.addView(batchInput, batchParams);
 
         TextView batchHint = text(
-                "Enter the exact batch shown on your timetable if different lab groups run in parallel. "
-                        + "This helps identify your practical sessions. Check the preview for parallel batches.",
+                "For parallel M1/M2/M3 groups, enter your batch and roll number (for example M2, 34). "
+                        + "NextBell filters other groups before preview. Check the batch/roll legend on your timetable.",
                 10, 0xFF9DAABD, false);
         batchHint.setPadding(0, dp(7), 0, 0);
         contextCard.addView(batchHint);
