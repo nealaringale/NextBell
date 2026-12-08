@@ -147,7 +147,7 @@ flowchart LR
     Listener[TransactionNotificationListener]
     Filter[TransactionNotificationAccess]
     Service[PaymentAlertService]
-    Parser[SmsTransactionParser.parseNotification]
+    Parser[PaymentTransactionParser.parseNotification]
     Dedup[ExpenseStore duplicate check]
     Store[ExpenseStore]
     Android --> Listener --> Consent
