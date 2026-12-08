@@ -66,8 +66,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                     extracted = null;
                     activateButton.setEnabled(false);
                     fileLabel.setText(selectedName + "  ·  " + readableSize(uri));
-                    statusLabel.setText("Ready to analyse. Your document is sent to Google Gemini "
-                            + "through Firebase AI Logic for timetable extraction.");
+                    statusLabel.setText("Ready to analyse locally. Your document stays on this phone.");
                     countLabel.setText("");
                     notesLabel.setText("");
                     previewList.removeAllViews();
@@ -155,23 +154,23 @@ public final class TimetableImportActivity extends ComponentActivity {
 
         TextView batchHint = text(
                 "Enter the exact batch shown on your timetable if different lab groups run in parallel. "
-                        + "This helps AI leave out other students' sessions.",
+                        + "This helps identify your practical sessions. Check the preview for parallel batches.",
                 10, 0xFF9DAABD, false);
         batchHint.setPadding(0, dp(7), 0, 0);
         contextCard.addView(batchHint);
         page.addView(contextCard);
 
         LinearLayout analysisCard = card();
-        analysisCard.addView(text("3  ·  AI EXTRACTION", 11, 0xFF8BEFC0, true));
+        analysisCard.addView(text("3  ·  ON-DEVICE EXTRACTION", 11, 0xFF8BEFC0, true));
         TextView modelLabel = text(
-                "Gemini 4 Carbon  ·  structured timetable extraction  ·  Firebase AI Logic",
+                "Bundled on-device OCR  ·  local timetable grid parser  ·  no network",
                 10, 0xFF9DAABD, false);
         modelLabel.setPadding(0, dp(7), 0, dp(13));
         analysisCard.addView(modelLabel);
 
-        analyzeButton = button("ANALYSE MY TIMETABLE", true);
+        analyzeButton = button("READ TIMETABLE ON THIS PHONE", true);
         analyzeButton.setEnabled(false);
-        analyzeButton.setOnClickListener(v -> confirmAndAnalyze());
+        analyzeButton.setOnClickListener(v -> analyze());
         analysisCard.addView(analyzeButton);
 
         progress = new ProgressBar(this);
@@ -213,10 +212,9 @@ public final class TimetableImportActivity extends ComponentActivity {
         page.addView(reviewCard);
 
         TextView privacy = text(
-                "Privacy: the selected document is sent to Google Gemini through Firebase AI Logic "
-                        + "for extraction. NextBell stores the approved schedule on this device; "
-                        + "the original file is not saved by this feature. Review the result before "
-                        + "activating it.",
+                "Privacy: the PDF or image is read on this phone using bundled OCR and local parsing. "
+                        + "The original file is not retained by the importer. Your approved timetable "
+                        + "is saved in app-private storage on this device.",
                 10, 0xFF718096, false);
         privacy.setPadding(dp(4), dp(14), dp(4), 0);
         page.addView(privacy);
@@ -231,13 +229,7 @@ public final class TimetableImportActivity extends ComponentActivity {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Send timetable for AI extraction?")
-                .setMessage("NextBell will send this selected PDF or image to Google Gemini "
-                        + "through Firebase AI Logic to read the timetable. The original file "
-                        + "is not saved by this feature. Continue?")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Continue", (dialog, which) -> analyze())
-                .show();
+                analyze();
     }
 
     private void analyze() {
@@ -333,7 +325,7 @@ public final class TimetableImportActivity extends ComponentActivity {
             row.setBackgroundColor(0xFF192433);
             int confidence = item.optInt("confidence", 70);
             boolean manuallyAdded = "MANUAL".equalsIgnoreCase(item.optString("source", ""));
-            String confidenceLabel = manuallyAdded ? "MANUAL" : "AI " + confidence + "%";
+            String confidenceLabel = manuallyAdded ? "MANUAL" : "OCR " + confidence + "%";
             TextView heading = text(
                     item.optString("day") + "  ·  " + item.optString("start")
                             + "–" + item.optString("end") + "  ·  " + confidenceLabel,
