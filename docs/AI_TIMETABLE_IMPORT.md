@@ -19,6 +19,11 @@ The timetable importer is designed to work without an internet connection and do
 
 **Optional future LLM enhancement:** Qwen3 0.6B INT4 in LiteRT-LM is a candidate for semantic cleanup of OCR text, not for reading the timetable image directly. The current recommended artifact is `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm` (328 MiB); its GPU path requires LiteRT-LM 0.19.0 or newer. Recent published benchmarks report peak resident memory around 1.9 GiB on a Pixel 8a for that export, despite its small file size. This makes it unsuitable as a mandatory runtime for broad Android compatibility. It should only be offered as an opt-in enhancement on memory-rich devices after a startup/RAM gate and device testing. On-device OCR plus the deterministic parser must remain the universal, no-download fallback. The optional model is not included in the current implementation.
 
+**Other candidates evaluated:**
+- [Gemma 3 270M IT](https://huggingface.co/litert-community/gemma-3-270m-it) has a roughly 304 MB Q8 LiteRT-LM artifact, but its model card still marks Android GPU acceleration as work in progress. It is a possible CPU-only experiment, not a cross-device production default.
+- [PP-OCRv6 tiny](https://paddleocr.dev/benchmarks) is an interesting compact OCR alternative. Its published benchmark is on a 4-vCPU Intel Xeon, not Android; it does not prove lower memory use or better speed on budget phones. Replacing ML Kit would also add another inference runtime and more device-specific validation.
+- [ML Kit bundled OCR](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) is selected for the universal path because the Latin and Devanagari models are linked into the app at build time rather than downloaded on first use.
+
 ## Privacy and storage
 
 - The PDF/image is processed in memory and, for PDF rendering only, a temporary cache file is removed after processing.
