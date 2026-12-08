@@ -49,13 +49,19 @@ public final class CustomTimetableStore {
         if (entries == null || entries.length() == 0) {
             throw new JSONException("A timetable must contain at least one class.");
         }
-        prefs(context).edit()
+        String normalizedDivision = clean(division, 40);
+        SharedPreferences.Editor editor = prefs(context).edit()
                 .putString(KEY_JSON, timetable.toString())
                 .putString(KEY_NAME, clean(collegeName, 120))
-                .putString(KEY_DIVISION, clean(division, 40))
+                .putString(KEY_DIVISION, normalizedDivision)
                 .putString(KEY_BATCH, clean(batch, 40))
-                .putBoolean("custom_timetable_changed", true)
-                .apply();
+                .putString("college_id", CollegeCatalog.CUSTOM)
+                .remove("practical_group")
+                .putBoolean("custom_timetable_changed", true);
+        if (!normalizedDivision.isEmpty()) {
+            editor.putString("division", normalizedDivision);
+        }
+        editor.apply();
     }
 
     public static void clear(Context context) {
