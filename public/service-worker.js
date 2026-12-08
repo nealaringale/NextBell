@@ -1,13 +1,41 @@
-const CACHE_NAME = "nextbell-shell-v1";
+const CACHE_NAME = "nextbell-shell-v2";
 const APP_SCOPE = self.registration.scope;
 const INDEX_URL = new URL("index.html", APP_SCOPE).toString();
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll([APP_SCOPE, INDEX_URL]))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const pageResponse = await fetch(INDEX_URL, { cache: "reload" });
+    if (!pageResponse.ok) throw new Error("Could not cache the NextBell app shell.");
+    const pageText = await pageResponse.clone().text();
+    await cache.put(APP_SCOPE, pageResponse.clone());
+    await cache.put(INDEX_URL, pageResponse.clone());
+
+    // Vite emits hashed JS/CSS assets into the static app shell. Precache those
+    // at install time so the very first successful visit is enough for offline use.
+    const assets = new Set();
+    const assetPattern = /(?:src|href)=["']([^"']+)["']/g;
+    let match;
+    while ((match = assetPattern.exec(pageText)) !== null) {
+      try {
+        const assetUrl = new URL(match[1], APP_SCOPE);
+        if (assetUrl.origin === self.location.origin) assets.add(assetUrl.toString());
+      } catch (_) {
+        // Ignore invalid or non-URL attributes.
+      }
+    }
+    await Promise.all(Array.from(assets).map(async (assetUrl) => {
+      try {
+        const response = await fetch(assetUrl, { cache: "reload" });
+        if (response.ok && response.type === "basic") {
+          await cache.put(assetUrl, response);
+        }
+      } catch (_) {
+        // A non-essential local asset must not block the offline app install.
+      }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
