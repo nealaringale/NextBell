@@ -14,7 +14,7 @@ public class SmsTransactionParserTest {
     @Test
     public void parsesTransactionWhenNotificationTitleContainsAllDetails() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.unlisted.bank.wrapper",
+                "com.csam.icici.bank.imobile",
                 "ICICI Bank: A/c XX702 debited by Rs 75.00 at Cafe",
                 "",
                 RECEIVED
@@ -64,40 +64,29 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void parsesBankDebitFromAnUnlistedNotificationPackage() {
-        SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
+    public void rejectsBankDebitFromAnUnlistedNotificationPackage() {
+        assertNull(SmsTransactionParser.parseNotification(
                 "com.vendor.smsclient",
                 "ICICI Bank",
                 "Your A/c XX702 has been debited by INR 1,250.00 at Local Cafe.",
                 RECEIVED
-        );
-
-        assertNotNull(parsed);
-        assertEquals(125_000L, parsed.amountPaise);
-        assertEquals(SmsTransactionParser.DEBIT, parsed.direction);
-        assertEquals("Cafe", parsed.merchant);
-        assertEquals("Food & Drinks", parsed.category);
+        ));
     }
 
     @Test
-    public void parsesGenericPaymentNotificationFromUnknownAppPackage() {
-        SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
+    public void rejectsGenericPaymentNotificationFromUnknownAppPackage() {
+        assertNull(SmsTransactionParser.parseNotification(
                 "com.example.notification.wrapper",
                 "Payment successful",
                 "You paid Rs 89.00 to Cafe using UPI successfully.",
                 RECEIVED
-        );
-
-        assertNotNull(parsed);
-        assertEquals(8_900L, parsed.amountPaise);
-        assertEquals(SmsTransactionParser.DEBIT, parsed.direction);
-        assertEquals("Cafe", parsed.merchant);
+        ));
     }
 
     @Test
     public void parsesCardSpendNotificationWithSpentOnMerchantWording() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.unknown.card.alerts",
+                "com.csam.icici.bank.imobile",
                 "Card transaction",
                 "INR 456.75 spent on Amazon using your card.",
                 RECEIVED
@@ -111,18 +100,13 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void parsesIncomingCreditFromUnknownNotificationSource() {
-        SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
+    public void rejectsIncomingCreditFromUnknownNotificationSource() {
+        assertNull(SmsTransactionParser.parseNotification(
                 "com.unknown.sms.wrapper",
                 "Bank credit",
                 "INR 2,000.00 credited to your account from Rahul.",
                 RECEIVED
-        );
-
-        assertNotNull(parsed);
-        assertEquals(200_000L, parsed.amountPaise);
-        assertEquals(SmsTransactionParser.CREDIT, parsed.direction);
-        assertEquals("Rahul", parsed.merchant);
+        ));
     }
 
     @Test
@@ -136,9 +120,9 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void parsesTruecallerSignedAmountPreviewWhenSmsBodyIsHidden() {
+    public void parsesSignedAmountPreviewFromSupportedBankApp() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.truecaller",
+                "com.csam.icici.bank.imobile",
                 "ICICI Bank",
                 "- Rs1.00",
                 RECEIVED
@@ -152,9 +136,9 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void extractsMerchantWhenTruecallerShowsFullUpiText() {
+    public void extractsMerchantFromSupportedBankAppFullUpiText() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.truecaller",
+                "com.csam.icici.bank.imobile",
                 "ICICI Bank",
                 "ICICI Bank account debited by Rs 240.00 for UPI payment to Swiggy",
                 RECEIVED
@@ -171,14 +155,14 @@ public class SmsTransactionParserTest {
     public void explainsNotificationWithoutVisibleAmountOrDirection() {
         assertEquals("Amount not present in the notification preview",
                 SmsTransactionParser.notificationFailureReason(
-                        "com.truecaller", "ICICI Bank", "Bank alert received", RECEIVED
+                        "com.csam.icici.bank.imobile", "ICICI Bank", "Bank alert received", RECEIVED
                 ));
     }
 
     @Test
     public void ignoresOrdinaryPersonalMessagesFromSmsApps() {
         assertNull(SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "A friend",
                 "I paid Rs. 100 for lunch, I will tell you later",
                 RECEIVED
@@ -186,9 +170,9 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void parsesTruecallerForwardedIciciBankAlert() {
+    public void parsesSupportedBankAppIciciAlert() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.truecaller",
+                "com.csam.icici.bank.imobile",
                 "ICICI Bank",
                 "ICICI Bank Acct XX702 debited for Rs 1.00.",
                 RECEIVED
@@ -200,9 +184,9 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void parsesBankSmsNotificationWithoutSmsPermission() {
+    public void parsesPaymentNotificationFromSupportedBankApp() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "VM-HDFCBK",
                 "A/c XX1234 debited by Rs 240.00 at Swiggy. Avl Bal INR 1,700.00",
                 RECEIVED
@@ -237,7 +221,7 @@ public class SmsTransactionParserTest {
     @Test
     public void parsesIncomingCreditFromPaymentNotification() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "Bank credit alert",
                 "You received INR 500.00 from Rahul",
                 RECEIVED
@@ -391,7 +375,7 @@ public class SmsTransactionParserTest {
     @Test
     public void ambiguousSuccessfulTransferIsNotAssumedToBeDebit() {
         assertNull(SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "Bank transaction",
                 "UPI transaction of INR 500.00 successful.",
                 RECEIVED
@@ -416,7 +400,7 @@ public class SmsTransactionParserTest {
     }
 
     @Test
-    public void smsAndNotificationPreviewsCarryTheSameReferenceDespiteDifferentText() {
+    public void legacyParserAndPaymentNotificationShareReferenceDespiteDifferentText() {
         long timestamp = 1_794_000_000_000L;
         SmsTransactionParser.ParsedTransaction sms = SmsTransactionParser.parseIncomingSms(
                 "AX-ICICIT-S",
@@ -426,7 +410,7 @@ public class SmsTransactionParserTest {
                 timestamp
         );
         SmsTransactionParser.ParsedTransaction notification = SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "ICICI Bank",
                 "A/c XX702 debited by INR 240.00 at Swiggy. UPI Ref No 123456789012.",
                 RECEIVED,
@@ -445,7 +429,7 @@ public class SmsTransactionParserTest {
     @Test
     public void specificMerchantAliasWinsOverGenericAmazonAlias() {
         SmsTransactionParser.ParsedTransaction parsed = SmsTransactionParser.parseNotification(
-                "com.google.android.apps.messaging",
+                "com.csam.icici.bank.imobile",
                 "Card alert",
                 "Your card was charged INR 999.00 at Amazon Prime Video.",
                 RECEIVED
