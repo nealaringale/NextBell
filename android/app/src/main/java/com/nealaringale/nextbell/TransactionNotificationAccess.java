@@ -108,7 +108,9 @@ public final class TransactionNotificationAccess {
                 + (body == null ? "" : body)).toLowerCase(Locale.ENGLISH);
         if (text.trim().isEmpty()) return false;
 
-        boolean hasAmount = text.matches("(?s).*(?:₹|\\binr\\b|\\brs\\.?)\\s*[-−]?\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?.*")
+        // Some bank notification previews place the minus sign before the
+        // currency token (for example "- Rs1.00"), while others place it after.
+        boolean hasAmount = text.matches("(?s).*[-−]?\\s*(?:₹|\\binr\\b|\\brs\\.?)\\s*[-−]?\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?.*")
                 || text.matches("(?s).*(?:\\bdebited\\b|\\bcredited\\b|\\bdeducted\\b|"
                 + "\\bwithdrawn\\b|\\bcharged\\b)\\s+(?:by|of|for|with)\\s+"
                 + "[0-9][0-9,]*(?:\\.[0-9]{1,2})?.*");
