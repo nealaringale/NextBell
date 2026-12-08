@@ -38,7 +38,7 @@ A tagged release also works: push `nextbell-v0.6.1`. The tag suffix is used as t
 Before production rollout, complete all relevant Play Console forms and listing information:
 
 - App access instructions, content rating, target audience, ads declaration, and store listing.
-- Data safety form that accurately describes on-device processing, local browser storage in the web companion, and the optional SMS/notification permissions.
+- Data safety form that accurately describes on-device processing and the optional SMS/notification permissions; there is no account creation or cloud data collection.
 - Public privacy policy URL: `https://nealaringale.github.io/NextBell/privacy-policy.html` after the Pages deployment completes. The repository includes `public/privacy-policy.html`; verify the live page before submitting.
 - Public account-deletion URL: `https://nealaringale.github.io/NextBell/delete-account.html`. Enter it in the Play Console account-deletion URL field and verify the live page. It explains how users can remove device-local or browser-local data and delete exported backups.
 - The Android app links to its privacy policy from Settings → About & Feedback. The web dashboard has no account sign-in or cloud-data deletion flow. The SMS and notification-access screens show disclosures before sending the user to the relevant Android permissions/settings.
@@ -53,7 +53,7 @@ Google Play's general rule is that SMS permissions are for apps that are activel
 - Parses transaction alerts on-device only after the student explicitly enables tracking.
 - Offers a separate user-initiated 30-day inbox import.
 - Does not save or upload raw SMS message text.
-- Saves parsed financial transaction fields; those transaction records can be synced to the user's own Firebase account only when the user configures and enables Cloud Sync.
+- Saves parsed financial transaction fields only in local app storage. No Firebase account or cloud-sync path exists.
 - Does not use SMS data for advertising or unrelated profiling.
 
 Ensure the Play listing makes the money-management functionality prominent enough to justify the permission request. Complete the privacy policy, Data safety and prominent-disclosure/consent requirements accurately. Google Play makes the final eligibility decision. See the official [SMS and Call Log permission policy](https://support.google.com/googleplay/android-developer/answer/10208820).
@@ -65,7 +65,7 @@ If Play rejects the SMS declaration, do not silently submit a build with these p
 - Upload the AAB to **Internal testing** first.
 - Install from the Play testing link rather than using only an ADB debug install.
 - Test on Android 16 and at least one older supported Android version.
-- Verify notifications, next-class widget, alarms/reminders, attendance, finance screens, export/import backup, notification-access parsing, SMS opt-in and inbox import (on eligible test devices), and Firebase sync if configured.
+- Verify notifications, next-class widget, alarms/reminders, attendance, finance screens, export/import backup, notification-access parsing, SMS opt-in and inbox import (on eligible test devices), and verify that offline features work in airplane mode.
 - Check portrait/tablet and system-bar/keyboard layouts after the API 36 target change.
 - Complete the applicable closed-testing requirement for your developer account before requesting production access.
 
