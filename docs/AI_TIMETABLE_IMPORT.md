@@ -17,7 +17,7 @@ The timetable importer is designed to work without an internet connection and do
 
 **Required runtime:** ML Kit bundled Text Recognition v2 (Latin and Devanagari), plus Android `PdfRenderer`. These models ship in the application package and are available immediately after installation. The bundled option is intentionally used instead of Play Services' unbundled OCR model so the first scan does not need a model download.
 
-**Optional future LLM enhancement:** Qwen3 0.6B INT4 in LiteRT-LM is a reasonable local language-model candidate for stronger semantic cleanup of OCR text on capable devices. The no-thinking variant is intended for shorter, faster responses; its model file is about 332 MB. Public device benchmarks report roughly 0.7–1.0 GB peak resident memory on a recent flagship phone, and should not be extrapolated to low-end hardware. Therefore an LLM must remain optional, loaded only when local device memory permits, with the deterministic parser as the universal fallback. It is not required by the current implementation.
+**Optional future LLM enhancement:** Qwen3 0.6B INT4 in LiteRT-LM is a candidate for semantic cleanup of OCR text, not for reading the timetable image directly. The current recommended artifact is `Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm` (328 MiB); its GPU path requires LiteRT-LM 0.19.0 or newer. Recent published benchmarks report peak resident memory around 1.9 GiB on a Pixel 8a for that export, despite its small file size. This makes it unsuitable as a mandatory runtime for broad Android compatibility. It should only be offered as an opt-in enhancement on memory-rich devices after a startup/RAM gate and device testing. On-device OCR plus the deterministic parser must remain the universal, no-download fallback. The optional model is not included in the current implementation.
 
 ## Privacy and storage
 
@@ -40,4 +40,4 @@ The timetable importer is designed to work without an internet connection and do
 
 ## Verification status
 
-The source has been updated to use bundled on-device OCR and a deterministic parser. A successful Gradle build and unit-test run is still required after this change, and real-world extraction should be tested against timetables from multiple colleges, image qualities and layouts before broad release.
+The source has been updated to use bundled on-device OCR and a deterministic parser. GitHub Actions is rebuilding the hackathon branch after a compiler issue in the first local conversion was corrected. Real-world extraction still needs to be tested against timetables from multiple colleges, image qualities and layouts on physical devices before broad release.
