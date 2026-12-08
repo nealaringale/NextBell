@@ -338,18 +338,26 @@ public final class TimetableAiService {
      * That legacy method flattens separate groups and is unsafe for schedules
      * such as M1/M2/M3 lanes. If the grid parser cannot resolve them, fail closed.
      */
+    private static String normalizeBatchLabel(String raw) {
+        if (raw == null) return "";
+        String value = raw.replaceAll("\\s+", "").toUpperCase(Locale.ENGLISH);
+        if (value.endsWith("I") || value.endsWith("L")) {
+            value = value.substring(0, value.length() - 1) + "1";
+        }
+        return value;
+    }
+
     private static boolean hasParallelBatchLayout(List<OcrLine> lines) {
         Set<String> days = new HashSet<>();
         Set<String> batches = new HashSet<>();
         Pattern batchPattern = Pattern.compile(
-                "(?i)(?<![A-Z0-9])([A-Z]{1,2}\\s*\\d{1,2})(?![A-Z0-9])");
+                "(?i)(?<![A-Z0-9])([A-Z]{1,2}\\s*[0-9Il])(?![A-Z0-9])");
         for (OcrLine line : lines) {
             String day = findDay(line.text);
             if (!day.isEmpty()) days.add(day);
             Matcher matcher = batchPattern.matcher(line.text);
             while (matcher.find()) {
-                batches.add(matcher.group(1).replaceAll("\\s+", "")
-                        .toUpperCase(Locale.ENGLISH));
+                batches.add(normalizeBatchLabel(matcher.group(1)));
             }
         }
         return days.size() >= 3 && batches.size() >= 2;
