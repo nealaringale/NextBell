@@ -31,5 +31,9 @@ public class TransactionNotificationAccessTest {
                 "com.phonepe.app", "Hello", "Your order is ready"));
         assertFalse(TransactionNotificationAccess.isLikelyFinancialNotification(
                 "com.phonepe.app", "", " "));
+        assertFalse(TransactionNotificationAccess.isLikelyFinancialNotification(
+                "com.whatsapp", "Bank transaction", "Your account was debited ₹500"));
+        assertFalse(TransactionNotificationAccess.isLikelyFinancialNotification(
+                "com.example.bank.fake", "Payment", "₹500 paid successfully"));
     }
 }
