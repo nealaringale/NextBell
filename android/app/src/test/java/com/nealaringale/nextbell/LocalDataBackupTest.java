@@ -27,6 +27,13 @@ public class LocalDataBackupTest {
     }
 
     @Test
+    public void distinguishesMalformedKeysFromProtectedLegacyKeys() {
+        assertTrue(LocalDataBackup.isValidPreferenceKey("sms_transaction_tracking_enabled"));
+        assertFalse(LocalDataBackup.isPortablePreferenceKey("sms_transaction_tracking_enabled"));
+        assertFalse(LocalDataBackup.isValidPreferenceKey("student\tname"));
+    }
+
+    @Test
     public void rejectsMalformedPreferenceKeys() {
         assertFalse(LocalDataBackup.isPortablePreferenceKey(null));
         assertFalse(LocalDataBackup.isPortablePreferenceKey(""));
