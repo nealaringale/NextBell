@@ -137,7 +137,11 @@ public final class SmsTransactionParser {
         return parseInternal(sender, body, receivedDate, 0L, false);
     }
 
-    /** Content-based incoming SMS parser; does not rely on sender-ID formats. */
+    /**
+     * Legacy parser-only helper retained for regression fixtures. It validates
+     * known bank-style sender IDs, but is not called by the Android platform
+     * integration: the app does not read SMS inboxes or receive SMS broadcasts.
+     */
     public static ParsedTransaction parseIncomingSms(
             String originatingAddress, String body, LocalDate receivedDate
     ) {
@@ -148,10 +152,10 @@ public final class SmsTransactionParser {
             String originatingAddress, String body, LocalDate receivedDate,
             long eventTimestampMillis
     ) {
-        if (body == null || body.trim().isEmpty() || receivedDate == null
-                || !TransactionNotificationAccess.isLikelyFinancialNotification(
-                        originatingAddress, "", body)) return null;
-        return parseInternal("PAYMENT_EVENT", body, receivedDate, eventTimestampMillis, true);
+        if (body == null || body.trim().isEmpty() || receivedDate == null) return null;
+        return parseInternal(
+                originatingAddress, body, receivedDate, eventTimestampMillis, false
+        );
     }
 
     /** Parses a transaction preview only when it came from a supported messaging/payment app. */
