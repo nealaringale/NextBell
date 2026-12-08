@@ -639,14 +639,19 @@ export default function App() {
         </a>
 
         {/* Profile Card Widget */}
-        <div className="profile-card" onClick={() => profileDialogRef.current?.showModal()}>
+        <button
+          type="button"
+          className="profile-card"
+          onClick={() => profileDialogRef.current?.showModal()}
+          aria-label="Edit student profile"
+        >
           <div className="avatar">{profile.name ? profile.name[0].toUpperCase() : 'N'}</div>
           <div className="profile-copy">
             <strong>{profile.name}</strong>
             <span>Roll {profile.rollNo} · Batch {studentBatch}</span>
           </div>
-          <span className="profile-edit-badge" title="Edit Profile">✎</span>
-        </div>
+          <span className="profile-edit-badge" aria-hidden="true">✎</span>
+        </button>
 
         {/* Theme Quick Switcher */}
         <div className="theme-bar">
@@ -698,14 +703,16 @@ export default function App() {
             </div>
 
             {/* Quick Batch Pill */}
-            <div
+            <button
+              type="button"
               className="class-pill"
               onClick={() => profileDialogRef.current?.showModal()}
-              title="Click to change your Roll Number or Batch"
+              title="Change your roll number or batch"
+              aria-label={`Edit profile. Current batch ${studentBatch}`}
             >
               <b>Batch {studentBatch}</b>
               <span>({rollRangeForBatch(studentBatch)})</span>
-            </div>
+            </button>
             <div className="topbar-actions">
               <button
                 type="button"
@@ -1325,10 +1332,12 @@ export default function App() {
               <h3>Theme System (5 Styles)</h3>
               <div className="theme-grid">
                 {THEMES.map((th, idx) => (
-                  <div
+                  <button
+                    type="button"
                     key={th.id}
                     className={`theme-card ${themeIndex === idx ? 'active' : ''}`}
                     onClick={() => setThemeIndex(idx)}
+                    aria-pressed={themeIndex === idx}
                   >
                     <div className="theme-color-preview" style={{ background: th.primary }} />
                     <div className="theme-meta">
@@ -1336,7 +1345,7 @@ export default function App() {
                       <span>{th.tag}</span>
                     </div>
                     {themeIndex === idx && <span className="theme-check">✓ Active</span>}
-                  </div>
+                  </button>
                 ))}
               </div>
             </div>
