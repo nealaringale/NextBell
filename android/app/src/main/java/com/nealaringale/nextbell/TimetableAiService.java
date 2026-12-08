@@ -13,6 +13,7 @@ import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
@@ -117,7 +118,7 @@ public final class TimetableAiService {
             Callback callback
     ) {
         if (document == null || document.length == 0) {
-            callback.onError("The selected file is empty.");
+            postError(callback, "The selected file is empty.");
             return;
         }
         if (document.length > MAX_DOCUMENT_BYTES) {
@@ -134,8 +135,11 @@ public final class TimetableAiService {
 
         File pdfFile = null;
         TextRecognizer recognizer = null;
+        TextRecognizer devanagariRecognizer = null;
         try {
             recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            devanagariRecognizer = TextRecognition.getClient(
+                    new DevanagariTextRecognizerOptions.Builder().build());
             List<OcrLine> lines = new ArrayList<>();
 
             if ("application/pdf".equals(mimeType)) {
@@ -157,7 +161,7 @@ public final class TimetableAiService {
                         try (PdfRenderer.Page page = renderer.openPage(pageNumber)) {
                             Bitmap bitmap = renderPdfPage(page);
                             try {
-                                lines.addAll(recognizePage(recognizer, bitmap,
+                                lines.addAll(recognizePage(recognizer, devanagariRecognizer, bitmap,
                                         pageNumber, bitmap.getWidth(), bitmap.getHeight()));
                             } finally {
                                 bitmap.recycle();
@@ -194,6 +198,7 @@ public final class TimetableAiService {
                     callback.onError("On-device timetable reading failed: " + message));
         } finally {
             if (recognizer != null) recognizer.close();
+            if (devanagariRecognizer != null) devanagariRecognizer.close();
             if (pdfFile != null && pdfFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 pdfFile.delete();
@@ -228,6 +233,7 @@ public final class TimetableAiService {
 
     private static List<OcrLine> recognizePage(
             TextRecognizer recognizer,
+            TextRecognizer devanagariRecognizer,
             Bitmap bitmap,
             int page,
             int width,
@@ -244,7 +250,29 @@ public final class TimetableAiService {
                 lines.add(new OcrLine(text, line.getBoundingBox(), page, width, height));
             }
         }
+
+        // If Latin OCR could not read the page, retry with the bundled Devanagari
+        // recognizer for campuses that print headings in Hindi/Marathi.
+        if (lines.size() < 5 && devanagariRecognizer != null) {
+            Text devResult = Tasks.await(
+                    devanagariRecognizer.process(InputImage.fromBitmap(bitmap, 0)),
+                    OCR_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            List<OcrLine> devLines = new ArrayList<>();
+            for (Text.TextBlock block : devResult.getTextBlocks()) {
+                for (Text.Line line : block.getLines()) {
+                    String text = line.getText();
+                    if (text == null || text.trim().isEmpty()) continue;
+                    devLines.add(new OcrLine(text, line.getBoundingBox(), page, width, height));
+                }
+            }
+            if (devLines.size() > lines.size()) return devLines;
+        }
         return lines;
+    }
+
+    private static void postError(Callback callback, String message) {
+        if (callback == null) return;
+        new Handler(Looper.getMainLooper()).post(() -> callback.onError(message));
     }
 
     private static JSONObject parseTimetable(
@@ -614,6 +642,14 @@ public final class TimetableAiService {
         if (value.startsWith("wed")) return "Wednesday";
         if (value.startsWith("sat")) return "Saturday";
         if (value.startsWith("sun")) return "Sunday";
+        String original = text == null ? "" : text;
+        if (original.contains("सोमवार")) return "Monday";
+        if (original.contains("मंगळवार") || original.contains("मंगलवार")) return "Tuesday";
+        if (original.contains("बुधवार")) return "Wednesday";
+        if (original.contains("गुरुवार") || original.contains("बृहस्पतिवार")) return "Thursday";
+        if (original.contains("शुक्रवार")) return "Friday";
+        if (original.contains("शनिवार")) return "Saturday";
+        if (original.contains("रविवार")) return "Sunday";
         return "";
     }
 
