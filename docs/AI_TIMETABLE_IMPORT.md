@@ -1,61 +1,43 @@
-# NextBell AI timetable import
+# NextBell local timetable import
 
-This feature lets a student upload a PDF or image of their own college timetable, extract a structured schedule with Gemini, review and correct the entries, then activate it as their personal NextBell timetable.
+The timetable importer is designed to work without an internet connection and does not send the selected document to a server.
 
-## How it works
+## On-device pipeline
 
-1. The student selects a PDF, JPG, PNG or WEBP file.
-2. NextBell asks for the student's division and practical/lab batch so parallel groups can be distinguished.
-3. The selected document and prompt are sent to Gemini through Firebase AI Logic.
-4. Gemini returns schema-constrained JSON containing day, start/end time, subject, faculty, room, batch, entry type and confidence.
-5. NextBell validates the returned fields, flags schedule overlaps, and shows an editable preview.
-6. The student approves the preview. The approved schedule is stored locally in the app's private preferences.
-7. Home, Week, attendance course lists, class reminders, live status and the Android home-screen widget read from the same timetable repository.
+1. The student selects a PDF, JPG, PNG or WEBP file using Android's system document picker.
+2. Android reads the selected file into app memory. The importer does not upload or permanently retain the original.
+3. For PDFs, Android's built-in `PdfRenderer` rasterizes up to 12 timetable pages locally.
+4. Bundled ML Kit Text Recognition models read Latin text. If the Latin pass finds very little text, the bundled Devanagari recognizer is tried for Hindi/Marathi headings.
+5. A local Java parser uses weekday labels, time labels and their page coordinates to infer a weekly grid. It also recognizes rows where day and time range appear together.
+6. NextBell validates the inferred fields, flags overlaps and presents an editable preview.
+7. The student corrects uncertain cells and activates the timetable. The approved schedule is stored in the app's private local preferences.
+8. Home, Week, attendance course lists, class reminders, live status and the Android home-screen widget read from the same timetable repository.
 
-The original PDF/image is not persisted by this feature. Timetable extraction is a cloud AI request, not on-device inference. The student's document is sent to Google's Gemini service through Firebase AI Logic. The schedule is stored on the device after approval and is included in NextBell's existing user-directed JSON backup.
+## AI/runtime choice
 
-## AI model
+**Required runtime:** ML Kit bundled Text Recognition v2 (Latin and Devanagari), plus Android `PdfRenderer`. These models ship in the application package and are available immediately after installation. The bundled option is intentionally used instead of Play Services' unbundled OCR model so the first scan does not need a model download.
 
-Primary model: `gemini-4-carbon` via Firebase AI Logic.
+**Optional future LLM enhancement:** Qwen3 0.6B INT4 in LiteRT-LM is a reasonable local language-model candidate for stronger semantic cleanup of OCR text on capable devices. The no-thinking variant is intended for shorter, faster responses; its model file is about 332 MB. Public device benchmarks report roughly 0.7–1.0 GB peak resident memory on a recent flagship phone, and should not be extrapolated to low-end hardware. Therefore an LLM must remain optional, loaded only when local device memory permits, with the deterministic parser as the universal fallback. It is not required by the current implementation.
 
-Gemini 4 Carbon supports multimodal PDF/image input and schema-constrained JSON output. It is the primary choice for complex timetable tables, merged cells and batch relationships. **Gemini 4 Carbon requires billing to be enabled for the selected Gemini API provider.** Review current model pricing, quotas and provider requirements before enabling this feature for real users.
+## Privacy and storage
 
-Firebase AI Logic's current request-size ceiling is 20 MB. NextBell applies a lower app-side file limit to leave room for the prompt and encoded file. PDF uploads are limited to 12 MB and image uploads to 5 MB in the current build.
+- The PDF/image is processed in memory and, for PDF rendering only, a temporary cache file is removed after processing.
+- No Gemini, Firebase AI Logic, HTTP inference endpoint, remote OCR or cloud-sync SDK is used by the Android importer.
+- The Android application manifest does not request internet permission.
+- Timetable, profile, attendance, tasks and expense data remain in Android app-private storage.
+- The web dashboard uses browser localStorage. It does not load the Firebase web SDK or upload records.
+- Android and browser storage are separate. Use NextBell's JSON backup/export flow to move data manually; keep the exported file private.
 
-The model is not treated as the final authority. NextBell validates day/time/subject fields, displays overlap warnings and requires the student to review the extracted timetable before it becomes active. Missing or ambiguous source information must be corrected by the student; AI must not be relied on to infer it.
+## Supported inputs and known limits
 
-## Firebase setup
+- PDF, JPG, PNG and WEBP.
+- PDFs with up to 12 pages; the current app-side document limit is 12 MB.
+- Latin text is the primary OCR path; Devanagari is attempted as a fallback when Latin OCR reads very little.
+- Common weekly grids with weekdays as columns or rows are handled by geometry-based heuristics.
+- Complex merged cells, rotated pages, handwritten entries, unusual layouts and parallel batches can still be misread. OCR confidence is a review aid, not a guarantee.
+- If the parser cannot infer a safe timetable, it shows the text detected locally and the user can add entries manually.
+- Date-specific cancellations, rotating A/B weeks, exam-only calendars and automatic timetable change detection are not included.
 
-The repository intentionally ignores `android/app/google-services.json`. Do not commit project-specific Firebase configuration or App Check debug tokens.
+## Verification status
 
-1. Open the Firebase project used for NextBell, or create one.
-2. Add an Android app with package name `com.nealaringale.nextbell`.
-3. Download the matching `google-services.json` and place it at `android/app/google-services.json` on the local development machine.
-4. In Firebase Console, open **AI Services → AI Logic** and complete its setup workflow.
-5. Choose the Gemini Developer API for quick experimentation, or the Agent Platform Gemini API if you prefer that provider and have configured its billing requirements.
-6. Enable the required Gemini model and billing/quota for `gemini-4-carbon`.
-7. Keep Firebase App Check enabled for Firebase AI Logic.
-
-### Local debug builds
-
-Debug builds use the Firebase App Check debug provider. Run the app on a development device, find the generated debug token in Logcat, then register that token in Firebase Console → App Check → Apps → Manage debug tokens.
-
-Keep that token private. Never commit it to GitHub and never use a debug provider or debug token in a production build.
-
-Release builds use Play Integrity App Check. Register the app and configure Play Integrity in the Play Console/Firebase Console before relying on AI timetable import in a production release.
-
-### GitHub Actions
-
-The Android workflow runs on pushes to the `hackathon` branch. To allow Firebase-backed debug builds in CI, add a repository Actions secret named `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64` containing the base64-encoded contents of the matching `google-services.json`.
-
-The workflow can still compile without that secret, but Firebase AI Logic won't have a configured default Firebase app at runtime. Do not add the raw JSON file or private debug token to the repository.
-
-## Current implementation boundaries
-
-- Upload inputs: PDF, JPG, PNG and WEBP.
-- The import screen asks for division and an optional practical/lab batch.
-- The preview allows editing day, start/end, subject, teacher and room; long-press removes an entry.
-- The current schema stores one weekly recurring timetable. Academic year and semester are retained as metadata.
-- The imported timetable is local to that installation; use NextBell's JSON backup to move it to another device.
-- Date-specific cancellations, rotating week-A/week-B schedules, exam timetables, multi-campus calendars, automatic timetable change detection and cross-device sync of the custom timetable are not included yet.
-- AI extraction quality must be measured against real timetables from different colleges, languages, image quality and table layouts before broad release.
+The source has been updated to use bundled on-device OCR and a deterministic parser. A successful Gradle build and unit-test run is still required after this change, and real-world extraction should be tested against timetables from multiple colleges, image qualities and layouts before broad release.
