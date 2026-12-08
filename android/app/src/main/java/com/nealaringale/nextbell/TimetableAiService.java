@@ -122,14 +122,14 @@ public final class TimetableAiService {
             return;
         }
         if (document.length > MAX_DOCUMENT_BYTES) {
-            callback.onError("Choose a timetable smaller than 12 MB.");
+            postError(callback, "Choose a timetable smaller than 12 MB.");
             return;
         }
         if (!"application/pdf".equals(mimeType)
                 && !"image/jpeg".equals(mimeType)
                 && !"image/png".equals(mimeType)
                 && !"image/webp".equals(mimeType)) {
-            callback.onError("Choose a PDF, JPG, PNG or WEBP timetable.");
+            postError(callback, "Choose a PDF, JPG, PNG or WEBP timetable.");
             return;
         }
 
@@ -154,7 +154,7 @@ public final class TimetableAiService {
                      PdfRenderer renderer = new PdfRenderer(descriptor)) {
                     int pages = Math.min(renderer.getPageCount(), MAX_PDF_PAGES);
                     if (renderer.getPageCount() > MAX_PDF_PAGES) {
-                        callback.onError("This PDF has more than 12 pages. Export only the timetable pages and try again.");
+                        postError(callback, "This PDF has more than 12 pages. Export only the timetable pages and try again.");
                         return;
                     }
                     for (int pageNumber = 0; pageNumber < pages; pageNumber++) {
@@ -172,7 +172,7 @@ public final class TimetableAiService {
             } else {
                 Bitmap bitmap = decodeImage(document);
                 if (bitmap == null) {
-                    callback.onError("The selected image could not be decoded. Try a JPG or PNG image.");
+                    postError(callback, "The selected image could not be decoded. Try a JPG or PNG image.");
                     return;
                 }
                 try {
@@ -184,7 +184,7 @@ public final class TimetableAiService {
             }
 
             if (lines.isEmpty()) {
-                callback.onError("No readable text was found. Try a sharper, straight-on image with the full timetable visible.");
+                postError(callback, "No readable text was found. Try a sharper, straight-on image with the full timetable visible.");
                 return;
             }
 
@@ -195,7 +195,7 @@ public final class TimetableAiService {
             String message = detail == null || detail.trim().isEmpty()
                     ? error.getClass().getSimpleName() : detail;
             new Handler(Looper.getMainLooper()).post(() ->
-                    callback.onError("On-device timetable reading failed: " + message));
+                    postError(callback, "On-device timetable reading failed: " + message));
         } finally {
             if (recognizer != null) recognizer.close();
             if (devanagariRecognizer != null) devanagariRecognizer.close();
@@ -630,7 +630,15 @@ public final class TimetableAiService {
     }
 
     private static String findDay(String text) {
-        Matcher matcher = DAY_PATTERN.matcher(text == null ? "" : text);
+        String original = text == null ? "" : text;
+        if (original.contains("सोमवार")) return "Monday";
+        if (original.contains("मंगळवार") || original.contains("मंगलवार")) return "Tuesday";
+        if (original.contains("बुधवार")) return "Wednesday";
+        if (original.contains("गुरुवार") || original.contains("बृहस्पतिवार")) return "Thursday";
+        if (original.contains("शुक्रवार")) return "Friday";
+        if (original.contains("शनिवार")) return "Saturday";
+        if (original.contains("रविवार")) return "Sunday";
+        Matcher matcher = DAY_PATTERN.matcher(original);
         if (!matcher.find()) return "";
         String value = matcher.group(1).toLowerCase(Locale.ENGLISH);
         for (String day : DAYS) {
@@ -642,14 +650,6 @@ public final class TimetableAiService {
         if (value.startsWith("wed")) return "Wednesday";
         if (value.startsWith("sat")) return "Saturday";
         if (value.startsWith("sun")) return "Sunday";
-        String original = text == null ? "" : text;
-        if (original.contains("सोमवार")) return "Monday";
-        if (original.contains("मंगळवार") || original.contains("मंगलवार")) return "Tuesday";
-        if (original.contains("बुधवार")) return "Wednesday";
-        if (original.contains("गुरुवार") || original.contains("बृहस्पतिवार")) return "Thursday";
-        if (original.contains("शुक्रवार")) return "Friday";
-        if (original.contains("शनिवार")) return "Saturday";
-        if (original.contains("रविवार")) return "Sunday";
         return "";
     }
 
