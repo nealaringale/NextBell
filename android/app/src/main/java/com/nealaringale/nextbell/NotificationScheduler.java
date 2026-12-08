@@ -88,7 +88,7 @@ public final class NotificationScheduler {
             );
 
             List<TimetableData.ClassItem> classes =
-                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
+                    TimetableRepository.forDate(context, collegeId, division, roll, practicalGroup, date);
 
             for (TimetableData.ClassItem item : classes) {
                 if (!item.isAcademic()) continue;
