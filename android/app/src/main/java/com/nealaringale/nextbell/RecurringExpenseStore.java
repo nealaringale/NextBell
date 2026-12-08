@@ -66,7 +66,7 @@ public final class RecurringExpenseStore {
         Map<String, List<ExpenseStore.Expense>> groups = new HashMap<>();
         for (ExpenseStore.Expense expense : transactions) {
             if (expense == null || expense.date == null || expense.amountPaise <= 0L
-                    || SmsTransactionParser.CREDIT.equals(expense.direction)
+                    || PaymentTransactionParser.CREDIT.equals(expense.direction)
                     || expense.merchant.trim().isEmpty()) continue;
             String key = expense.merchant.trim().toLowerCase(java.util.Locale.ENGLISH)
                     + "|" + expense.category;
