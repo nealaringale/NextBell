@@ -67,7 +67,7 @@ public final class ExpenseStore {
         public Expense(long id, long amountPaise, LocalDate date,
                        String category, String note, String paymentMode) {
             this(id, amountPaise, date, category, note, paymentMode,
-                    "", "MANUAL", 1.0f, "", SmsTransactionParser.DEBIT, -1L,
+                    "", "MANUAL", 1.0f, "", PaymentTransactionParser.DEBIT, -1L,
                     "", "", 0L);
         }
 
@@ -76,7 +76,7 @@ public final class ExpenseStore {
                        String merchant, String source,
                        float confidence, String fingerprint) {
             this(id, amountPaise, date, category, note, paymentMode, merchant, source,
-                    confidence, fingerprint, SmsTransactionParser.DEBIT, -1L,
+                    confidence, fingerprint, PaymentTransactionParser.DEBIT, -1L,
                     "", "", 0L);
         }
 
@@ -103,8 +103,8 @@ public final class ExpenseStore {
             this.source = source == null ? "MANUAL" : source;
             this.confidence = confidence;
             this.fingerprint = fingerprint == null ? "" : fingerprint;
-            this.direction = SmsTransactionParser.CREDIT.equals(direction)
-                    ? SmsTransactionParser.CREDIT : SmsTransactionParser.DEBIT;
+            this.direction = PaymentTransactionParser.CREDIT.equals(direction)
+                    ? PaymentTransactionParser.CREDIT : PaymentTransactionParser.DEBIT;
             this.availableBalancePaise = availableBalancePaise >= 0L
                     ? availableBalancePaise : -1L;
             this.referenceId = referenceId == null ? "" : referenceId;
@@ -143,7 +143,7 @@ public final class ExpenseStore {
                         item.optString("source", "MANUAL"),
                         (float) item.optDouble("confidence", 1.0),
                         item.optString("fingerprint", ""),
-                        item.optString("direction", SmsTransactionParser.DEBIT),
+                        item.optString("direction", PaymentTransactionParser.DEBIT),
                         item.optLong("availableBalancePaise", -1L),
                         item.optString("referenceId", ""),
                         item.optString("accountSuffix", ""),
@@ -368,7 +368,7 @@ public final class ExpenseStore {
     public static long totalPaise(List<Expense> expenses) {
         long total = 0L;
         for (Expense expense : expenses) {
-            if (SmsTransactionParser.CREDIT.equals(expense.direction)) continue;
+            if (PaymentTransactionParser.CREDIT.equals(expense.direction)) continue;
             long amountPaise = Math.max(0L, expense.amountPaise);
             if (Long.MAX_VALUE - total < amountPaise) return Long.MAX_VALUE;
             total += amountPaise;
@@ -381,7 +381,7 @@ public final class ExpenseStore {
         for (String category : CATEGORIES) totals.put(category, 0L);
 
         for (Expense expense : expenses) {
-            if (SmsTransactionParser.CREDIT.equals(expense.direction)) continue;
+            if (PaymentTransactionParser.CREDIT.equals(expense.direction)) continue;
             long old = totals.containsKey(expense.category) ? totals.get(expense.category) : 0L;
             long amountPaise = Math.max(0L, expense.amountPaise);
             long next = Long.MAX_VALUE - old < amountPaise
@@ -434,7 +434,7 @@ public final class ExpenseStore {
         long total = 0L;
         for (Expense expense : load(prefs)) {
             if (date.equals(expense.date)
-                    && !SmsTransactionParser.CREDIT.equals(expense.direction)) {
+                    && !PaymentTransactionParser.CREDIT.equals(expense.direction)) {
                 if (Long.MAX_VALUE - total < expense.amountPaise) return Long.MAX_VALUE;
                 total += expense.amountPaise;
             }
@@ -445,7 +445,7 @@ public final class ExpenseStore {
     public static long totalBetween(SharedPreferences prefs, LocalDate startInclusive, LocalDate endExclusive) {
         long total = 0L;
         for (Expense expense : load(prefs)) {
-            if (!SmsTransactionParser.CREDIT.equals(expense.direction)
+            if (!PaymentTransactionParser.CREDIT.equals(expense.direction)
                     && !expense.date.isBefore(startInclusive) && expense.date.isBefore(endExclusive)) {
                 if (Long.MAX_VALUE - total < expense.amountPaise) return Long.MAX_VALUE;
                 total += expense.amountPaise;
@@ -457,7 +457,7 @@ public final class ExpenseStore {
     public static long totalReceivedPaise(List<Expense> transactions) {
         long total = 0L;
         for (Expense transaction : transactions) {
-            if (!SmsTransactionParser.CREDIT.equals(transaction.direction)) continue;
+            if (!PaymentTransactionParser.CREDIT.equals(transaction.direction)) continue;
             long amount = Math.max(0L, transaction.amountPaise);
             if (Long.MAX_VALUE - total < amount) return Long.MAX_VALUE;
             total += amount;
