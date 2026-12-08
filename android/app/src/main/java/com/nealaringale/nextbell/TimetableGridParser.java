@@ -41,7 +41,7 @@ public final class TimetableGridParser {
     private static final Pattern TIME_RANGE = Pattern.compile(
             "(?i)(\\d{1,2})\\s*[:.]\\s*(\\d{2})\\s*(am|pm)?\\s*(?:-|–|—|to)\\s*(\\d{1,2})\\s*[:.]\\s*(\\d{2})\\s*(am|pm)?");
     private static final Pattern BATCH_MARKER = Pattern.compile(
-            "(?i)(?<![A-Z0-9])([A-Z]{1,2}\\s*\\d{1,2})(?![A-Z0-9])");
+            "(?i)(?<![A-Z0-9])([A-Z]{1,2}\\s*[0-9Il])(?![A-Z0-9])");
     private static final Pattern ROLL_RANGE = Pattern.compile(
             "(?i)(\\d{1,3})\\s*(?:to|[-–])\\s*(\\d{1,3})|\\b(\\d{1,3})\\s*onwards\\b");
 
@@ -666,8 +666,7 @@ public final class TimetableGridParser {
         Set<String> batchMarkers = new HashSet<>();
         Matcher batches = BATCH_MARKER.matcher(raw);
         while (batches.find()) {
-            batchMarkers.add(batches.group(1).replaceAll("\\s+", "")
-                    .toUpperCase(Locale.ENGLISH));
+            batchMarkers.add(normalizeBatchMarker(batches.group(1)));
         }
         if (batchMarkers.size() > 1) return true;
 
@@ -682,11 +681,20 @@ public final class TimetableGridParser {
         return rollMarkers.size() > 1;
     }
 
+    private static String normalizeBatchMarker(String raw) {
+        if (raw == null) return "";
+        String value = raw.replaceAll("\\s+", "").toUpperCase(Locale.ENGLISH);
+        if (value.endsWith("I") || value.endsWith("L")) {
+            value = value.substring(0, value.length() - 1) + "1";
+        }
+        return value;
+    }
+
     private static String extractBatchMarker(String raw) {
         if (raw == null) return "";
         Matcher matcher = BATCH_MARKER.matcher(raw);
         if (!matcher.find()) return "";
-        return matcher.group(1).replaceAll("\\s+", "").toUpperCase(Locale.ENGLISH);
+        return normalizeBatchMarker(matcher.group(1));
     }
 
     private static String extractRollMarker(String raw) {
