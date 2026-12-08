@@ -99,8 +99,12 @@ dependencies {
     // Backward-compatible predictive/system back handling for API 26 through API 36.
     implementation "androidx.activity:activity:1.13.0"
 
-    implementation platform("com.google.firebase:firebase-bom:35.1.0")
+    implementation platform("com.google.firebase:firebase-bom:35.2.0")
     implementation "com.google.firebase:firebase-auth"
+    implementation "com.google.firebase:firebase-ai"
+    implementation "com.google.firebase:firebase-appcheck-playintegrity"
+    debugImplementation "com.google.firebase:firebase-appcheck-debug"
+    implementation "com.google.guava:guava:31.0.1-android"
     implementation "com.google.firebase:firebase-firestore"
 
     testImplementation "junit:junit:4.13.2"
