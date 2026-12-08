@@ -192,20 +192,19 @@ public final class TransactionNotificationAccess {
         return false;
     }
 
-    public static String shortStatus(Context context, android.content.SharedPreferences preferences) {
+    public static String shortStatus(
+            Context context, android.content.SharedPreferences preferences
+    ) {
         if (!hasAccess(context)) {
             return "Not connected · tap CONNECT and enable NextBell under Android Notification access.";
         }
-        if (!SmsTransactionService.isEnabled(preferences)) {
-            return "Access is granted · enable tracking to start importing supported payment alerts.";
+        if (!PaymentAlertService.isEnabled(preferences)) {
+            return "Access is granted · turn on automatic tracking to import supported payment alerts.";
         }
-        if (SmsTransactionService.hasReceivePermission(context)) {
-            return "Direct SMS tracking active · notifications are an additional source.";
+        if (preferences.getBoolean(PaymentAlertService.KEY_LISTENER_CONNECTED, false)) {
+            return "Notification listener connected · supported payment alerts can be processed on this device.";
         }
-        if (preferences.getBoolean(SmsTransactionService.KEY_LISTENER_CONNECTED, false)) {
-            return "Notification listener connected · enable SMS access for reliable bank-message capture.";
-        }
-        return "Notification permission granted in Settings, but listener is not connected. Reopen Notification access or enable SMS tracking.";
+        return "Notification access is enabled in Settings, but the listener is not connected. Reopen Notification access settings.";
     }
 
     public static Intent settingsIntent() {
