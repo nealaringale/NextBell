@@ -773,6 +773,14 @@ public class MainActivity extends ComponentActivity {
         card.addView(groupHint);
 
         Runnable refreshAcademicChoices = () -> {
+            boolean customCollege = CollegeCatalog.CUSTOM.equals(selectedCollege[0]);
+            if (customCollege && selectedDivision[0].isEmpty()) {
+                selectedDivision[0] = "General";
+            }
+            rollLabel.setText(customCollege ? "ROLL NUMBER (OPTIONAL)" : "ROLL NUMBER");
+            rollInput.setHint(customCollege
+                    ? "Optional — your timetable identifies your classes"
+                    : "Enter your roll number");
             selectedCollegeLabel.setText(selectedCollege[0].isEmpty()
                     ? "Select the institution where you study."
                     : CollegeCatalog.name(selectedCollege[0]));
@@ -830,7 +838,8 @@ public class MainActivity extends ComponentActivity {
                 return;
             }
             try {
-                int roll = Integer.parseInt(raw);
+                boolean customCollege = CollegeCatalog.CUSTOM.equals(selectedCollege[0]);
+                int roll = customCollege && raw.isEmpty() ? 1 : Integer.parseInt(raw);
                 if (!CollegeScheduleData.isValidRoll(
                         selectedCollege[0], selectedDivision[0], roll)) {
                     rollInput.setError("Enter a valid roll number for this division.");
