@@ -77,14 +77,14 @@ Android notification callback
   -> financial-content heuristic
   -> bounded worker queue
   -> PaymentAlertService
-  -> SmsTransactionParser.parseNotification(...)
+  -> PaymentTransactionParser.parseNotification(...)
   -> ExpenseStore.insertIfAbsent(...)
   -> local Money ledger
 ~~~
 
 Only derived fields are written to the ledger. The raw notification preview is transient input and must not become a preference, log, analytics payload or backup field.
 
-The parser class name SmsTransactionParser reflects historical parser code and fixtures. The current Android platform integration does not request SMS permissions, receive SMS broadcasts or read an SMS inbox.
+The parser class name PaymentTransactionParser reflects historical parser code and fixtures. The current Android platform integration does not request SMS permissions, receive SMS broadcasts or read an SMS inbox.
 
 ### Idempotency
 The parser builds a fingerprint from visible transaction attributes. ExpenseStore checks for a matching record before insertion. Keep duplicate detection at the store boundary; do not depend on Android delivering a callback exactly once.
