@@ -435,7 +435,10 @@ public final class SmsTransactionParser {
         if (sender == null) return false;
         String value = sender.trim().toUpperCase(Locale.ENGLISH);
         if (value.length() < 4 || value.length() > 18 || value.contains(" ")) return false;
-        if (value.matches("[A-Z]{2,3}-[A-Z0-9]{4,12}")) return true;
+        // Indian sender IDs may include a final telecom/category suffix,
+        // for example AX-ICICIT-S. This is parser-fixture validation only;
+        // the Android notification path uses exact package names instead.
+        if (value.matches("[A-Z]{2,3}-[A-Z0-9]{4,12}(?:-[A-Z0-9])?")) return true;
         return value.matches("(?:HDFC|HDFCBK|SBI|SBIINB|SBIUPI|ICICI|ICICIB|AXIS|AXISBK|"
                 + "KOTAK|KOTAKB|YESBNK|YESBANK|PNBSMS|BOIIND|BARODA|CANBNK|INDUSB|"
                 + "IDFCFB|PAYTM|PHONEPE|BANKEX)[A-Z0-9]{0,6}");
