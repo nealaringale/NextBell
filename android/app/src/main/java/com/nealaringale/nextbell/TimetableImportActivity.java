@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -46,8 +45,8 @@ public final class TimetableImportActivity extends ComponentActivity {
     private TextView countLabel;
     private TextView notesLabel;
     private LinearLayout previewList;
-    private Button analyzeButton;
-    private Button activateButton;
+    private TextView analyzeButton;
+    private TextView activateButton;
     private ProgressBar progress;
     private JSONObject extracted;
 
@@ -112,7 +111,7 @@ public final class TimetableImportActivity extends ComponentActivity {
         uploadHint.setPadding(0, dp(7), 0, dp(12));
         uploadCard.addView(uploadHint);
 
-        Button chooseButton = button("CHOOSE PDF / IMAGE", false);
+        TextView chooseButton = button("CHOOSE PDF / IMAGE", false);
         chooseButton.setOnClickListener(v ->
                 documentPicker.launch(new String[]{"application/pdf", "image/*"}));
         uploadCard.addView(chooseButton);
@@ -467,6 +466,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                     .getString("college_id", "My college");
         }
         try {
+            extracted = TimetableAiService.validateAndNormalize(extracted);
             CustomTimetableStore.save(this, extracted, collegeName, division, batch);
             NotificationScheduler.scheduleUpcoming(this);
             NextClassWidgetProvider.refreshAll(this);
