@@ -7,7 +7,7 @@ import android.os.Looper;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.firebase.ai.FirebaseAI;
-import com.google.firebase.ai.GenerativeBackend;
+import com.google.firebase.ai.type.GenerativeBackend;
 import com.google.firebase.ai.GenerativeModel;
 import com.google.firebase.ai.java.GenerativeModelFutures;
 import com.google.firebase.ai.type.Content;
