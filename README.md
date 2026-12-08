@@ -20,7 +20,7 @@ The product combines six connected areas in its Android experience:
 1. **Timetable and day planning** — college-specific schedules, a next-class view, weekly browsing, and personal timetable import.
 2. **Attendance** — manual class-level attendance records, subject summaries, a configurable target, and calculations for attendance position.
 3. **Study planning** — assignment, exam and task records with due dates, priority and completion state.
-4. **Student money management** — manual transaction entry, categorisation, budgets and spending controls, plus optional local parsing of supported bank/payment alerts.
+4. **Student money management** — manual transaction entry, categorisation, budgets and spending controls, plus optional best-effort parsing of supported payment notifications after Android notification access and an in-app opt-in.
 5. **Reminders and glanceable access** — class reminders, planner reminders, live status updates and a home-screen timetable widget.
 6. **Personalisation and data portability** — college/division/batch profile, themes, and user-directed JSON backup and restore.
 
@@ -196,3 +196,18 @@ The Android Study screen includes an optional AI Study Coach powered by Firebase
 **Important privacy/cost distinction:** the Gemini Developer API free tier currently lists no token charge for this model, but free-tier prompts may be used to improve Google's products. The app shows this before sending and requires per-request consent. Do not submit personal, financial, health or identifying information. A paid tier has different data-use terms and is not automatically free. Free-tier limits and availability can change.
 
 To enable it, register `com.nealaringale.nextbell` in Firebase, enable AI Logic with the Gemini Developer API, add `android/app/google-services.json` locally, configure App Check and build again. For GitHub Actions, provide `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64` as an optional repository secret. Never commit the config file or an App Check debug token. See [the complete setup guide](docs/hackathon/16-google-services-and-ai-study-coach.md).
+
+
+---
+
+## Documentation and engineering references
+
+The complete HackerScale submission documentation is maintained in [docs/hackathon](docs/hackathon/README.md). Start with the [challenge alignment](docs/hackathon/02-problem-and-challenge-alignment.md), [system architecture](docs/hackathon/05-system-architecture.md), [privacy and security](docs/hackathon/07-data-protection-and-privacy.md), [test plan](docs/hackathon/09-testing-and-validation.md), [submission checklist](docs/hackathon/14-submission-checklist.md), and [judging evidence map](docs/hackathon/23-judging-evidence-map.md).
+
+- [Security policy](SECURITY.md)
+- [Contributor and development guide](CONTRIBUTING.md)
+- [Developer onboarding](docs/hackathon/19-developer-onboarding.md)
+- [Physical-device QA matrix](docs/hackathon/20-quality-assurance-and-device-test-matrix.md)
+- [Release and submission runbook](docs/hackathon/21-release-and-submission-runbook.md)
+
+**Security boundary:** the current Android app does not read the SMS inbox or receive SMS broadcasts. Optional transaction detection uses Android notification-listener access, exact supported source package IDs, a separate in-app opt-in and a bounded background queue. Manual expense entry remains available.
