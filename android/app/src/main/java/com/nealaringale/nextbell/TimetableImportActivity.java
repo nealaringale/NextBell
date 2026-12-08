@@ -91,7 +91,7 @@ public final class TimetableImportActivity extends ComponentActivity {
         close.setOnClickListener(v -> finish());
         page.addView(close);
 
-        TextView eyebrow = text("NEXTBELL AI  /  PERSONAL TIMETABLE", 10, 0xFF8BEFC0, true);
+        TextView eyebrow = text("NEXTBELL LOCAL AI  /  PERSONAL TIMETABLE", 10, 0xFF8BEFC0, true);
         page.addView(eyebrow);
 
         TextView title = text("Make NextBell yours.", 28, 0xFFF5F8FC, true);
@@ -99,8 +99,8 @@ public final class TimetableImportActivity extends ComponentActivity {
         page.addView(title);
 
         TextView subtitle = text(
-                "Upload your college timetable. AI will read it, build your weekly schedule "
-                        + "and prepare NextBell around your classes.",
+                "Select your college timetable. NextBell reads it on this phone, builds your weekly "
+                        + "schedule and prepares your reminders locally.",
                 13, 0xFF9DAABD, false);
         subtitle.setPadding(0, dp(8), 0, dp(20));
         page.addView(subtitle);
@@ -223,20 +223,11 @@ public final class TimetableImportActivity extends ComponentActivity {
         setContentView(scroll);
     }
 
-    private void confirmAndAnalyze() {
-        if (selectedUri == null) {
-            Toast.makeText(this, "Choose your timetable first.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                analyze();
-    }
-
     private void analyze() {
         analyzeButton.setEnabled(false);
         activateButton.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
-        statusLabel.setText("Reading the document and reconstructing days, periods and batches…");
+        statusLabel.setText("Reading the document on-device and reconstructing days, periods and batches…");
 
         String division = divisionInput.getText().toString().trim();
         String batch = batchInput.getText().toString().trim();
