@@ -13,14 +13,6 @@ import java.util.Set;
 /** User-controlled access and source allowlist for local transaction notification capture. */
 public final class TransactionNotificationAccess {
     private static final Set<String> SUPPORTED_PACKAGES = new HashSet<>(Arrays.asList(
-            "com.google.android.apps.messaging",
-            "com.truecaller",
-            "com.android.messaging",
-            "com.samsung.android.messaging",
-            "com.miui.mms",
-            "com.android.mms",
-            "com.coloros.mms",
-            "com.oneplus.mms",
             "com.google.android.apps.nbu.paisa.user",
             "com.phonepe.app",
             "net.one97.paytm",
@@ -77,28 +69,13 @@ public final class TransactionNotificationAccess {
         return false;
     }
 
+    /**
+     * Uses exact package identifiers. Do not widen this to name substring matching:
+     * notification access is broad and unrelated messaging apps must stay out.
+     */
     public static boolean isSupportedPackage(String packageName) {
         if (packageName == null) return false;
-        String value = packageName.trim().toLowerCase(Locale.ENGLISH);
-        return SUPPORTED_PACKAGES.contains(value)
-                || isMessagingPackage(value)
-                || isRecognizedFinancePackage(value);
-    }
-
-    public static boolean isMessagingPackage(String packageName) {
-        if (packageName == null) return false;
-        String value = packageName.trim().toLowerCase(Locale.ENGLISH);
-        return value.equals("com.google.android.apps.messaging")
-                || value.equals("com.truecaller")
-                || value.equals("com.android.messaging")
-                || value.equals("com.samsung.android.messaging")
-                || value.equals("com.miui.mms")
-                || value.equals("com.android.mms")
-                || value.equals("com.coloros.mms")
-                || value.equals("com.oneplus.mms")
-                || value.contains("messaging")
-                || value.endsWith(".mms")
-                || value.endsWith(".sms");
+        return SUPPORTED_PACKAGES.contains(packageName.trim().toLowerCase(Locale.ENGLISH));
     }
 
     private static boolean isRecognizedFinancePackage(String value) {
@@ -169,23 +146,6 @@ public final class TransactionNotificationAccess {
     }
 
     private static boolean containsAny(String value, String... cues) {
-        for (String cue : cues) {
-            if (value.contains(cue)) return true;
-        }
-        return false;
-    }
-
-    /** Keeps ordinary personal SMS out of the finance parser. */
-    public static boolean isLikelyFinancialSms(String title, String body) {
-        String value = ((title == null ? "" : title) + " "
-                + (body == null ? "" : body)).toLowerCase(Locale.ENGLISH);
-        String[] cues = {
-                "bank", "a/c", "account", "upi", "neft", "imps", "rtgs",
-                "debited", "credited", "debit", "credit", "withdraw",
-                "transaction", "txn", "avl bal", "available balance",
-                "ledger balance", "refund", "cashback", "deposit",
-                "pos txn", "atm", "card ending", "card xx", "transfer"
-        };
         for (String cue : cues) {
             if (value.contains(cue)) return true;
         }
