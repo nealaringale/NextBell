@@ -754,7 +754,9 @@ public class MainActivity extends ComponentActivity {
         divisionChoices.setOrientation(LinearLayout.VERTICAL);
         card.addView(divisionChoices);
 
-        card.addView(sectionLabel("ROLL NUMBER"), sectionParams(0, 14));
+        TextView rollLabel = sectionLabel("ROLL NUMBER");
+        rollLabel.setPadding(0, dp(15), 0, dp(5));
+        card.addView(rollLabel);
         EditText rollInput = field("Enter your roll number", true);
         card.addView(rollInput, fieldParams());
 
