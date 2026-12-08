@@ -48,6 +48,9 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
                 preferences.getString("college_id", CollegeCatalog.NMIET));
         String practicalGroup = preferences.getString("practical_group", "");
         String name = preferences.getString("name", "").trim();
+        String collegeLabel = CollegeCatalog.CUSTOM.equals(collegeId)
+                && CustomTimetableStore.hasSchedule(context)
+                ? CustomTimetableStore.collegeName(context) : CollegeCatalog.shortName(collegeId);
 
         Intent open = new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -95,7 +98,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         TimetableData.ClassItem item = current != null ? current : next;
         if (item == null || nextDate == null) {
             views.setTextViewText(R.id.widget_eyebrow,
-                    "NEXTBELL · " + CollegeCatalog.shortName(collegeId) + " · DIV " + division.toUpperCase(Locale.ENGLISH));
+                    "NEXTBELL · " + collegeLabel + (CollegeCatalog.CUSTOM.equals(collegeId) ? "" : " · DIV " + division.toUpperCase(Locale.ENGLISH)) + "" + division.toUpperCase(Locale.ENGLISH));
             views.setTextViewText(R.id.widget_subject, "No upcoming class");
             views.setTextViewText(R.id.widget_meta, "Your timetable is clear for now");
             views.setContentDescription(R.id.widget_next_class_root, "No upcoming class");
@@ -105,7 +108,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         String day = nextDate.equals(today) ? "TODAY" : nextDate.getDayOfWeek()
                 .getDisplayName(TextStyle.FULL, Locale.ENGLISH).toUpperCase(Locale.ENGLISH);
         String eyebrow = (current != null ? "IN CLASS NOW · " : "NEXT CLASS · ")
-                + CollegeCatalog.shortName(collegeId) + " · " + day;
+                + collegeLabel + " · " + day;
         String time = current != null
                 ? "Until " + LocalTime.parse(item.end).format(TIME)
                 : "Starts " + LocalTime.parse(item.start).format(TIME);
