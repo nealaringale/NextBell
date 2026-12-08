@@ -42,7 +42,7 @@ The problem framing is a product hypothesis based on the student workflow: timet
 - Presents an editable preview, identifies overlaps, supports manual additions and edits, and requires explicit student confirmation before activation.
 - Routes Home, Week, attendance subject lists, reminders, live status and the widget through a shared timetable repository.
 - Stores attendance, study items, expense records, preferences and approved timetable data in app-private local storage.
-- Offers optional, permission-gated transaction-alert processing from supported SMS and notification sources.
+- Offers optional payment-notification processing after Android notification access and a separate in-app opt-in.
 
 ### React/Vite browser companion
 
@@ -132,7 +132,7 @@ Detailed commands, CI behaviour and deployment notes are in [Build, run and CI](
 
 ## 7. Testing and current evidence
 
-The repository contains JUnit tests for timetable routing and batch boundaries, attendance storage/calculations, expense storage and recurring rules, student planner storage, and SMS/payment-notification parsing. The Android GitHub Actions workflow runs Android unit tests, lint and debug APK builds. A separate web workflow runs `npm ci` and `npm run build`.
+The repository contains JUnit tests for timetable routing and batch boundaries, attendance storage/calculations, expense storage and recurring rules, student planner storage, and payment-notification parsing (with legacy SMS-format parser regression fixtures only). The Android GitHub Actions workflow runs Android unit tests, lint and debug APK builds. A separate web workflow runs `npm ci` and `npm run build`.
 
 At source commit `d950c73df01097b7e2f4a199d7816ad20c968f04`, the Android workflow and browser build workflow both completed successfully. This is build/test evidence, not a claim that every feature has been field-tested on physical devices.
 
@@ -143,7 +143,7 @@ At source commit `d950c73df01097b7e2f4a199d7816ad20c968f04`, the Android workflo
 - Android timetable extraction is performed on the phone; the selected document is not uploaded by the importer.
 - Android student data is stored in app-private storage. There is no account login or automatic cloud sync. The optional AI Study Coach sends only a user-entered academic topic after explicit consent; the free-tier prompt may be used to improve Google products.
 - The browser dashboard stores data in that browser's local storage. Browser and Android storage are separate.
-- SMS transaction processing and notification-listener access are optional and require explicit Android permission/settings access. They are not a bank API connection.
+- Automatic transaction detection is notification-only: Android notification access and a separate in-app opt-in are required. NextBell does not request SMS permissions or connect to bank APIs.
 - The JSON backup is user-directed and readable. Anyone who obtains an exported backup file may be able to read its contents; users should keep it private.
 - The app's local-first behaviour does not remove the need for transparent permission disclosures or a careful security review.
 
@@ -157,7 +157,7 @@ See [Data protection and privacy](docs/hackathon/07-data-protection-and-privacy.
 - No demonstrated 99% OCR accuracy claim or production-wide timetable benchmark.
 - No rotating A/B-week engine, date-specific cancellation feed, exam-calendar synchronisation or automatic timetable-change detection.
 - The web companion is a browser-local prototype and does not provide feature parity with the native Android app.
-- SMS/notification parsing is rule-based and format-dependent; it cannot guarantee capture of every bank/payment provider message.
+- Payment-notification parsing is rule-based and format-dependent; it cannot guarantee capture of every bank/payment provider notification. The parser's legacy SMS-format tests do not mean the app reads SMS.
 
 A full status and prioritised roadmap is maintained in [Limitations and roadmap](docs/hackathon/13-limitations-and-roadmap.md).
 
