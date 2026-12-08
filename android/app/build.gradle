@@ -91,7 +91,7 @@ android {
 
 dependencies {
     // Backward-compatible predictive/system back handling for API 26 through API 36.
-    implementation "androidx.activity:activity:1.13.0"    implementation "com.google.firebase:firebase-firestore"
+    implementation "androidx.activity:activity:1.13.0"
 
     // Bundled ML Kit models: OCR is available immediately and runs without network access.
     implementation "com.google.mlkit:text-recognition:16.0.1"
