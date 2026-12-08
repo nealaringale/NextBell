@@ -270,6 +270,14 @@ public final class TimetableGridParser {
                         String subject = cleanText(raw);
                         if (subject.length() < 2 || isAdministrativeNoise(subject)) continue;
 
+                        // Never activate a cell that still contains multiple
+                        // group labels after OCR; that means the OCR engine
+                        // flattened parallel groups into one text line.
+                        if (hasMultipleGroupMarkers(subject)) {
+                            unresolvedBatch = true;
+                            continue;
+                        }
+
                         if (isBreakText(subject)) {
                             String breakKind = subject.toLowerCase(Locale.ENGLISH).contains("lunch")
                                     ? "LUNCH" : "SHORT_BREAK";
@@ -651,6 +659,27 @@ public final class TimetableGridParser {
     private static boolean isBreakText(String raw) {
         String text = raw.toLowerCase(Locale.ENGLISH);
         return text.contains("short break") || text.contains("lunch break");
+    }
+
+    private static boolean hasMultipleGroupMarkers(String raw) {
+        if (raw == null) return false;
+        Set<String> batchMarkers = new HashSet<>();
+        Matcher batches = BATCH_MARKER.matcher(raw);
+        while (batches.find()) {
+            batchMarkers.add(batches.group(1).replaceAll("\\s+", "")
+                    .toUpperCase(Locale.ENGLISH));
+        }
+        if (batchMarkers.size() > 1) return true;
+
+        Set<String> rollMarkers = new HashSet<>();
+        Matcher rolls = ROLL_RANGE.matcher(raw);
+        while (rolls.find()) {
+            String marker = rolls.group(1) != null
+                    ? "ROLL_" + rolls.group(1) + "_" + rolls.group(2)
+                    : "ROLL_" + rolls.group(3) + "_PLUS";
+            rollMarkers.add(marker);
+        }
+        return rollMarkers.size() > 1;
     }
 
     private static String extractBatchMarker(String raw) {
