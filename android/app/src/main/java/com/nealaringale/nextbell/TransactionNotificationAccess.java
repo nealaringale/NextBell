@@ -96,13 +96,14 @@ public final class TransactionNotificationAccess {
     }
 
     /**
-     * Content-first filter: app package names are hints, never a requirement.
-     * It inspects only enough in-memory preview text to decide whether this looks
-     * like an actual money movement; unrelated notifications are discarded.
+     * Requires an exact source package allowlist match before inspecting content.
+     * This guard lives here as well as in the listener so parser callers cannot
+     * accidentally bypass the package boundary.
      */
     public static boolean isLikelyFinancialNotification(
             String packageName, String title, String body
     ) {
+        if (!isSupportedPackage(packageName)) return false;
         String text = ((title == null ? "" : title) + " "
                 + (body == null ? "" : body)).toLowerCase(Locale.ENGLISH);
         if (text.trim().isEmpty()) return false;
@@ -133,8 +134,8 @@ public final class TransactionNotificationAccess {
                 + "idfc|federal|canara|pnb|union bank|yes bank).*(?:[-−]\\s*(?:₹|inr|rs\\.?)).*")
                 || text.matches("(?s).*(?:[-−]\\s*(?:₹|inr|rs\\.?)).*(?:bank|icici|hdfc|"
                 + "sbi|axis|kotak|idfc|federal|canara|pnb|union bank|yes bank).*");
-        // Generic SMS apps can carry bank card alerts. Require both card context
-        // and a money-movement verb so ordinary card-related chats are excluded.
+        // Require card context and a money-movement verb; exact package allowlisting
+        // has already excluded generic messaging and unrelated notification apps.
         boolean cardTransaction = text.contains("card")
                 && text.matches("(?s).*(?:charged|debited|spent|purchase|transaction|txn).*");
 
