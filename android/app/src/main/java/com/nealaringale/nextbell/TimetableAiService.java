@@ -176,7 +176,7 @@ public final class TimetableAiService {
                     return;
                 }
                 try {
-                    lines.addAll(recognizePage(recognizer, bitmap, 0,
+                    lines.addAll(recognizePage(recognizer, devanagariRecognizer, bitmap, 0,
                             bitmap.getWidth(), bitmap.getHeight()));
                 } finally {
                     bitmap.recycle();
@@ -194,8 +194,7 @@ public final class TimetableAiService {
             String detail = error.getMessage();
             String message = detail == null || detail.trim().isEmpty()
                     ? error.getClass().getSimpleName() : detail;
-            new Handler(Looper.getMainLooper()).post(() ->
-                    postError(callback, "On-device timetable reading failed: " + message));
+            postError(callback, "On-device timetable reading failed: " + message);
         } finally {
             if (recognizer != null) recognizer.close();
             if (devanagariRecognizer != null) devanagariRecognizer.close();
