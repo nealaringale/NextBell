@@ -2,131 +2,126 @@
 
 ## 1. Validation philosophy
 
-NextBell has automated tests for important data and parsing logic, plus CI workflows for Android compilation/lint and the browser production build. Those checks are necessary but not sufficient for broad release.
+NextBell separates automated test coverage, CI build evidence and physical-device/field validation. Passing one layer does not imply that another has passed.
 
-This document separates:
-- **automated coverage** — tests and CI commands present in the repository;
-- **build evidence** — jobs that completed successfully for a specific commit;
-- **manual/field validation** — physical-device and user workflow evidence that must be collected separately.
+- **Unit tests** validate deterministic domain logic and boundary behaviour.
+- **CI** validates the commands actually run for a specific commit.
+- **Device testing** validates Android OS behaviour, OEM restrictions, permissions, OCR and real interactions.
+- **Web testing** validates browser functionality, storage, accessibility and the public deployment.
 
-## 2. Android unit-test coverage
+## 2. Current Android unit-test inventory
 
-Current test classes include:
-
-| Test class | Main area covered |
+| Test class | Primary coverage |
 |---|---|
-| `AttendanceStoreTest` | Attendance persistence, duplicate meeting keys and target calculations |
-| `CollegeTimetableDataTest` | College catalogue, custom schedule profile, division/range validation and timetable routing |
-| `DyPatilTimetableDataTest` | DYPIT division/group routing and representative timetable data |
-| `ExpenseStoreTest` | Expense persistence, deduplication, category/budget/daily/weekly calculations |
-| `FirstYearTimetableDataTest` | NMIET first-year schedule and batch-related data |
-| `RecurringExpenseStoreTest` | Recurring-rule persistence and monthly generation |
-| `SmsTransactionParserTest` | Transaction parsing, debit/credit classification, merchant/date/balance handling and rejection of unrelated/pending messages |
-| `StudentPlannerStoreTest` | Assignment/exam/task storage and item operations |
-| `StudyCoachInputPolicyTest` | AI topic length/contact-data screening and prompt-mode construction |
-| `TimetableDataTest` | Timetable data and related domain calculations |
+| AttendanceStoreTest | Attendance persistence, duplicate meeting keys and target calculations |
+| CollegeTimetableDataTest | College catalog, profile routing, division/range validation |
+| DyPatilTimetableDataTest | DYPIT division/group routing and representative timetable data |
+| ExpenseStoreTest | Expense persistence, duplicate detection, category/budget/daily/weekly calculations |
+| FirstYearTimetableDataTest | NMIET first-year schedule and batch-related data |
+| LocalDataBackupTest | Portable/protected keys, malformed preference keys and backup safety rules |
+| PaymentAlertServiceTest | Notification payload bounds and package metadata bounds |
+| RecurringExpenseStoreTest | Recurring-rule persistence and monthly generation |
+| SmsTransactionParserTest | Legacy parser formats plus notification parsing, debit/credit, merchant/date/balance handling and rejection rules |
+| StudentPlannerStoreTest | Assignment/exam/task storage and item operations |
+| StudyCoachInputPolicyTest | Topic length/contact-data screening and prompt-mode construction |
+| TimetableDataTest | Timetable data and domain calculations |
+| TransactionNotificationAccessTest | Exact source allowlist and financial-content heuristics |
 
-The tests are deterministic JUnit tests under `android/app/src/test/`. The current tree does not include an Android instrumentation/UI test suite.
+Tests are deterministic JUnit tests under android/app/src/test. This branch does not currently contain a full Android instrumentation/UI test suite.
 
-## 3. Timetable-import test gap
+The legacy name SmsTransactionParserTest is historical parser coverage. It does not imply that the current Android app reads an SMS inbox or receives SMS broadcasts. The hackathon branch removed the SMS receiver and READ_SMS/RECEIVE_SMS manifest permissions.
 
-There is no dedicated `TimetableGridParserTest` using a labelled image/PDF fixture corpus in the current repository. Existing college/timetable tests validate schedule data and routing; they do not prove the visual OCR pipeline's accuracy.
+## 3. Timetable-import validation gap
 
-The following are still unverified by automated evidence:
-- OCR text accuracy on real-world timetables;
-- cell-boundary detection under image skew or compression;
-- exact row/column time attribution on every layout;
-- merged cells that span multiple time slots;
+There is no dedicated TimetableGridParserTest built around a labelled PDF/image fixture corpus. Existing timetable tests validate domain data and routing; they do not prove visual OCR accuracy.
+
+Not established by automated evidence:
+- OCR accuracy on representative real timetables;
+- cell-boundary detection under skew/compression;
+- exact row/column time attribution for every layout;
+- merged cells spanning multiple time slots;
 - parallel batch splitting across colleges;
-- Devanagari text recognition in full timetable extraction;
-- extraction performance/memory on low-end Android devices;
-- full import-preview-edit-activate UI behaviour across Android versions.
+- Devanagari recognition through complete timetable extraction;
+- memory/performance on lower-end Android devices;
+- full import-preview-edit-activate UI behaviour on multiple Android versions.
 
-No percentage accuracy claim is justified by the present test suite.
+No percentage accuracy claim is justified by the present suite.
 
 ## 4. Android CI
 
-Workflow: `.github/workflows/android.yml`
+Workflow: .github/workflows/android.yml.
 
-The current debug CI job:
-1. checks out the code;
+The debug job:
+1. checks out source;
 2. configures JDK 17;
 3. installs Android SDK Platforms 35/36 and Build Tools 36.0.0;
 4. configures Gradle 8.13;
-5. runs Android unit tests, debug lint and debug assembly;
-6. uploads student and Admin debug APK artifacts.
+5. runs app unit tests, debug lint and debug APK assembly;
+6. uploads Student and Admin debug APK artifacts.
 
-The workflow also has a separate release-AAB job for manually requested/tagged/Play Store release paths. That job requires the configured persistent upload-key secrets. It is not required for the hackathon debug validation.
+Release AAB production is a separate job for manual/tag/release events and requires persistent upload signing secrets. It is not required for routine hackathon debug validation.
 
 ## 5. Browser CI
 
-Workflow: `.github/workflows/web-local-check.yml`
+Workflow: .github/workflows/web-local-check.yml.
 
-The web check configures Node.js 22, runs `npm ci` and executes `npm run build`. This validates that the React/Vite prototype can be built from the locked package dependency tree.
+The job configures Node.js 22, installs locked dependencies through npm ci and runs npm run build. This validates the React/Vite bundle can be generated from the lockfile. It is not a browser interaction or accessibility test.
 
-The deployment workflow is separate from the local web build check.
+## 6. Pages deployment CI
 
-## 6. Recorded CI evidence at the documented source revision
+Workflow: .github/workflows/deploy.yml.
 
-At source commit `d950c73df01097b7e2f4a199d7816ad20c968f04` on `hackathon`, GitHub Actions reported:
-- Android workflow: completed successfully.
-- Browser local build workflow: completed successfully.
+The workflow builds the app, uploads the Pages artifact and invokes the Pages deploy action for non-PR runs. A successful build/artifact step is not a successful deployment. The public URL must be opened anonymously and exercised.
 
-This evidence applies to that source revision. After documentation changes, the newly triggered checks must be inspected again before the final submission snapshot is declared green.
+## 7. Manual test matrix
 
-## 7. Recommended manual test matrix
-
-| Test area | Test setup | Expected observation | Record as evidence |
+| Area | Setup/action | Expected result | Capture |
 |---|---|---|---|
-| First launch | Fresh install, no profile | Profile/college setup is reachable | Screenshot/video and device/API |
-| NMIET schedule | Choose a representative division and roll number | Only applicable built-in sessions appear | Profile and schedule capture |
-| DYPIT schedule | Choose a division and A1/A2 group | Selected group is used; no roll-range inference | Profile and schedule capture |
-| Custom timetable PDF | Clear, ruled, single-page PDF | Local extraction preview appears | Original input + preview + corrections |
-| Custom timetable image | Clear straight-on JPG/PNG/WEBP | OCR/parser reads supported grid | Original input + preview |
-| Parallel batches | Timetable with several group lanes | Correct group selection or safe rejection | Input, selector and result |
-| Invalid layout | Skewed/handwritten/borderless table | Error or correction path; no silent false activation | Failure message and recovery |
-| Activation gate | Leave verification unchecked | Activation remains disabled | Short screen recording |
-| Timetable consumers | Activate approved custom schedule | Home, Week, attendance, reminders and widget use it | Screenshots/alarms |
-| Attendance | Mark present/absent and reopen | Ledger persists; stats recalculate | Before/after screen |
-| Planner | Create due assignment and complete it | Item persists and reminder path is scheduled | Screenshots |
-| Money manual | Add expense, set daily limit/budget | Totals and controls update | Screenshots |
-| SMS parsing | Use controlled test alert with consent | Correct derived fields or safe rejection | Sanitised test message and outcome |
-| Notification parsing | Grant access and use supported test alert | Filter/parse result shown | Permission state and outcome |
-| Backup/restore | Export then restore test data | Values are restored within supported schema | Sanitised backup and result |
-| Offline Android | Airplane mode | Core local data screens remain usable | Device/video evidence |
-| Browser PWA | Open once, then disable network | Static shell reopens from service worker | Browser/device version and video |
-| Browser persistence | Add local data and reload | Browser-local records remain | Before/after screenshots |
+| First launch | Fresh install | Profile/setup route works | Device/API and recording |
+| NMIET/DYPIT | Select supported profile/batch | Applicable classes only | Profile and timetable |
+| PDF/image import | Clear printed source | Local editable preview | Fixture and corrections |
+| Parallel batches | Source with multiple batch lanes | Correct lane or safe rejection | Source/warning |
+| Activation gate | Do not confirm preview | Schedule cannot be activated | Recording |
+| Schedule consumers | Confirm custom schedule | Home, Week, attendance, reminders and widget agree | Screens |
+| Attendance | Mark class and reopen | Record persists and totals update | Before/after |
+| Planner | Create/complete deadline item | Reminder follows current item state | Screen/notification |
+| Manual money | Add income/expense and limit | Ledger and totals update | Screens |
+| Notification off | OS access on, app tracking off | No automatic insertion | Ledger comparison |
+| Notification on | Exact allowlisted source plus both consents | Supported alert may create one derived record | Synthetic alert |
+| Notification reject | Unknown source or non-financial text | Event ignored | Test/log |
+| Revoke/disable | Revoke OS permission or app toggle | Processing stops | State and ledger |
+| Backup | Export/restore valid and malformed fixtures | Valid portable data imports; unsafe values do not overwrite state | Sanitised JSON |
+| Offline Android | Airplane mode | Core local data remains available | Recording |
+| Browser storage | Add data and reload | Browser-local persistence works | Screens |
+| Browser offline | Load once, then disconnect | Static shell reopens where service worker is supported | Browser/version |
+| Accessibility | Keyboard and TalkBack | Controls reachable and named | Capture and checklist |
+| AI Study Coach | Consent/no-consent paths | No request before explicit consent | Redacted logs |
 
-## 8. Evidence handling
+For the full repeatable acceptance matrix, see [20 — QA and device test matrix](20-quality-assurance-and-device-test-matrix.md).
 
-For a judge-facing submission, capture evidence from the build actually submitted:
-- repository commit SHA;
-- GitHub Actions run URL and conclusion;
-- Android device model and Android version;
-- app build/version information;
-- original timetable fixture and redacted student details;
-- import preview and final approved result;
-- browser deployment URL and successful open;
-- known failed inputs and how the app handled them.
+## 8. Evidence at a source revision
 
-Do not use fabricated screenshots, invented measurements or unverified success claims.
+Do not keep a single old successful SHA in this document as timeless proof. For each candidate:
+- record commit SHA;
+- open Android run and verify test/lint/build jobs;
+- open browser run and verify npm ci/build;
+- open Pages run and verify both build and deploy jobs;
+- record artifact name/hash;
+- list manual tests run, device/API and result.
 
+The final submission must use evidence tied to its exact candidate commit.
 
-## 9. AI Study Coach validation
+## 9. Test fixtures and privacy
 
-The Android unit-test suite includes `StudyCoachInputPolicyTest`, which checks empty/oversized topic rejection, email/mobile/long-number pattern rejection, ordinary academic-topic acceptance, distinct explanation/plan/quiz prompt modes and the configured local daily usage threshold.
+Use synthetic student identifiers, synthetic merchant names and generated alert text. Redact screenshots/logs. Do not commit live banking notifications, real student profiles, personal schedules or exported backups.
 
-These tests do not validate model quality or Firebase networking. A live request requires a Firebase project, Google Services config, Gemini Developer API provider enabled and a valid App Check token.
+## 10. Known gaps
 
-Recommended live tests:
-- no Firebase config: Study Coach explains setup is missing; local features still work;
-- unregistered debug token: request is rejected safely;
-- registered debug token: request succeeds and only the entered topic is sent;
-- no consent checkbox: request is blocked;
-- email/mobile/long number: input is blocked before network use;
-- 1,201-character input: rejected;
-- repeated requests: the configured local courtesy limit is applied;
-- offline/provider error: the app remains usable and does not crash;
-- release build: Play Integrity attestation is used and no debug provider is packaged.
+- No labelled OCR corpus or accuracy report.
+- No full Android instrumentation suite.
+- No complete TalkBack/WCAG audit report.
+- No repeatable benchmark report for startup, OCR memory, battery or notification queue latency.
+- No broad physical-device/OEM matrix.
+- No formal penetration test.
 
-A successful Android build is not proof that the Firebase project or Gemini endpoint is live. Record the device, project configuration state and successful response when performing a live test.
+These gaps should be addressed with evidence before broad release, rather than represented as completed.
