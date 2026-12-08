@@ -94,7 +94,7 @@ export default function App() {
       const saved = localStorage.getItem('nextbell_theme');
       return saved !== null ? Number(saved) : 4;
     } catch {
-      return 0;
+      return 4;
     }
   });
 
