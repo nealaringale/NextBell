@@ -399,6 +399,9 @@ public final class TimetableAiService {
         result.put("division", division == null ? "" : division.trim());
         result.put("entries", entries);
         result.put("notes", notes);
+        result.put("batchSelector", studentBatch == null ? "" : studentBatch.trim());
+        result.put("requiresBatchSelection", false);
+        result.put("parser", "TEXT_POSITION_FALLBACK");
         return result;
     }
 
