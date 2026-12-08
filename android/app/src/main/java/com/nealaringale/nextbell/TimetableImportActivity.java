@@ -332,10 +332,12 @@ public final class TimetableImportActivity extends ComponentActivity {
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             row.setBackgroundColor(0xFF192433);
             int confidence = item.optInt("confidence", 70);
+            boolean manuallyAdded = "MANUAL".equalsIgnoreCase(item.optString("source", ""));
+            String confidenceLabel = manuallyAdded ? "MANUAL" : "AI " + confidence + "%";
             TextView heading = text(
                     item.optString("day") + "  ·  " + item.optString("start")
-                            + "–" + item.optString("end") + "  ·  AI " + confidence + "%",
-                    10, confidence < 70 ? 0xFFFFC27A : 0xFF8BEFC0, true);
+                            + "–" + item.optString("end") + "  ·  " + confidenceLabel,
+                    10, !manuallyAdded && confidence < 70 ? 0xFFFFC27A : 0xFF8BEFC0, true);
             row.addView(heading);
             TextView subject = text(item.optString("subject"), 13, 0xFFF5F8FC, true);
             subject.setPadding(0, dp(3), 0, 0);
@@ -453,6 +455,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                         entry.put("audience", "COMMON");
                         entry.put("kind", "CLASS");
                         entry.put("confidence", 100);
+                        entry.put("source", "MANUAL");
                         JSONArray entries = extracted.optJSONArray("entries");
                         entries.put(entry);
                         renderPreview();
