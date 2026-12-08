@@ -28,8 +28,8 @@ public final class TransactionNotificationListener extends NotificationListenerS
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
-        SmsTransactionService.recordListenerConnected(getSharedPreferences(
-                SmsTransactionService.PREFS_NAME, MODE_PRIVATE
+        PaymentAlertService.recordListenerConnected(getSharedPreferences(
+                PaymentAlertService.PREFS_NAME, MODE_PRIVATE
         ));
         try {
             StatusBarNotification[] active = getActiveNotifications();
@@ -44,8 +44,8 @@ public final class TransactionNotificationListener extends NotificationListenerS
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
-        SmsTransactionService.recordListenerDisconnected(getSharedPreferences(
-                SmsTransactionService.PREFS_NAME, MODE_PRIVATE
+        PaymentAlertService.recordListenerDisconnected(getSharedPreferences(
+                PaymentAlertService.PREFS_NAME, MODE_PRIVATE
         ));
         // Android documents this as the supported recovery path after disconnection.
         NotificationListenerService.requestRebind(
@@ -71,17 +71,17 @@ public final class TransactionNotificationListener extends NotificationListenerS
         if (getPackageName().equals(packageName)) return;
 
         SharedPreferences preferences = getSharedPreferences(
-                SmsTransactionService.PREFS_NAME, MODE_PRIVATE
+                PaymentAlertService.PREFS_NAME, MODE_PRIVATE
         );
-        if (!SmsTransactionService.isEnabled(preferences)
+        if (!PaymentAlertService.isEnabled(preferences)
                 || !TransactionNotificationAccess.hasAccess(this)) return;
 
         // Count callbacks before filtering so diagnostics can identify OEM delivery failures.
-        SmsTransactionService.recordNotificationCallback(preferences, packageName);
+        PaymentAlertService.recordNotificationCallback(preferences, packageName);
         Notification notification = sbn.getNotification();
         Bundle extras = notification.extras;
         if (extras == null) {
-            SmsTransactionService.recordNotificationCallbackIgnored(
+            PaymentAlertService.recordNotificationCallbackIgnored(
                     preferences, "Notification arrived without readable extras"
             );
             return;
@@ -90,20 +90,20 @@ public final class TransactionNotificationListener extends NotificationListenerS
         String title = value(extras.getCharSequence(Notification.EXTRA_TITLE));
         String body = collectBody(notification, extras);
         if (title.isEmpty() && body.isEmpty()) {
-            SmsTransactionService.recordNotificationCallbackIgnored(
+            PaymentAlertService.recordNotificationCallbackIgnored(
                     preferences, "Notification callback had no readable title or text"
             );
             return;
         }
         if (!TransactionNotificationAccess.isLikelyFinancialNotification(
                 packageName, title, body)) {
-            SmsTransactionService.recordNotificationCallbackIgnored(
+            PaymentAlertService.recordNotificationCallbackIgnored(
                     preferences, "Notification received but filtered as non-financial"
             );
             return;
         }
 
-        SmsTransactionService.recordNotificationSeen(preferences, packageName);
+        PaymentAlertService.recordNotificationSeen(preferences, packageName);
         long postedAt = sbn.getPostTime() > 0L ? sbn.getPostTime() : System.currentTimeMillis();
         LocalDate receivedDate = Instant.ofEpochMilli(postedAt).atZone(INDIA).toLocalDate();
 
@@ -115,21 +115,21 @@ public final class TransactionNotificationListener extends NotificationListenerS
             WORKER.execute(() -> {
                 try {
                     SharedPreferences current = getSharedPreferences(
-                            SmsTransactionService.PREFS_NAME, MODE_PRIVATE
+                            PaymentAlertService.PREFS_NAME, MODE_PRIVATE
                     );
-                    if (!SmsTransactionService.isEnabled(current)
+                    if (!PaymentAlertService.isEnabled(current)
                             || !TransactionNotificationAccess.hasAccess(this)) return;
-                    boolean imported = SmsTransactionService.processNotification(
+                    boolean imported = PaymentAlertService.processNotification(
                             current, capturedPackage, capturedTitle, capturedBody,
                             receivedDate, capturedPostedAt
                     );
                     if (imported) ExpenseDailyAlertReceiver.maybeNotifyNow(this);
                 } catch (RuntimeException error) {
-                    SmsTransactionService.recordNotificationProcessingError(
-                            getSharedPreferences(SmsTransactionService.PREFS_NAME, MODE_PRIVATE), error
+                    PaymentAlertService.recordNotificationProcessingError(
+                            getSharedPreferences(PaymentAlertService.PREFS_NAME, MODE_PRIVATE), error
                     );
                 } finally {
-                    Intent processed = new Intent(SmsTransactionService.ACTION_NOTIFICATION_PROCESSED);
+                    Intent processed = new Intent(PaymentAlertService.ACTION_NOTIFICATION_PROCESSED);
                     processed.setPackage(getPackageName());
                     sendBroadcast(processed);
                 }
