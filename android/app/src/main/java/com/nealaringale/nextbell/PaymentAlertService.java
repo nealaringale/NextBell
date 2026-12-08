@@ -120,12 +120,12 @@ public final class PaymentAlertService {
             return false;
         }
 
-        SmsTransactionParser.ParsedTransaction parsed =
-                SmsTransactionParser.parseNotification(
+        PaymentTransactionParser.ParsedTransaction parsed =
+                PaymentTransactionParser.parseNotification(
                         packageName, title, body, receivedDate, eventTimestampMillis
                 );
         if (parsed == null) {
-            String reason = SmsTransactionParser.notificationFailureReason(
+            String reason = PaymentTransactionParser.notificationFailureReason(
                     packageName, title, body, receivedDate
             );
             preferences.edit()
@@ -155,7 +155,7 @@ public final class PaymentAlertService {
         long importedCount = preferences.getLong(KEY_NOTIFICATION_IMPORTED_COUNT, 0L) + 1L;
         String amountText = BigDecimal.valueOf(parsed.amountPaise, 2)
                 .stripTrailingZeros().toPlainString();
-        String directionText = SmsTransactionParser.CREDIT.equals(parsed.direction)
+        String directionText = PaymentTransactionParser.CREDIT.equals(parsed.direction)
                 ? "credit" : "debit";
         preferences.edit()
                 .putString(KEY_LAST_NOTIFICATION_RESULT,
@@ -207,11 +207,11 @@ public final class PaymentAlertService {
 
     private static ExpenseStore.Expense toExpense(
             SharedPreferences preferences,
-            SmsTransactionParser.ParsedTransaction parsed,
+            PaymentTransactionParser.ParsedTransaction parsed,
             long id
     ) {
         String category = parsed.category;
-        if (SmsTransactionParser.DEBIT.equals(parsed.direction)) {
+        if (PaymentTransactionParser.DEBIT.equals(parsed.direction)) {
             String learned = ExpenseStore.learnedMerchantCategory(preferences, parsed.merchant);
             if (!learned.isEmpty()) category = learned;
         }
