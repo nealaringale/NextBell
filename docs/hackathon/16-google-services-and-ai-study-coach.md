@@ -21,7 +21,7 @@ The Study screen opens a dedicated AI Study Coach screen with three modes:
 2. **Build a study plan** — a five-day schedule of small study sessions, active recall, practice and a self-check.
 3. **Practice quiz** — five progressive questions followed by a separate answer key with explanations.
 
-The student enters the topic. The app does not automatically attach their timetable, profile, roll number, college, attendance, tasks, SMS, notification contents, merchants or expenses.
+The student enters the topic. The app does not automatically attach their timetable, profile, roll number, college, attendance, tasks, payment notification previews, merchants or expenses.
 
 ## 3. Provider and model selection
 
