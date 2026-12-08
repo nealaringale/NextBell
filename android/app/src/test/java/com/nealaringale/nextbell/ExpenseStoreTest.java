@@ -68,7 +68,7 @@ public class ExpenseStoreTest {
         ExpenseStore.Expense debit = expense(1, date, 500);
         ExpenseStore.Expense credit = new ExpenseStore.Expense(
                 2, 700, date, "Income & Refunds", "", "UPI", "Refund",
-                "SMS", 0.9f, "fingerprint", SmsTransactionParser.CREDIT, 20_000L
+                "SMS", 0.9f, "fingerprint", PaymentTransactionParser.CREDIT, 20_000L
         );
         List<ExpenseStore.Expense> transactions = Arrays.asList(debit, credit);
 
@@ -160,7 +160,7 @@ public class ExpenseStoreTest {
         ExpenseStore.Expense oppositeDirection = new ExpenseStore.Expense(
                 3, 10_000L, date, "Income & Refunds", "", "UPI",
                 "Cafe", "NOTIFICATION", 0.9f, "credit",
-                SmsTransactionParser.CREDIT, -1L, "", "0702", 1_794_000_020_000L
+                PaymentTransactionParser.CREDIT, -1L, "", "0702", 1_794_000_020_000L
         );
         ExpenseStore.Expense noTimestamp = transaction(
                 4, date, 10_000L, "Cafe", "untimed", "", "0702", 0L
@@ -177,7 +177,7 @@ public class ExpenseStoreTest {
     ) {
         return new ExpenseStore.Expense(
                 id, amountPaise, date, "Food & Drinks", "", "UPI",
-                merchant, "SMS", 0.92f, fingerprint, SmsTransactionParser.DEBIT, -1L,
+                merchant, "SMS", 0.92f, fingerprint, PaymentTransactionParser.DEBIT, -1L,
                 referenceId, accountSuffix, eventTimestampMillis
         );
     }
