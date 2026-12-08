@@ -21,7 +21,13 @@ public final class CollegeScheduleData {
 
     private CollegeScheduleData() {}
 
-    public static String[] days(String collegeId) { return WEEKDAYS.clone(); }
+    public static String[] days(String collegeId) {
+        if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId))) {
+            return new String[]{"Monday", "Tuesday", "Wednesday", "Thursday",
+                    "Friday", "Saturday", "Sunday"};
+        }
+        return WEEKDAYS.clone();
+    }
 
     public static String[] divisions(String collegeId) {
         if (CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId))) {
