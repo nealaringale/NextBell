@@ -194,6 +194,12 @@ public final class TimetableImportActivity extends ComponentActivity {
         notesLabel = text("", 10, 0xFFFFC27A, false);
         notesLabel.setPadding(0, dp(4), 0, dp(8));
         reviewCard.addView(notesLabel);
+        TextView addMissing = button("＋  ADD MISSING CLASS", false);
+        addMissing.setOnClickListener(v -> addEntryManually());
+        LinearLayout.LayoutParams addMissingParams = new LinearLayout.LayoutParams(-1, dp(44));
+        addMissingParams.setMargins(0, dp(6), 0, dp(10));
+        reviewCard.addView(addMissing, addMissingParams);
+
         previewList = new LinearLayout(this);
         previewList.setOrientation(LinearLayout.VERTICAL);
         reviewCard.addView(previewList);
@@ -325,10 +331,11 @@ public final class TimetableImportActivity extends ComponentActivity {
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             row.setBackgroundColor(0xFF192433);
+            int confidence = item.optInt("confidence", 70);
             TextView heading = text(
                     item.optString("day") + "  ·  " + item.optString("start")
-                            + "–" + item.optString("end"),
-                    10, 0xFF8BEFC0, true);
+                            + "–" + item.optString("end") + "  ·  AI " + confidence + "%",
+                    10, confidence < 70 ? 0xFFFFC27A : 0xFF8BEFC0, true);
             row.addView(heading);
             TextView subject = text(item.optString("subject"), 13, 0xFFF5F8FC, true);
             subject.setPadding(0, dp(3), 0, 0);
@@ -386,6 +393,76 @@ public final class TimetableImportActivity extends ComponentActivity {
                 }
             }
         }
+    }
+
+    private void addEntryManually() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+
+        String[] hints = {"Day (e.g. Monday)", "Start time (HH:mm)", "End time (HH:mm)",
+                "Subject", "Faculty / teacher (optional)", "Room / venue (optional)"};
+        EditText[] inputs = new EditText[hints.length];
+        for (int i = 0; i < hints.length; i++) {
+            inputs[i] = field(hints[i]);
+            form.addView(inputs[i]);
+            if (i > 0) {
+                LinearLayout.LayoutParams params =
+                        (LinearLayout.LayoutParams) inputs[i].getLayoutParams();
+                params.topMargin = dp(7);
+                inputs[i].setLayoutParams(params);
+            }
+        }
+        inputs[0].setText("Monday");
+        inputs[1].setText("09:00");
+        inputs[2].setText("10:00");
+
+        new AlertDialog.Builder(this)
+                .setTitle("Add missing timetable entry")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add entry", (dialog, which) -> {
+                    String day = canonicalDay(inputs[0].getText().toString());
+                    String start = inputs[1].getText().toString().trim();
+                    String end = inputs[2].getText().toString().trim();
+                    String subject = inputs[3].getText().toString().trim();
+                    if (day.isEmpty() || subject.isEmpty()) {
+                        Toast.makeText(this, "A valid day and subject are required.",
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    try {
+                        LocalTime parsedStart = LocalTime.parse(
+                                start, DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH));
+                        LocalTime parsedEnd = LocalTime.parse(
+                                end, DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH));
+                        if (!parsedEnd.isAfter(parsedStart)) {
+                            Toast.makeText(this, "End time must be after start time.",
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        JSONObject entry = new JSONObject();
+                        entry.put("day", day);
+                        entry.put("start", start);
+                        entry.put("end", end);
+                        entry.put("subject", subject);
+                        entry.put("code", "");
+                        entry.put("teacher", inputs[4].getText().toString().trim());
+                        entry.put("room", inputs[5].getText().toString().trim());
+                        entry.put("batch", batchInput.getText().toString().trim());
+                        entry.put("audience", "COMMON");
+                        entry.put("kind", "CLASS");
+                        entry.put("confidence", 100);
+                        JSONArray entries = extracted.optJSONArray("entries");
+                        entries.put(entry);
+                        renderPreview();
+                        activateButton.setEnabled(true);
+                    } catch (Exception invalidTime) {
+                        Toast.makeText(this, "Use 24-hour HH:mm times, such as 08:30.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
     }
 
     private void editEntry(int index) {
