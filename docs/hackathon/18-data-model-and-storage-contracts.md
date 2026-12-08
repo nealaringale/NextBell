@@ -106,7 +106,7 @@ Notification previews may omit fields, repeat text or change format. The source 
 Portable values are selected through LocalDataBackup.isPortablePreferenceKey. Protected keys include payment-notification opt-in, listener/diagnostic state, Study Coach usage state, App Check state and Firebase runtime keys. Historical schema-v1 backups may include protected keys; the reader ignores those after validating that each key is well formed.
 
 ### Restore behaviour
-Restore validates the document and merges portable keys over the existing preference store. It does not clear all preferences. It removes the legacy SMS tracking opt-in key and sets current payment-notification tracking to false. Android notification access is a system setting and is never granted by backup import.
+Restore validates the document and merges portable keys over the existing preference store. It does not clear all preferences. It removes the previous-version SMS tracking preference and sets current payment-notification tracking to false. Android notification access is a system setting and is never granted by backup import.
 
 ### Security properties
 - Input size and entry count are bounded.
