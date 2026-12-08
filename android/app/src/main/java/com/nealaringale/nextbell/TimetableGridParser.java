@@ -619,16 +619,20 @@ public final class TimetableGridParser {
     private static boolean isVerticalBreakNoise(List<String> lines, int cellWidth) {
         if (cellWidth > 135 || lines == null || lines.isEmpty()) return false;
         int letterCount = 0;
+        StringBuilder compact = new StringBuilder();
         int substantialLines = 0;
         for (String line : lines) {
             String value = cleanText(line);
-            int letters = value.replaceAll("[^A-Za-z]", "").length();
-            letterCount += letters;
+            String letters = value.replaceAll("[^A-Za-z]", "");
+            letterCount += letters.length();
+            compact.append(letters.toLowerCase(Locale.ENGLISH));
             if (value.length() > 3) substantialLines++;
         }
         // Narrow columns contain vertically printed "Short Break" / "Lunch
         // Break". Their OCR fragments are isolated letters, not course names.
-        return substantialLines == 0 && letterCount <= 5;
+        String joined = compact.toString();
+        return joined.contains("lunch") || joined.contains("shortbreak")
+                || (substantialLines == 0 && letterCount <= 5);
     }
 
     private static boolean isAdministrativeNoise(String raw) {
