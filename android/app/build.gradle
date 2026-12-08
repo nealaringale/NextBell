@@ -2,12 +2,6 @@ plugins {
     id "com.android.application"
 }
 
-// Firebase configuration is deliberately local to this app module. The build
-// remains reproducible in CI without a private project's google-services.json.
-if (file("google-services.json").exists()) {
-    apply plugin: "com.google.gms.google-services"
-}
-
 def stableStorePath = System.getenv("NEXTBELL_KEYSTORE_PATH")
 def stableStorePassword = System.getenv("NEXTBELL_KEYSTORE_PASSWORD")
 def stableKeyAlias = System.getenv("NEXTBELL_KEY_ALIAS")
@@ -97,15 +91,11 @@ android {
 
 dependencies {
     // Backward-compatible predictive/system back handling for API 26 through API 36.
-    implementation "androidx.activity:activity:1.13.0"
+    implementation "androidx.activity:activity:1.13.0"    implementation "com.google.firebase:firebase-firestore"
 
-    implementation platform("com.google.firebase:firebase-bom:35.2.0")
-    implementation "com.google.firebase:firebase-auth"
-    implementation "com.google.firebase:firebase-ai"
-    implementation "com.google.firebase:firebase-appcheck-playintegrity"
-    debugImplementation "com.google.firebase:firebase-appcheck-debug"
-    implementation "com.google.guava:guava:31.0.1-android"
-    implementation "com.google.firebase:firebase-firestore"
+    // Bundled ML Kit models: OCR is available immediately and runs without network access.
+    implementation "com.google.mlkit:text-recognition:16.0.1"
+    implementation "com.google.mlkit:text-recognition-devanagari:16.0.1"
 
     testImplementation "junit:junit:4.13.2"
 }
