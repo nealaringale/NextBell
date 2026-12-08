@@ -161,49 +161,53 @@ public final class TimetableGridParser {
         if (yRules.size() < 5) return null;
 
         int headerRuleIndex = -1;
+        int headerBottomIndex = -1;
         List<Slot> slots = null;
         int bestHeaderScore = 0;
         int slotCount = xRules.size() - 2;
         if (slotCount < 3) return null;
 
-        // Find the short row containing the period labels. Other nearby rows
-        // (revision/date/class labels) are rejected because their cells do not
-        // contain enough valid time ranges.
+        // OCR can create a false horizontal "rule" across the header text.
+        // Search short bands across several consecutive detected rules instead
+        // of assuming every neighbouring pair is a real table row.
         for (int i = 0; i < yRules.size() - 1; i++) {
             int top = yRules.get(i);
-            int bottom = yRules.get(i + 1);
-            int rowHeight = bottom - top;
-            if (rowHeight < 18 || rowHeight > 85) continue;
             if (top < bitmap.getHeight() * 0.10f
                     || top > bitmap.getHeight() * 0.48f) continue;
+            for (int j = i + 1; j < yRules.size(); j++) {
+                int bottom = yRules.get(j);
+                int rowHeight = bottom - top;
+                if (rowHeight > 85) break;
+                if (rowHeight < 24) continue;
 
-            List<Slot> candidate = new ArrayList<>();
-            int score = 0;
-            for (int column = 1; column < xRules.size() - 1; column++) {
-                int left = xRules.get(column);
-                int right = xRules.get(column + 1);
-                String headerText = readCrop(recognizer, bitmap,
-                        left + 2, top + 2, right - 2, bottom - 2);
-                Slot parsed = parseTimeRange(headerText, left, right);
-                if (parsed != null) {
-                    candidate.add(parsed);
-                    score++;
-                } else {
-                    candidate.add(null);
+                List<Slot> candidate = new ArrayList<>();
+                int score = 0;
+                for (int column = 1; column < xRules.size() - 1; column++) {
+                    int left = xRules.get(column);
+                    int right = xRules.get(column + 1);
+                    String headerText = readCrop(recognizer, bitmap,
+                            left + 2, top + 2, right - 2, bottom - 2);
+                    Slot parsed = parseTimeRange(headerText, left, right);
+                    if (parsed != null) {
+                        candidate.add(parsed);
+                        score++;
+                    } else {
+                        candidate.add(null);
+                    }
+                }
+                if (score == slotCount && score > bestHeaderScore) {
+                    headerRuleIndex = i;
+                    headerBottomIndex = j;
+                    slots = candidate;
+                    bestHeaderScore = score;
                 }
             }
-            int required = slotCount;
-            if (score == required && score > bestHeaderScore) {
-                headerRuleIndex = i;
-                slots = candidate;
-                bestHeaderScore = score;
-            }
         }
-        if (headerRuleIndex < 0 || slots == null) return null;
+        if (headerRuleIndex < 0 || headerBottomIndex < 0 || slots == null) return null;
 
-        int headerBottom = yRules.get(headerRuleIndex + 1);
+        int headerBottom = yRules.get(headerBottomIndex);
         List<DayRow> dayRows = new ArrayList<>();
-        for (int i = headerRuleIndex + 1; i < yRules.size() - 1; i++) {
+        for (int i = headerBottomIndex; i < yRules.size() - 1; i++) {
             int top = yRules.get(i);
             int bottom = yRules.get(i + 1);
             if (top < headerBottom || bottom - top < 25 || bottom - top > 170) continue;
@@ -377,7 +381,8 @@ public final class TimetableGridParser {
         int from = Math.max(0, top + 4);
         int to = Math.min(pixels.height, bottom - 4);
         if (to <= from) return false;
-        int count = 0;
+        int longest = 0;
+        int current = 0;
         for (int y = from; y < to; y++) {
             boolean dark = false;
             for (int offset = -1; offset <= 1; offset++) {
@@ -388,9 +393,16 @@ public final class TimetableGridParser {
                     break;
                 }
             }
-            if (dark) count++;
+            if (dark) {
+                current++;
+                if (current > longest) longest = current;
+            } else {
+                current = 0;
+            }
         }
-        return count >= Math.max(8, Math.round((to - from) * 0.14f));
+        // Printed borders form one long connected stroke; text glyphs merely
+        // cross the x-position for a few pixels and must not split a merged cell.
+        return longest >= Math.max(16, Math.round((to - from) * 0.35f));
     }
 
     private static List<TextCell> findHorizontalSubCells(
