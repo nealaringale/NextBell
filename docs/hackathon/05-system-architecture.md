@@ -155,7 +155,7 @@ flowchart LR
     Consent -->|Yes| Filter --> Service --> Parser --> Dedup --> Store
 ```
 
-The listener can see notification previews after the student grants the OS-level notification-listener permission. The app applies a second opt-in, filters candidate events, processes the preview in memory and stores only derived transaction fields plus a duplicate fingerprint. It does not read the SMS inbox, receive SMS broadcasts or connect to bank account APIs. The parser class retains legacy SMS-format parsing fixtures, but those are not wired to Android SMS permissions or receivers.
+The listener can see notification previews after the student grants the OS-level notification-listener permission. The app applies a second opt-in, filters candidate events, processes the preview in memory and stores only derived transaction fields plus a duplicate fingerprint. It does not read an SMS inbox, receive SMS broadcasts or connect to bank account APIs. PaymentTransactionParser also retains bank-alert text-format fixtures for regression coverage; the parser has no Android SMS platform integration.
 
 ### 3.7 Android platform integrations
 
