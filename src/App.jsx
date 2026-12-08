@@ -92,7 +92,7 @@ export default function App() {
   const [themeIndex, setThemeIndex] = useState(() => {
     try {
       const saved = localStorage.getItem('nextbell_theme');
-      return saved !== null ? Number(saved) : 0;
+      return saved !== null ? Number(saved) : 4;
     } catch {
       return 0;
     }
@@ -557,8 +557,9 @@ export default function App() {
   const handleResetDemoData = () => {
     if (confirm('Reset all data to default demo state? This replaces your current local changes.')) {
       setProfile(DEFAULT_PROFILE);
-      setThemeIndex(0);
+      setThemeIndex(4);
       setAttendance(INITIAL_ATTENDANCE);
+      setRecurringExpenses([]);
       setTasks(INITIAL_TASKS);
       setExpenses(INITIAL_EXPENSES);
       setDailyLimitPaise(50000);
@@ -579,22 +580,23 @@ export default function App() {
       {/* Sidebar Desktop */}
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">⌁</div>
+          <div className="brand-mark">N</div>
           <div>
             <div className="brand-name">NextBell</div>
-            <div className="brand-sub">STUDENT COMMAND CENTER</div>
+            <div className="brand-sub">YOUR STUDENT WORKSPACE</div>
           </div>
         </div>
 
+        <div className="nav-caption">WORKSPACE</div>
         <nav className="nav-list" aria-label="Main Navigation">
           {[
-            ['Today', '◷', 'Live Schedule'],
-            ['Week', '▦', 'Full Timetable'],
-            ['Attendance', '✓', 'Bunk Target'],
-            ['Planner', '✦', 'Tasks & Exams'],
-            ['Money', '₹', 'Student Expenses'],
-            ['Guide', '⌖', 'Campus Rooms'],
-            ['Settings', '⚙', 'Theme & Backup'],
+            ['Today', '◷', 'Daily overview'],
+            ['Week', '▦', 'Your timetable'],
+            ['Attendance', '✓', 'Track your classes'],
+            ['Planner', '✦', 'Tasks & deadlines'],
+            ['Money', '₹', 'Student spending'],
+            ['Guide', '⌖', 'Campus directory'],
+            ['Settings', '⚙', 'Profile & backup'],
           ].map(([tab, icon, desc]) => (
             <button
               key={tab}
@@ -611,6 +613,14 @@ export default function App() {
             </button>
           ))}
         </nav>
+
+        <div className="local-status-card" aria-label="Data stays on this device">
+          <span className="local-status-icon">✓</span>
+          <div>
+            <strong>Private by design</strong>
+            <span>Your data stays on this device</span>
+          </div>
+        </div>
 
         {/* Companion Android App Download Banner */}
         <a
@@ -661,13 +671,26 @@ export default function App() {
         <header className="topbar">
           <div>
             <div className="eyebrow">
-              {profile.college} · {profile.year} · {profile.division} DIVISION
+              <span className="eyebrow-dot" />
+              {profile.college} · {profile.year} · DIVISION {profile.division}
             </div>
             <h1>{activeTab === 'Today' ? selectedDay : activeTab}</h1>
-            <p className="topbar-subtitle">Your schedule, study goals and student life — in one place.</p>
+            <p className="topbar-subtitle">
+              {activeTab === 'Today' && 'A clear view of your classes, priorities and the rest of your day.'}
+              {activeTab === 'Week' && 'Plan the week ahead and see where every class takes you.'}
+              {activeTab === 'Attendance' && 'Know exactly where you stand and what you need to stay on target.'}
+              {activeTab === 'Planner' && 'Keep assignments, exams and study sessions moving forward.'}
+              {activeTab === 'Money' && 'Understand your spending and make your student budget go further.'}
+              {activeTab === 'Guide' && 'Find the rooms and spaces you need around campus.'}
+              {activeTab === 'Settings' && 'Manage your profile, appearance and local backups.'}
+            </p>
           </div>
 
           <div className="topbar-right">
+            <div className="workspace-status" title="NextBell stores your records locally in this browser">
+              <span className="workspace-status-dot" />
+              LOCAL & PRIVATE
+            </div>
             {/* Live Clock IST */}
             <div className="clock-chip" title="Indian Standard Time">
               <span className="pulse-dot" />
@@ -682,6 +705,22 @@ export default function App() {
             >
               <b>Batch {studentBatch}</b>
               <span>({rollRangeForBatch(studentBatch)})</span>
+            </div>
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="topbar-action"
+                onClick={() => taskDialogRef.current?.showModal()}
+              >
+                <span>＋</span> Task
+              </button>
+              <button
+                type="button"
+                className="topbar-action primary"
+                onClick={() => expenseDialogRef.current?.showModal()}
+              >
+                <span>＋</span> Expense
+              </button>
             </div>
           </div>
         </header>
@@ -1232,7 +1271,7 @@ export default function App() {
         {activeTab === 'Guide' && (
           <div className="tab-pane">
             <p className="section-desc">
-              Classrooms, drawing halls, and laboratories for FE Division B at NMIET campus.
+              A quick reference for the classrooms, drawing halls and laboratories in your campus directory.
             </p>
 
             <div className="guide-grid">
@@ -1337,8 +1376,8 @@ export default function App() {
 
         {/* Global Footer */}
         <footer>
-          <span>NextBell v0.5.0 · College Day, Under Control</span>
-          <span>FE Div B · W.E.F. 16 Sep 2026 Revision 00</span>
+          <span><b>NextBell</b> · Your student day, in sync with you.</span>
+          <span><span className="footer-lock">✓</span> Offline-first · Private local workspace</span>
         </footer>
       </main>
 
