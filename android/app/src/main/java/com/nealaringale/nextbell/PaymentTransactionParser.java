@@ -9,13 +9,15 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Parses a narrow set of bank transaction alerts without retaining the message text. */
+/**
+ * Parses supported bank/payment alert text into derived ledger fields.
+ * This class has no Android SMS inbox, broadcast receiver or permission code.
+ */
 public final class PaymentTransactionParser {
     private static final Pattern AMOUNT = Pattern.compile(
             "(?i)(?:₹|\\bINR\\b|\\bRs\\.?\\s*)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)"
     );
-    // Truecaller and some bank notification templates render the amount as "- Rs1.00"
-    // and omit the underlying SMS text from the standard notification extras.
+    // Some bank/payment notification previews render the amount as "- Rs1.00".
     private static final Pattern SIGNED_DEBIT_AMOUNT = Pattern.compile(
             "(?i)(?:^|[\\s(])[-−]\\s*(?:₹|\\bINR\\b|\\bRs\\.?\\s*)\\s*"
                     + "([0-9][0-9,]*(?:\\.[0-9]{1,2})?)"
