@@ -18,6 +18,7 @@ NextBell/
 │   │   ├── deploy.yml
 │   │   ├── publish-student-apk.yml
 │   │   └── web-local-check.yml
+│   ├── dependabot.yml
 │   ├── PLAY_STORE_RELEASE.md
 │   └── STABLE_SIGNING_SETUP.md
 │
@@ -73,6 +74,9 @@ NextBell/
 │   │           ├── DyPatilTimetableDataTest.java
 │   │           ├── ExpenseStoreTest.java
 │   │           ├── FirstYearTimetableDataTest.java
+│   │           ├── LocalDataBackupTest.java
+│   │           ├── PaymentAlertServiceTest.java
+│   │           ├── TransactionNotificationAccessTest.java
 │   │           ├── RecurringExpenseStoreTest.java
 │   │           ├── SmsTransactionParserTest.java
 │   │           ├── StudentPlannerStoreTest.java
@@ -146,8 +150,8 @@ The tree above is a functional map, not a complete listing of every drawable/tes
 | `StudentPlannerStore.java` | Assignment/exam/task records |
 | `ExpenseStore.java` | Expense/income ledger and spending controls |
 | `RecurringExpenseStore.java` | Recurring transaction rules |
-| `SmsTransactionParser.java` | Rule-based transaction extraction |
-| `SmsTransactionService.java` | SMS/notification/inbox processing and deduplication path |
+| `SmsTransactionParser.java` | Rule-based notification extraction plus legacy parser regression formats; not connected to Android SMS inbox/receiver APIs |
+| `PaymentAlertService.java` | Notification preview validation, parsing handoff, deduplication and derived expense insertion |
 | `NotificationScheduler.java` and receivers | Class/planner/money reminder scheduling and delivery |
 | `NextClassWidgetProvider.java` | Android home-screen widget |
 | `LocalDataBackup.java` | JSON export/restore |
