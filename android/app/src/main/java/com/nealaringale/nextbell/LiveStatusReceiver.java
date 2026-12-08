@@ -59,7 +59,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         String todayName = CollegeScheduleData.dayName(today);
         if (!todayName.isEmpty()) {
             List<TimetableData.ClassItem> entries =
-                    CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, today);
+                    TimetableRepository.forDate(context, collegeId, division, roll, practicalGroup, today);
 
             for (TimetableData.ClassItem item : entries) {
                 if (!item.isAcademic()) continue;
@@ -86,7 +86,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
                 if (day.isEmpty()) continue;
 
                 List<TimetableData.ClassItem> entries =
-                        CollegeScheduleData.forDate(collegeId, division, roll, practicalGroup, date);
+                        TimetableRepository.forDate(context, collegeId, division, roll, practicalGroup, date);
 
                 for (TimetableData.ClassItem item : entries) {
                     if (item.isAcademic()) {
