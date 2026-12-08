@@ -24,6 +24,8 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -415,25 +417,53 @@ public final class TimetableImportActivity extends ComponentActivity {
                 .setView(form)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save changes", (dialog, which) -> {
+                    String day = canonicalDay(inputs[0].getText().toString());
+                    String start = inputs[1].getText().toString().trim();
+                    String end = inputs[2].getText().toString().trim();
+                    String subject = inputs[3].getText().toString().trim();
+                    if (day.isEmpty()) {
+                        inputs[0].setError("Enter a weekday such as Monday.");
+                        return;
+                    }
+                    if (subject.isEmpty()) {
+                        inputs[3].setError("Subject is required.");
+                        return;
+                    }
                     try {
-                        for (int i = 0; i < keys.length; i++) {
-                            item.put(keys[i], inputs[i].getText().toString().trim());
-                        }
-                        String day = inputs[0].getText().toString().trim();
-                        String start = inputs[1].getText().toString().trim();
-                        String end = inputs[2].getText().toString().trim();
-                        if (day.isEmpty() || start.isEmpty() || end.isEmpty()
-                                || inputs[3].getText().toString().trim().isEmpty()) {
-                            Toast.makeText(this, "Day, time and subject are required.",
-                                    Toast.LENGTH_SHORT).show();
+                        LocalTime parsedStart = LocalTime.parse(
+                                start, DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH));
+                        LocalTime parsedEnd = LocalTime.parse(
+                                end, DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH));
+                        if (!parsedEnd.isAfter(parsedStart)) {
+                            inputs[2].setError("End time must be after start time.");
                             return;
                         }
+                        item.put("day", day);
+                        item.put("start", start);
+                        item.put("end", end);
+                        item.put("subject", subject);
+                        item.put("teacher", inputs[4].getText().toString().trim());
+                        item.put("room", inputs[5].getText().toString().trim());
                         renderPreview();
-                    } catch (JSONException e) {
-                        Toast.makeText(this, "Could not update this entry.", Toast.LENGTH_SHORT).show();
+                    } catch (Exception invalidTime) {
+                        inputs[1].setError("Use 24-hour HH:mm format, for example 08:30.");
                     }
                 })
                 .show();
+    }
+
+    private String canonicalDay(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim().toLowerCase(Locale.ENGLISH);
+        String[] days = {"Monday", "Tuesday", "Wednesday", "Thursday",
+                "Friday", "Saturday", "Sunday"};
+        for (String day : days) {
+            if (day.toLowerCase(Locale.ENGLISH).equals(value)
+                    || day.toLowerCase(Locale.ENGLISH).startsWith(value) && value.length() >= 3) {
+                return day;
+            }
+        }
+        return "";
     }
 
     private void removeEntry(int index) {
@@ -462,11 +492,27 @@ public final class TimetableImportActivity extends ComponentActivity {
         String batch = batchInput.getText().toString().trim();
         String collegeName = extracted.optString("collegeName", "").trim();
         if (collegeName.isEmpty()) {
-            collegeName = getSharedPreferences(CustomTimetableStore.PREFS_NAME, MODE_PRIVATE)
-                    .getString("college_id", "My college");
+            String currentCollegeId = getSharedPreferences(
+                    CustomTimetableStore.PREFS_NAME, MODE_PRIVATE)
+                    .getString("college_id", CollegeCatalog.NMIET);
+            collegeName = CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(currentCollegeId))
+                    && CustomTimetableStore.hasSchedule(this)
+                    ? CustomTimetableStore.collegeName(this)
+                    : CollegeCatalog.name(currentCollegeId);
         }
         try {
-            extracted = TimetableAiService.validateAndNormalize(extracted);
+            int originalCount = extracted.optJSONArray("entries").length();
+            JSONObject validated = TimetableAiService.validateAndNormalize(extracted);
+            int validCount = validated.optJSONArray("entries").length();
+            extracted = validated;
+            if (validCount < originalCount) {
+                renderPreview();
+                statusLabel.setText("Some entries had missing or invalid fields and were removed. "
+                        + "Review the updated list and compare it with your original timetable "
+                        + "before activating.");
+                activateButton.setEnabled(validCount > 0);
+                return;
+            }
             CustomTimetableStore.save(this, extracted, collegeName, division, batch);
             NotificationScheduler.scheduleUpcoming(this);
             NextClassWidgetProvider.refreshAll(this);
