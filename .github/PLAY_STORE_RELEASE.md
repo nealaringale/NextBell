@@ -8,9 +8,9 @@ This guide publishes the **student Android app**. The separate Admin companion i
 - Student app: Java, min SDK 26, compile/target SDK 36 (Android 16).
 - Android Gradle Plugin: 8.13.2; Gradle: 8.13; JDK: 17.
 - Play upload artifact: signed Android App Bundle at `android/app/build/outputs/bundle/release/app-release.aab`.
-- Existing student features and permissions are retained. This release preparation does not remove timetable, attendance, planner, finance, SMS parsing, notification access, widget, backup, or Firebase code.
+- Existing student features and permissions are retained. This release keeps timetable, attendance, planner, finance, SMS parsing, notification access, widget and backup features. Android processing is local-only; there is no Firebase code, online AI inference or app-level internet permission.
 
-## 1. Configure signing and optional Firebase
+## 1. Configure signing
 
 Follow [STABLE_SIGNING_SETUP.md](STABLE_SIGNING_SETUP.md) and add the four upload-keystore secrets:
 
@@ -19,7 +19,6 @@ Follow [STABLE_SIGNING_SETUP.md](STABLE_SIGNING_SETUP.md) and add the four uploa
 - `NEXTBELL_KEY_ALIAS`
 - `NEXTBELL_KEY_PASSWORD`
 
-Add `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64` as a required release secret, containing the Base64-encoded Firebase Android `google-services.json` for package `com.nealaringale.nextbell`. The release workflow validates the package ID and fails rather than generating a feature-incomplete Play bundle when this secret is missing.
 
 ## 2. Build the bundle from GitHub
 
@@ -39,11 +38,11 @@ A tagged release also works: push `nextbell-v0.6.1`. The tag suffix is used as t
 Before production rollout, complete all relevant Play Console forms and listing information:
 
 - App access instructions, content rating, target audience, ads declaration, and store listing.
-- Data safety form that accurately describes local processing and the optional Firebase email-auth / Firestore sync.
+- Data safety form that accurately describes on-device processing, local browser storage in the web companion, and the optional SMS/notification permissions.
 - Public privacy policy URL: `https://nealaringale.github.io/NextBell/privacy-policy.html` after the Pages deployment completes. The repository includes `public/privacy-policy.html`; verify the live page before submitting.
-- Public account-deletion URL: `https://nealaringale.github.io/NextBell/delete-account.html`. Enter it in the Play Console account-deletion URL field and verify the live page. It accepts an email request from the Firebase account address and describes the cloud data that will be deleted.
-- The app now links to its privacy policy and account-deletion request from Settings → About & Feedback. The signed-in Cloud Sync dialog also includes the account/cloud-data deletion link. The SMS and notification-access screens show disclosures before sending the user to the relevant Android permissions/settings.
-- Notification-listener access is highly sensitive and is limited to the optional transaction-alert feature the user enables. Parsed expenses sync only when the user separately enables Cloud Sync.
+- Public account-deletion URL: `https://nealaringale.github.io/NextBell/delete-account.html`. Enter it in the Play Console account-deletion URL field and verify the live page. It explains how users can remove device-local or browser-local data and delete exported backups.
+- The Android app links to its privacy policy from Settings → About & Feedback. The web dashboard has no account sign-in or cloud-data deletion flow. The SMS and notification-access screens show disclosures before sending the user to the relevant Android permissions/settings.
+- Notification-listener access is highly sensitive and is limited to the optional transaction-alert feature the user enables. Parsed expenses remain on the device; no Cloud Sync feature is provided.
 
 ### SMS permission declaration — do not skip
 
