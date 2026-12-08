@@ -21,7 +21,7 @@ public final class PlannerReminderReceiver extends BroadcastReceiver {
         long id = StudentPlannerScheduler.idFromIntent(intent);
         if (id < 0L) return;
         android.content.SharedPreferences preferences = context.getSharedPreferences(
-                SmsTransactionService.PREFS_NAME, Context.MODE_PRIVATE
+                PaymentAlertService.PREFS_NAME, Context.MODE_PRIVATE
         );
         StudentPlannerStore.Item item = StudentPlannerStore.find(preferences, id);
         if (item == null || item.completed || item.dueDate == null) return;
