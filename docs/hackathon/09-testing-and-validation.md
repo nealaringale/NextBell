@@ -21,7 +21,7 @@ NextBell separates automated test coverage, CI build evidence and physical-devic
 | LocalDataBackupTest | Portable/protected keys, malformed preference keys and backup safety rules |
 | PaymentAlertServiceTest | Notification payload bounds and package metadata bounds |
 | RecurringExpenseStoreTest | Recurring-rule persistence and monthly generation |
-| SmsTransactionParserTest | Legacy parser formats plus notification parsing, debit/credit, merchant/date/balance handling and rejection rules |
+| PaymentTransactionParserTest | Legacy parser formats plus notification parsing, debit/credit, merchant/date/balance handling and rejection rules |
 | StudentPlannerStoreTest | Assignment/exam/task storage and item operations |
 | StudyCoachInputPolicyTest | Topic length/contact-data screening and prompt-mode construction |
 | TimetableDataTest | Timetable data and domain calculations |
@@ -29,7 +29,7 @@ NextBell separates automated test coverage, CI build evidence and physical-devic
 
 Tests are deterministic JUnit tests under android/app/src/test. This branch does not currently contain a full Android instrumentation/UI test suite.
 
-The legacy name SmsTransactionParserTest is historical parser coverage. It does not imply that the current Android app reads an SMS inbox or receives SMS broadcasts. The hackathon branch removed the SMS receiver and READ_SMS/RECEIVE_SMS manifest permissions.
+The legacy name PaymentTransactionParserTest is historical parser coverage. It does not imply that the current Android app reads an SMS inbox or receives SMS broadcasts. The hackathon branch removed the SMS receiver and READ_SMS/RECEIVE_SMS manifest permissions.
 
 ## 3. Timetable-import validation gap
 
