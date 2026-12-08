@@ -276,7 +276,7 @@ public final class TimetableImportActivity extends ComponentActivity {
             while ((count = input.read(buffer)) != -1) {
                 total += count;
                 if (total > MAX_READ_BYTES) {
-                    throw new IllegalArgumentException("The selected file is larger than 15 MB.");
+                    throw new IllegalArgumentException("The selected file is larger than 12 MB.");
                 }
                 output.write(buffer, 0, count);
             }
