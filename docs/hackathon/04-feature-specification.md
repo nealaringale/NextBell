@@ -109,20 +109,39 @@ Each item can contain a title, course, details, due date, completion state and p
 
 **Known constraints:** the app is not a bank API client or regulated financial service. Automatic ingestion depends on supported alert templates and permissions; manual correction remains necessary.
 
-## 8. Optional transaction-alert ingestion
+## 8. Optional payment-notification ingestion
 
-The Android app supports two local input sources:
-- Incoming SMS after the user enables tracking and grants SMS permissions.
-- Supported payment/bank/messaging notifications after the user grants Android notification-listener access.
+The Android app can derive a ledger entry from a supported payment notification. It does **not** read the SMS inbox, receive SMS broadcasts, or connect to a bank API.
 
-The processing path is:
-`SmsTransactionReceiver` / `TransactionNotificationListener` → `SmsTransactionService` → `SmsTransactionParser` → duplicate check → `ExpenseStore`.
+### User-control sequence
 
-The parser attempts to extract amount, direction (debit/credit), merchant/counterparty, date, available balance, reference information and payment mode where visible in the message/notification. It rejects messages that do not appear to contain a completed transaction under its rule set.
+1. The student opens Money or Settings and chooses to configure automatic payment detection.
+2. NextBell explains that Android notification access can expose notification previews to the app process.
+3. The student explicitly opens Android's Notification Access settings and grants access to NextBell.
+4. The student returns to NextBell and separately turns automatic tracking on in the app.
+5. The listener filters candidate notifications, runs the local rule-based parser, checks for duplicates and adds a derived record to `ExpenseStore`.
+6. The student reviews and corrects the ledger. Manual entry remains available at all times.
 
-The service imports a bounded recent inbox history (30 days; up to 2,000 messages per scan) when the student explicitly requests it. The raw message text is not persisted as an expense record; derived transaction fields and duplicate fingerprints are stored locally.
+### Processing path
 
-**Caution:** parser recognition is format-dependent. A notification can hide or truncate details, and providers change templates. Do not claim 100% capture or correctness.
+`TransactionNotificationListener` → `TransactionNotificationAccess` filter → `PaymentAlertService` → `SmsTransactionParser.parseNotification` → duplicate check → `ExpenseStore`.
+
+The parser can extract amount, direction, merchant/counterparty, date, available balance, reference information and payment mode when the notification preview includes enough evidence. The app stores derived fields and a duplicate fingerprint; it does not intentionally persist the raw notification title/body.
+
+### Consent and privacy boundary
+
+- Android notification access is a sensitive, system-level grant; it is not equivalent to a narrow permission for one bank app.
+- NextBell requires a second in-app opt-in before processing candidate payment alerts.
+- The listener excludes NextBell's own notifications and applies content/package heuristics before parsing.
+- The listener receives candidate text in memory. Do not claim that the operating system prevents all notification contents from reaching the listener.
+- Notification source package metadata and operational status are retained for diagnostics; raw title/body content is not a ledger field.
+- Disabling tracking stops NextBell's processing path. Revoking the system-level notification access in Android settings is the stronger platform-level control.
+
+### Deliberate scope reduction
+
+Direct SMS inbox import, SMS receive permissions and the SMS broadcast receiver were removed from the hackathon branch. This avoids requesting restricted SMS permissions for an app whose primary role is not SMS handling. The parser retains legacy SMS-format unit fixtures for regression coverage, but those fixtures do not mean the application reads or imports SMS.
+
+**Caution:** parser recognition is format-dependent. Notification previews may hide or truncate details, provider templates change, and amount/direction extraction can fail. The feature is a convenience, not a bank integration, statement reconciliation system or guaranteed record of every payment.
 
 ## 9. Class reminders, live status and widget
 
