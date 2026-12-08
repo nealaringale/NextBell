@@ -3770,3 +3770,39 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Native button semantics for clickable profile and theme surfaces */
+.profile-card,
+.class-pill,
+.theme-card {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-card {
+  width: 100%;
+  color: var(--text);
+}
+
+.class-pill {
+  color: var(--text);
+}
+
+.theme-card {
+  width: 100%;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.theme-card:focus-visible,
+.profile-card:focus-visible,
+.class-pill:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+.theme-card:hover {
+  transform: translateY(-1px);
+}
