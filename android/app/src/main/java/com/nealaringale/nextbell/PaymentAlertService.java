@@ -179,7 +179,7 @@ public final class PaymentAlertService {
                 .apply();
     }
 
-    private static boolean isSafePayload(String title, String body) {
+    static boolean isSafePayload(String title, String body) {
         return (title != null || body != null)
                 && (title == null || title.length() <= 2_000)
                 && (body == null || body.length() <= 2_000)
@@ -187,7 +187,7 @@ public final class PaymentAlertService {
                 && (body == null || body.trim().isEmpty()));
     }
 
-    private static String safePackageName(String packageName) {
+    static String safePackageName(String packageName) {
         if (packageName == null || packageName.length() > 200) return "";
         return packageName;
     }
