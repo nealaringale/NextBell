@@ -332,7 +332,10 @@ public final class TimetableImportActivity extends ComponentActivity {
             row.setBackgroundColor(0xFF192433);
             int confidence = item.optInt("confidence", 70);
             boolean manuallyAdded = "MANUAL".equalsIgnoreCase(item.optString("source", ""));
-            String confidenceLabel = manuallyAdded ? "MANUAL" : "OCR " + confidence + "%";
+            String sourceLabel = item.optString("source", "");
+            String confidenceLabel = manuallyAdded ? "MANUAL"
+                    : "LOCAL_GRID_OCR".equals(sourceLabel) ? "GRID OCR"
+                    : "OCR " + confidence + "%";
             TextView heading = text(
                     item.optString("day") + "  ·  " + item.optString("start")
                             + "–" + item.optString("end") + "  ·  " + confidenceLabel,
