@@ -8,22 +8,31 @@ import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import android.text.TextUtils;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Captures financial transaction previews from notification sources after explicit user access. */
 public final class TransactionNotificationListener extends NotificationListenerService {
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
-        Thread thread = new Thread(task, "NextBell-payment-alerts");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService WORKER = new ThreadPoolExecutor(
+            1,
+            1,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(64),
+            task -> {
+                Thread thread = new Thread(task, "NextBell-payment-alerts");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+    );
 
     @Override
     public void onListenerConnected() {
@@ -31,14 +40,7 @@ public final class TransactionNotificationListener extends NotificationListenerS
         PaymentAlertService.recordListenerConnected(getSharedPreferences(
                 PaymentAlertService.PREFS_NAME, MODE_PRIVATE
         ));
-        try {
-            StatusBarNotification[] active = getActiveNotifications();
-            if (active != null) {
-                for (StatusBarNotification item : active) handleNotification(item);
-            }
-        } catch (RuntimeException ignored) {
-            // Notification access can be revoked while Android is reconnecting the listener.
-        }
+
     }
 
     @Override
@@ -69,6 +71,9 @@ public final class TransactionNotificationListener extends NotificationListenerS
         if (sbn == null || sbn.getNotification() == null) return;
         String packageName = sbn.getPackageName();
         if (getPackageName().equals(packageName)) return;
+        // Only inspect previews from explicitly supported bank/payment apps.
+        // Generic messaging and unrelated apps are intentionally excluded.
+        if (!TransactionNotificationAccess.isSupportedPackage(packageName)) return;
 
         SharedPreferences preferences = getSharedPreferences(
                 PaymentAlertService.PREFS_NAME, MODE_PRIVATE
@@ -134,8 +139,11 @@ public final class TransactionNotificationListener extends NotificationListenerS
                     sendBroadcast(processed);
                 }
             });
-        } catch (RuntimeException ignored) {
-            // A full worker queue should not crash Android's notification pipeline.
+        } catch (RuntimeException rejected) {
+            PaymentAlertService.recordNotificationCallbackIgnored(
+                    preferences, "Processing queue is full; notification skipped"
+            );
+            // A burst of notifications must not grow an unbounded queue or crash Android.
         }
     }
 
