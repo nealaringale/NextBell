@@ -1,5 +1,4 @@
 plugins {
     // AGP 8.13.2 supports Android 16 (API 36) and works with Gradle 8.13 / JDK 17.
     id "com.android.application" version "8.13.2" apply false
-    id "com.google.gms.google-services" version "4.5.0" apply false
 }
