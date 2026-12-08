@@ -124,7 +124,7 @@ The Android app can derive a ledger entry from a supported payment notification.
 
 ### Processing path
 
-`TransactionNotificationListener` → `TransactionNotificationAccess` filter → `PaymentAlertService` → `SmsTransactionParser.parseNotification` → duplicate check → `ExpenseStore`.
+`TransactionNotificationListener` → `TransactionNotificationAccess` filter → `PaymentAlertService` → `PaymentTransactionParser.parseNotification` → duplicate check → `ExpenseStore`.
 
 The parser can extract amount, direction, merchant/counterparty, date, available balance, reference information and payment mode when the notification preview includes enough evidence. The app stores derived fields and a duplicate fingerprint; it does not intentionally persist the raw notification title/body.
 
