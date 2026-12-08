@@ -4,7 +4,7 @@
 
 Students can import their own college timetable from a PDF, JPG, PNG or WEBP. Android uses bundled ML Kit OCR (Latin with Devanagari fallback), Android's local PDF renderer and an on-device grid parser. The file is not sent to a remote AI service. The editable preview requires student review before activation. Once approved, the custom schedule drives Home, Week, attendance subject lists, class reminders, live status and the home-screen widget through a shared timetable repository.
 
-The companion web dashboard stores records in browser localStorage. Android uses app-private storage. There is no Firebase account, cloud record storage, remote timetable inference or automatic cross-device sync. Use NextBell's JSON backup/export flow to move records manually. Setup, privacy and extraction limitations are documented in [local timetable import setup](docs/AI_TIMETABLE_IMPORT.md).
+The companion web dashboard stores records in browser localStorage and caches its static app shell after the first visit for offline reopening. Android uses app-private storage. There is no Firebase account, cloud record storage, remote timetable inference or automatic cross-device sync. Use NextBell's JSON backup/export flow to move records manually. Setup, privacy and extraction limitations are documented in [local timetable import setup](docs/AI_TIMETABLE_IMPORT.md).
 
 
 ## NMIET First Year timetable source imports
