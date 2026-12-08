@@ -1385,7 +1385,7 @@ export default function App() {
 
         {/* Global Footer */}
         <footer>
-          <span><b>NextBell</b> · Your student day, in sync with you.</span>
+          <span><b>NextBell</b> · Your student day, all in one place.</span>
           <span><span className="footer-lock">✓</span> Offline-first · Private local workspace</span>
         </footer>
       </main>
