@@ -45,6 +45,33 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      - name: Configure optional Firebase project for AI Study Coach
+        env:
+          NEXTBELL_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.NEXTBELL_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NEXTBELL_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "::notice::Firebase config was not supplied; the local-first app will build and the optional AI Study Coach will remain unavailable."
+            exit 0
+          fi
+
+          config="$GITHUB_WORKSPACE/android/app/google-services.json"
+          printf '%s' "$NEXTBELL_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$config"
+          chmod 600 "$config"
+          python3 - "$config" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              data = json.load(handle)
+          packages = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in data.get("client", [])
+          }
+          if "com.nealaringale.nextbell" not in packages:
+              raise SystemExit("Firebase config does not contain package com.nealaringale.nextbell")
+          print("Validated Firebase Android config for NextBell.")
+          PY
+
       - name: Prepare stable NextBell signing when configured
         env:
           NEXTBELL_KEYSTORE_BASE64: ${{ secrets.NEXTBELL_KEYSTORE_BASE64 }}
@@ -113,6 +140,33 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+
+      - name: Configure optional Firebase project for AI Study Coach
+        env:
+          NEXTBELL_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.NEXTBELL_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NEXTBELL_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "::notice::Firebase config was not supplied; the local-first app will build and the optional AI Study Coach will remain unavailable."
+            exit 0
+          fi
+
+          config="$GITHUB_WORKSPACE/android/app/google-services.json"
+          printf '%s' "$NEXTBELL_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$config"
+          chmod 600 "$config"
+          python3 - "$config" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              data = json.load(handle)
+          packages = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in data.get("client", [])
+          }
+          if "com.nealaringale.nextbell" not in packages:
+              raise SystemExit("Firebase config does not contain package com.nealaringale.nextbell")
+          print("Validated Firebase Android config for NextBell.")
+          PY
 
       - name: Prepare and validate Play upload keystore
         env:

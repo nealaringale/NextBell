@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Required only for the optional, explicit-consent Firebase AI Study Coach. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Private opt-in transaction import; install this debug build via ADB. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
@@ -12,6 +14,7 @@
         android:required="false" />
 
     <application
+        android:name=".NextBellApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -23,6 +26,10 @@
 
         <activity
             android:name=".TimetableImportActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".StudyCoachActivity"
             android:exported="false" />
 
         <activity

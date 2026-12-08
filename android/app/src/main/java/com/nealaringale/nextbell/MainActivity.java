@@ -1122,6 +1122,28 @@ public class MainActivity extends ComponentActivity {
         subtitle.setPadding(0, dp(5), 0, dp(18));
         page.addView(subtitle);
 
+        LinearLayout coachCard = cardColumn();
+        TextView coachTitle = text("AI Study Coach", 16, TEXT);
+        coachTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        coachCard.addView(coachTitle);
+        TextView coachCopy = text(
+                "Explain difficult concepts, build a short revision plan or generate practice questions. "
+                        + "Only the topic you type is sent to Google Gemini after explicit consent.",
+                10, MUTED
+        );
+        coachCopy.setPadding(0, dp(5), 0, dp(11));
+        coachCard.addView(coachCopy);
+        TextView openCoach = actionButton("OPEN AI STUDY COACH", true);
+        openCoach.setMinHeight(dp(48));
+        openCoach.setContentDescription("Open the optional AI Study Coach");
+        openCoach.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, StudyCoachActivity.class));
+        });
+        coachCard.addView(openCoach,
+                new LinearLayout.LayoutParams(-1, dp(52)));
+        page.addView(coachCard, sectionParams(0, 18));
+
         page.addView(sectionLabel("ATTENDANCE"), sectionParams(0, 8));
         LinearLayout attendanceCard = cardColumn();
         LinearLayout attendanceHeader = new LinearLayout(this);

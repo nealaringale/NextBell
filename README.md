@@ -1,186 +1,198 @@
 # NextBell
 
-## Fully local timetable import (hackathon branch)
+**A local-first student workspace for everyday campus life.**
 
-Students can import their own college timetable from a PDF, JPG, PNG or WEBP. Android uses bundled ML Kit OCR (Latin with Devanagari fallback), Android's local PDF renderer and an on-device grid parser. The file is not sent to a remote AI service. The editable preview requires student review before activation. Once approved, the custom schedule drives Home, Week, attendance subject lists, class reminders, live status and the home-screen widget through a shared timetable repository.
+NextBell brings a student's daily academic and personal workflow into one place: timetable, next-class awareness, attendance, assignments and tasks, spending records, and reminders. Its Android application is the primary native experience. A React/Vite browser application provides a separate interactive companion prototype.
 
-The companion web dashboard stores records in browser localStorage and caches its static app shell after the first visit for offline reopening. Android uses app-private storage. There is no Firebase account, cloud record storage, remote timetable inference or automatic cross-device sync. Use NextBell's JSON backup/export flow to move records manually. Setup, privacy and extraction limitations are documented in [local timetable import setup](docs/AI_TIMETABLE_IMPORT.md).
+**Hackathon vertical:** Campus  
+**Challenge theme:** Campus & Industries | Build Smarter Ecosystems  
+**Current implementation branch:** `hackathon`  
+**Android application ID:** `com.nealaringale.nextbell`
 
+---
 
-## NMIET First Year timetable source imports
+## 1. Executive overview
 
-The official FE Semester I source-sheet metadata received so far is catalogued in
-[`docs/timetables/fe-2026-27-sem1-divisions-g-m.json`](docs/timetables/fe-2026-27-sem1-divisions-g-m.json).
-This first import covers Divisions G, H, I, J, K, L and M (W.E.F. 16 September 2026,
-Revision 00), including each sheet's class teacher, subject/faculty abbreviations,
-and practical-batch roll ranges. Division B remains the existing app timetable.
+Students routinely move between multiple sources to answer basic questions: Where is the next class? Which practical batch applies? How much attendance has been recorded? What assignment is due next? How much have I spent this week? NextBell is designed around that continuous student-day workflow rather than around a single isolated utility.
 
-The accompanying [human-readable sheet transcription](docs/timetables/fe-2026-27-sem1-divisions-g-m-transcription.md)
-preserves the printed weekly cell labels for review.
+The product combines six connected areas in its Android experience:
 
-The catalog is a source-data staging file, not yet the live timetable engine.
-Before a new division is enabled for home schedules, attendance, widgets or alarms,
-its weekly cells must be normalized into time-bounded events and checked against
-the source sheet for batch overlap, tutorial/library roll splits, room and faculty.
-Do not infer missing timetable details or enable reminders from an unverified import.
+1. **Timetable and day planning** — college-specific schedules, a next-class view, weekly browsing, and personal timetable import.
+2. **Attendance** — manual class-level attendance records, subject summaries, a configurable target, and calculations for attendance position.
+3. **Study planning** — assignment, exam and task records with due dates, priority and completion state.
+4. **Student money management** — manual transaction entry, categorisation, budgets and spending controls, plus optional local parsing of supported bank/payment alerts.
+5. **Reminders and glanceable access** — class reminders, planner reminders, live status updates and a home-screen timetable widget.
+6. **Personalisation and data portability** — college/division/batch profile, themes, and user-directed JSON backup and restore.
 
-## NMIET First Year timetable source imports — second batch
+The central product decision is to keep the core student experience local-first. The Android app requests Internet access only for the optional, student-initiated AI Study Coach; timetable OCR and core schedule, attendance, planner and expense records remain local and are not sent to a NextBell backend. The AI Coach sends only the topic explicitly entered by the student, after consent, through Firebase AI Logic. The browser companion stores its own records in browser localStorage. These stores are separate; there is no account system or automatic cross-device synchronisation.
 
-A second set of official FE Semester I source sheets has been catalogued at
-[`docs/timetables/fe-2026-27-sem1-divisions-a-b-n-o-p.json`](docs/timetables/fe-2026-27-sem1-divisions-a-b-n-o-p.json)
-with a [human-readable transcription](docs/timetables/fe-2026-27-sem1-divisions-a-b-n-o-p-transcription.md).
-This batch covers Divisions A, B, N, O and P (W.E.F. 16 September 2026, Revision 00).
-Division B already exists in the Android implementation; its newly supplied official
-sheet is for source comparison, not an automatic schedule replacement.
+## 2. Problem and chosen vertical
 
-Together with the first batch, official-sheet metadata has now been staged for
-Divisions A, B, G, H, I, J, K, L, M, N, O and P. These files remain source catalogues
-and transcriptions, not the live timetable engine. New divisions must not be enabled
-for student reminders, attendance, widgets or live schedules until every merged cell,
-time slot, room, faculty abbreviation and batch audience is normalized and reviewed.
+The official challenge statement is **Campus & Industries | Build Smarter Ecosystems**. It asks teams to identify a real-world problem in a campus or industrial/business environment and build an innovative, functional and deployable software application. NextBell selects the **Campus** vertical and focuses on the recurring administrative and planning work of a student.
 
-## NMIET First Year timetable source imports — third batch
+The problem framing is a product hypothesis based on the student workflow: timetable information, attendance records, deadlines and everyday spending are often managed in separate places. This fragmentation creates context switching and makes it harder to see the student's day as one connected plan. The repository does not claim to have completed a statistically representative user study; the problem should be validated with students during pilots.
 
-The third batch of official FE Semester I sheets is catalogued in
-[`docs/timetables/fe-2026-27-sem1-divisions-c-d-e.json`](docs/timetables/fe-2026-27-sem1-divisions-c-d-e.json)
-with a [human-readable transcription](docs/timetables/fe-2026-27-sem1-divisions-c-d-e-transcription.md).
-This batch covers Divisions C, D and E (W.E.F. 16 September 2026, Revision 00).
+## 3. What the product currently does
 
-Official timetable source sheets have now been staged for Divisions A, B, C, D, E,
-G, H, I, J, K, L, M, N, O and P. Division F is the only A–P sheet still outstanding.
-Division B's newly supplied official sheet is a source-validation copy and must be
-compared against its existing Android timetable before any replacement.
+### Android application
 
-These files remain source catalogues/transcriptions, not the live timetable engine.
-Every merged cell must be normalized to its exact time interval and audience before
-new divisions are enabled for schedules, attendance, widgets or notifications.
+- Supports built-in First Year schedules for NMIET divisions A–P and D. Y. Patil Institute of Technology, Pimpri divisions A–T.
+- Uses roll-based practical batches for the bundled NMIET timetable and explicit practical-group selection for the bundled DYPIT timetable.
+- Allows a student to import a personal timetable from PDF, JPG, PNG or WEBP using bundled on-device ML Kit text recognition and a deterministic grid/text-position parser.
+- Presents an editable preview, identifies overlaps, supports manual additions and edits, and requires explicit student confirmation before activation.
+- Routes Home, Week, attendance subject lists, reminders, live status and the widget through a shared timetable repository.
+- Stores attendance, study items, expense records, preferences and approved timetable data in app-private local storage.
+- Offers optional, permission-gated transaction-alert processing from supported SMS and notification sources.
 
-## NMIET First Year timetable source imports — final A–P division
+### React/Vite browser companion
 
-The final missing official FE Semester I sheet, Division F, has been catalogued in
-[`docs/timetables/fe-2026-27-sem1-division-f.json`](docs/timetables/fe-2026-27-sem1-division-f.json)
-with its [human-readable transcription](docs/timetables/fe-2026-27-sem1-division-f-transcription.md).
-This sheet is W.E.F. 16 September 2026, Revision 00, and records F-1 (rolls 1–25),
-F-2 (26–50), and F-3 (51 onwards).
+The root-level `src/` directory contains a functional browser dashboard prototype built with React and Vite. It includes a sample NMIET Division B timetable, profile and batch controls, daily/weekly views, attendance, tasks, manual expense entry, themes and campus information. It uses browser `localStorage`, and its service worker caches the static app shell and same-origin assets for offline reopening after a successful first visit.
 
-Official source sheets are now staged for all 16 First Year divisions A–P. This is
-completion of source collection, not activation in the Android timetable engine.
-Division B remains the existing bundled Android schedule pending source reconciliation;
-the other divisions still require exact slot-boundary normalization, review and tests
-before their schedules can drive Home, Week, Attendance, notifications or widgets.
+The browser application is a **separate prototype**, not a web client for the Android data store. Browser records do not automatically sync to the Android app.
 
-## D. Y. Patil Institute of Technology, Pimpri — First Year timetable
+### Admin companion
 
-The Play Store branch includes a college-specific timetable extracted from the user-supplied
-**Master Time Table Academic Year 2026–27, Semester I, effective 05-10-2026** for
-Dr. D. Y. Patil Institute of Technology, Pimpri, Pune. The five-page source covers
-Monday to Friday and divisions A–T. The Android data file
-`DyPatilTimetableData.java` contains 600 source-derived class/practical entries.
+The `android/admin/` module is a separate local draft tool for preparing announcement content and selecting audience/type/priority. Its current status screen explicitly says that cloud delivery is not connected. It must not be presented as a live broadcast or push-notification management system.
 
-The timetable's six class periods are 09:00–10:00, 10:00–11:00, 11:30–12:30,
-12:30–13:30, 14:30–15:30 and 15:30–16:30, with the printed 11:00–11:30 short break
-and 13:30–14:30 lunch break inserted between periods. Faculty labels and room/wing
-details are shown only to the extent they are printed in the source; faculty
-abbreviations are not expanded into guessed names.
+## 4. Technology stack
 
-**Practical groups:** the master timetable prints two groups per division (A1/A2
-through T1/T2) but does not contain roll-number ranges for those groups. DYP students
-must therefore choose the group printed on their own batch notice. NextBell does not
-infer a DYP subgroup from roll number.
+| Area | Current technology |
+|---|---|
+| Student Android app | Native Android, Java |
+| Android build | Android Gradle Plugin 8.13.2, Gradle 8.13, JDK 17 |
+| Android SDK | Compile SDK 36, target SDK 36, minimum SDK 26 |
+| Google AI | Firebase AI Logic + Gemini Developer API (`gemini-4-hydrogen`) for the optional Study Coach |
+| Google security | Firebase App Check: debug provider for development, Play Integrity provider for release |
+| Timetable OCR | Bundled ML Kit Text Recognition v2: Latin and Devanagari |
+| PDF processing | Android `PdfRenderer` |
+| Timetable parsing | Deterministic Java parsing with page geometry, cell OCR, weekday/time recognition and validation |
+| Local Android storage | App-private `SharedPreferences`, JSON records |
+| Notifications | Android notification channels, alarms/receivers, notification-listener service |
+| Browser companion | React 19.3.0, Vite 8.3.1, JavaScript |
+| Browser persistence | `localStorage` |
+| Browser offline shell | Service worker and Cache Storage |
+| Automated checks | JUnit unit tests, Android Lint, Vite production build, GitHub Actions |
 
-**Source-label notes:** the Friday Division I row contains a subgroup label printed as
-`S2`; it is interpreted as `I2` because it appears in the Division I row. The Friday
-Division T row contains `J1/J2`; these are interpreted as `T1/T2` for the same reason.
-These are row-context normalizations, not confirmation of corrected source labels.
-They are documented in `DyPatilTimetableData.java` and should be checked if the
-institute issues a corrected timetable.
+The Android app includes Firebase AI Logic for the optional Study Coach and Firebase App Check for request attestation. It does not implement Firebase Authentication, Firestore data sync, Firebase Cloud Messaging or Admin cloud publishing. The timetable importer does not use Gemini or remote OCR.
 
-The college selector is shown during first-run profile setup. Existing profiles retain
-their college; a student can switch college, division and (for DYP) practical group
-from Settings → Profile. The bottom navigation contains no College tab. College-specific
-routing is shared by Home, Week, attendance course lists, reminders, live status,
-the home-screen widget. Profile and timetable information stays on-device.
+## 5. Architecture at a glance
 
-## Product and data model
+The Android application uses a central `TimetableRepository`. An approved personal timetable overrides the built-in college schedule; otherwise, the repository routes to the selected college's timetable data. Home, Week, attendance, reminders, live status and the widget consume that repository rather than maintaining separate timetable copies.
 
-- **Android app:** Java, Android SDK 36 (Android 16), minimum Android 8.0 (API 26), target SDK 36. Screens are native views hosted in `MainActivity`; timetable, attendance, planner, finance, notification, SMS parsing, and backup logic live in Java classes.
-- **Timetable:** NMIET First Year Engineering, Semester I supports divisions A–P and derives practical batches from the published roll ranges. Dr. D. Y. Patil Institute of Technology, Pimpri, First Year Engineering, Semester I supports divisions A–T and requires an explicit A1/A2-style practical-group choice because the supplied master timetable has no roll ranges. Both schedules are bundled and available offline. Existing installations with a missing or legacy college identifier migrate to NMIET.
-- **Study planning:** attendance marks, assignment/exam/task items, and due dates are stored locally. Bunk estimates use only sessions the student has recorded. Deadline reminders are approximate Android alarms and require notifications to be enabled.
-- **Profile, study data, and money:** stored locally in the app's private `SharedPreferences`. The selected college, division, roll number and DYP practical group are included in local JSON backups. Android system cloud backup and device-to-device transfer are excluded. The user can export a readable JSON backup to a file they choose. Anyone who receives that file can read it.
-- **Money entry:** direct SMS ingestion is the primary bank-alert path after the user explicitly enables RECEIVE_SMS. Notification access remains an additional fallback for UPI/wallet alerts. Raw message text is not saved or uploaded; only parsed transaction fields and duplicate fingerprints are retained locally. Google Play lists SMS-based money management (including budgeting apps) as an eligible SMS-permission use case, subject to the Play Console declaration and review/approval. Keep the prominent disclosure, consent, privacy policy and Data safety answers aligned with the actual on-device processing.
-- **Private debug install (Windows):** enable USB debugging, connect the phone, extract the student APK, then run `adb install -r NextBell-student-debug.apk` from the folder containing the APK. ADB's shell package installer allowlists restricted permissions by default unless told to restrict them; this does not itself grant runtime permissions. Open NextBell → Money → Manage → Enable SMS tracking and grant the Android prompt.
-- **realme/ColorOS background settings:** allow NextBell background activity/auto-launch and remove battery restrictions when available. OEM power controls can stop background listener services even while Notification access still appears granted.
-- **Distribution note:** notification access is highly sensitive and must be transparently disclosed and used only for the user's requested transaction tracking. The app retains its opt-in SMS ingestion and inbox-import features; Google Play lists SMS-based money management as a possible exception, but it requires the feature to be core, there must be no alternative, and approval is not automatic; see the release checklist in [.github/PLAY_STORE_RELEASE.md](.github/PLAY_STORE_RELEASE.md). See the release checklist in [.github/PLAY_STORE_RELEASE.md](.github/PLAY_STORE_RELEASE.md).
-- **Play Store resources:** [privacy policy](https://nealaringale.github.io/NextBell/privacy-policy.html) and [account/data deletion request](https://nealaringale.github.io/NextBell/delete-account.html) are published from `public/` by the GitHub Pages deployment. Verify both live URLs after merging to `main` before entering them in Play Console. See [Google Play's SMS permission policy](https://support.google.com/googleplay/android-developer/answer/10208820) and [Android's hard-restricted permission documentation](https://source.android.com/docs/core/permissions/runtime_perms).
-- **Admin companion:** a separate local draft tool. It does not publish timetable changes to student devices.
-- **Browser prototype:** `src/` is an older Vite demo with fixture data; it is not the Android app or the download website and should not be treated as the live timetable source.
+The timetable import path is local: document picker → PDF/image decoding → ML Kit OCR → grid-aware or text-position parsing → field validation → editable preview → explicit approval → local timetable store.
 
+The browser companion is independent: React UI → browser state → `localStorage` and same-origin service-worker cache. It does not call the Android app or a cloud API.
 
+See [the architecture document](docs/hackathon/05-system-architecture.md) for diagrams and module responsibilities.
 
-**Play Store release baseline:** branch `playstore`, version `0.7.0`. Build artifacts must be produced from the current branch head after the final profile, payment-settings and timetable validation changes.
+## 6. Build and run
 
-## Multi-college Android profile and timetable routing
+### Android
 
-The first-run setup asks students to choose NMIET or D. Y. Patil, then displays only
-the selected institution's supported divisions. DYP students also choose the practical
-group printed on their batch notice. Existing student profiles keep their saved college.
-College, division and practical group changes are available from Settings → Profile;
-the bottom navigation has no College tab.
+Prerequisites: JDK 17, Android SDK Platforms 35 and 36, Android Build Tools 36.0.0, and Gradle 8.13.
 
-The selected profile drives Home, Week, attendance courses, class reminders, live
-status, the home-screen widget. Profile and timetable information stays on-device. NMIET practical
-batches continue to be derived from the original roll ranges; divisions J, K, L, M
-and P reject rolls above 74 as their published sheets specify. DYP practical groups
-are explicit, not roll-derived. Changing DYP groups also isolates their attendance
-records. Division B continues to delegate to the original `TimetableData` schedule.
+From the repository root:
 
-Existing installations without a division preference are migrated to Division B,
-and installations without a college identifier are migrated to NMIET. The Android
-JSON backup includes all local preferences; there is no account-based sync.
-college, division, roll number and practical group.
-
-**Verification:** `FirstYearTimetableDataTest`, `CollegeTimetableDataTest` and
-`DyPatilTimetableDataTest` cover NMIET batch boundaries, DYP divisions and groups,
-representative source cells, shared classes, breaks, attendance routing and Division B
-regression equivalence. GitHub Actions is configured to run the Android workflow on
-pushes to the `playstore` release line as well as existing development/release branches.
-
-## Build and verify Android
-
-Install JDK 17, Android SDK Platforms 35 and 36, Android Build Tools 36.0.0, and Gradle 8.13. The student app targets API 36; the private Admin companion still compiles against API 35. From `android/`, run:
-
-```sh
-gradle --no-daemon :app:testDebugUnitTest :app:lintDebug assembleDebug
+```bash
+cd android
+gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :admin:assembleDebug
 ```
 
-The student APK is written to:
+Student APK output:
 
 ```text
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-GitHub Actions runs Android unit tests, lint, and both debug APK builds on pushes to `main` / `feature/announcements` and on pull requests to `main`. It uploads separate student and Admin debug APK artifacts. Run the same workflow manually (or push a `nextbell-v*` tag) to build a signed student Play Store AAB. See [.github/PLAY_STORE_RELEASE.md](.github/PLAY_STORE_RELEASE.md). The website and privacy-policy page are deployed separately by the Pages workflow when changes reach `main`.
+Admin APK output:
 
-### Stable signing for Android updates
+```text
+android/admin/build/outputs/apk/debug/admin-debug.apk
+```
 
-The student app's Play Store AAB must be signed with a persistent upload keystore. Configure these four repository Actions secrets: `NEXTBELL_KEYSTORE_BASE64`, `NEXTBELL_KEYSTORE_PASSWORD`, `NEXTBELL_KEY_ALIAS`, and `NEXTBELL_KEY_PASSWORD`. The release job fails rather than producing an unsigned Play bundle when they are missing. Debug CI may still use its temporary key. See [.github/STABLE_SIGNING_SETUP.md](.github/STABLE_SIGNING_SETUP.md).
+### Browser companion
 
-## Build the browser prototype
+Prerequisites: Node.js 22 (the web CI workflow uses Node 22).
 
-With Node.js installed, run:
+```bash
+npm ci
+npm run dev
+```
 
-```sh
-npm install
+For a production build:
+
+```bash
 npm run build
+npm run preview
 ```
 
-## Install on a connected Android device
+The production Vite base path is configured as `/NextBell/` for GitHub Pages.
 
-After enabling USB debugging and accepting the device's computer prompt, check the serial with `adb devices -l`. Install an update with:
+Detailed commands, CI behaviour and deployment notes are in [Build, run and CI](docs/hackathon/10-build-run-and-ci.md).
 
-```sh
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-```
+## 7. Testing and current evidence
 
-Android only accepts an in-place update when the app ID and signing certificate match. If installation reports a signature conflict, first export the profile and spending from **Settings → Backup & Restore**. Reinstalling by removing the old app can erase its local data.
+The repository contains JUnit tests for timetable routing and batch boundaries, attendance storage/calculations, expense storage and recurring rules, student planner storage, and SMS/payment-notification parsing. The Android GitHub Actions workflow runs Android unit tests, lint and debug APK builds. A separate web workflow runs `npm ci` and `npm run build`.
 
+At source commit `d950c73df01097b7e2f4a199d7816ad20c968f04`, the Android workflow and browser build workflow both completed successfully. This is build/test evidence, not a claim that every feature has been field-tested on physical devices.
+
+**Important validation gap:** the repository does not currently include a dedicated image-fixture test suite for `TimetableGridParser`, nor a measured OCR accuracy benchmark across colleges and image qualities. The exact uploaded timetable still needs controlled on-device validation. See [Testing and validation](docs/hackathon/09-testing-and-validation.md).
+
+## 8. Privacy and operating assumptions
+
+- Android timetable extraction is performed on the phone; the selected document is not uploaded by the importer.
+- Android student data is stored in app-private storage. There is no account login or automatic cloud sync. The optional AI Study Coach sends only a user-entered academic topic after explicit consent; the free-tier prompt may be used to improve Google products.
+- The browser dashboard stores data in that browser's local storage. Browser and Android storage are separate.
+- SMS transaction processing and notification-listener access are optional and require explicit Android permission/settings access. They are not a bank API connection.
+- The JSON backup is user-directed and readable. Anyone who obtains an exported backup file may be able to read its contents; users should keep it private.
+- The app's local-first behaviour does not remove the need for transparent permission disclosures or a careful security review.
+
+See [Data protection and privacy](docs/hackathon/07-data-protection-and-privacy.md).
+
+## 9. Known limitations
+
+- No user accounts, server-side storage, cross-device sync or institutional portal integration.
+- No backend-backed admin announcement publishing.
+- Timetable import is not guaranteed to parse every timetable layout; handwriting, skew, low resolution, borderless grids and unusual merged cells may fail or require correction.
+- No demonstrated 99% OCR accuracy claim or production-wide timetable benchmark.
+- No rotating A/B-week engine, date-specific cancellation feed, exam-calendar synchronisation or automatic timetable-change detection.
+- The web companion is a browser-local prototype and does not provide feature parity with the native Android app.
+- SMS/notification parsing is rule-based and format-dependent; it cannot guarantee capture of every bank/payment provider message.
+
+A full status and prioritised roadmap is maintained in [Limitations and roadmap](docs/hackathon/13-limitations-and-roadmap.md).
+
+## 10. Documentation and presentation
+
+Start with the [Hackathon documentation index](docs/hackathon/README.md). The documentation set covers the problem, user journeys, architecture, Android implementation, timetable extraction, privacy, web prototype, testing, build/deployment, demo script, presentation narrative, limitations and submission checklist.
+
+The slide-by-slide pitch narrative is in [Presentation notes](docs/hackathon/12-presentation-notes.md).
+
+## 11. Submission readiness — read before submitting
+
+The GitHub challenge brief requires a public repository smaller than 10 MB with **only one branch**, a public deployed application link, complete source code and a README covering the problem, chosen vertical, solution, approach, technology stack and assumptions.
+
+Current repository audit:
+
+| Requirement | Current observation |
+|---|---|
+| Public repository | Yes |
+| Repository size | GitHub currently reports approximately 1.1 MB |
+| Single branch | **Not compliant yet** — the repository currently exposes 23 branches |
+| Public deployed app | Deployment workflow exists; the live URL must be opened and verified before submission |
+| Source and README | Present; detailed hackathon documentation is linked above |
+| Maximum two attempts | Submission attempts are controlled by the team; do not use an attempt for an unverified build |
+
+Do **not** delete the existing development/release branches casually: they contain the project's history and release work. However, the brief's one-branch rule is explicit. Before submitting this exact repository, the team must decide how to satisfy it without losing required work. The submission checklist records the issue and the safe decision point.
+
+---
+
+**Positioning statement:** NextBell turns a student's timetable into a daily operating view—then keeps attendance, study commitments and personal spending close to that day, with local-first data handling.
+
+
+## Optional Google AI Study Coach
+
+The Android Study screen includes an optional AI Study Coach powered by Firebase AI Logic and the Gemini Developer API model `gemini-4-hydrogen`. It can explain a topic, generate a five-day study plan or create a short practice quiz. It is not required for timetable, attendance, planner or money features.
+
+**Important privacy/cost distinction:** the Gemini Developer API free tier currently lists no token charge for this model, but free-tier prompts may be used to improve Google's products. The app shows this before sending and requires per-request consent. Do not submit personal, financial, health or identifying information. A paid tier has different data-use terms and is not automatically free. Free-tier limits and availability can change.
+
+To enable it, register `com.nealaringale.nextbell` in Firebase, enable AI Logic with the Gemini Developer API, add `android/app/google-services.json` locally, configure App Check and build again. For GitHub Actions, provide `NEXTBELL_GOOGLE_SERVICES_JSON_BASE64` as an optional repository secret. Never commit the config file or an App Check debug token. See [the complete setup guide](docs/hackathon/16-google-services-and-ai-study-coach.md).

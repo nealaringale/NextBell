@@ -2,6 +2,12 @@ plugins {
     id "com.android.application"
 }
 
+// The app remains buildable without a Firebase project. The Google Services
+// plugin is applied only when the owner supplies the matching local config.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 def stableStorePath = System.getenv("NEXTBELL_KEYSTORE_PATH")
 def stableStorePassword = System.getenv("NEXTBELL_KEYSTORE_PASSWORD")
 def stableKeyAlias = System.getenv("NEXTBELL_KEY_ALIAS")
@@ -96,6 +102,16 @@ dependencies {
     // Bundled ML Kit models: OCR is available immediately and runs without network access.
     implementation "com.google.mlkit:text-recognition:16.0.1"
     implementation "com.google.mlkit:text-recognition-devanagari:16.0.1"
+
+    // Optional, consent-driven Gemini study assistance through Firebase's proxy.
+    implementation platform("com.google.firebase:firebase-bom:35.2.0")
+    implementation "com.google.firebase:firebase-ai"
+    implementation "com.google.guava:guava:31.0.1-android"
+    implementation "org.reactivestreams:reactive-streams:1.0.4"
+
+    // Never use the debug App Check provider in a release variant.
+    debugImplementation "com.google.firebase:firebase-appcheck-debug"
+    releaseImplementation "com.google.firebase:firebase-appcheck-playintegrity"
 
     testImplementation "junit:junit:4.13.2"
 }
