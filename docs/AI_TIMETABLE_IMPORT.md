@@ -8,9 +8,10 @@ The timetable importer is designed to work without an internet connection and do
 2. Android reads the selected file into app memory. The importer does not upload or permanently retain the original.
 3. For PDFs, Android's built-in `PdfRenderer` rasterizes up to 12 timetable pages locally.
 4. Bundled ML Kit Text Recognition models read Latin text. If the Latin pass finds very little text, the bundled Devanagari recognizer is tried for Hindi/Marathi headings.
-5. A local Java parser uses weekday labels, time labels and their page coordinates to infer a weekly grid. It also recognizes rows where day and time range appear together.
-6. NextBell validates the inferred fields, flags overlaps and presents an editable preview.
-7. The student corrects uncertain cells and activates the timetable. The approved schedule is stored in the app's private local preferences.
+5. A layout-aware parser first detects printed table rules, reads each time-header cell, detects weekday rows, and OCRs each timetable cell independently. It respects merged periods and splits internal batch lanes where the printed rules show separate rows. A text-position parser remains available for simpler non-parallel layouts.
+6. Batch labels such as M1/M2/M3 and roll-number ranges are resolved against the student's selection. Common OCR confusion between M1 and MI is normalized. If a cell still contains multiple group labels, or a parallel-batch grid cannot be reconstructed, the importer refuses to build an unsafe timetable rather than silently assigning the merged text to one period.
+7. NextBell validates time ranges, flags overlaps and presents an editable preview. Activation requires the student to confirm that each day, time and class was checked against the original.
+8. The student corrects any uncertain cells and activates the timetable. The approved schedule is stored in the app's private local preferences.
 8. Home, Week, attendance course lists, class reminders, live status and the Android home-screen widget read from the same timetable repository.
 
 ## AI/runtime choice
@@ -38,11 +39,12 @@ The timetable importer is designed to work without an internet connection and do
 - PDF, JPG, PNG and WEBP.
 - PDFs with up to 12 pages; the current app-side document limit is 12 MB.
 - Latin text is the primary OCR path; Devanagari is attempted as a fallback when Latin OCR reads very little.
-- Common weekly grids with weekdays as columns or rows are handled by geometry-based heuristics.
-- Complex merged cells, rotated pages, handwritten entries, unusual layouts and parallel batches can still be misread. OCR confidence is a review aid, not a guarantee.
-- If the parser cannot infer a safe timetable, it shows the text detected locally and the user can add entries manually.
+- Common ruled weekly grids are handled with page-pixel geometry: printed column boundaries, horizontal row rules, merged periods and internal subrows are used to constrain OCR to individual cells.
+- Parallel batch tables require the exact group and roll number when the page contains batch and roll-specific alternatives. For example, enter a batch and roll as "M2, 34" when that matches the timetable's legend.
+- Low-resolution, skewed, handwritten, rotated, borderless or unusually laid-out tables may still be rejected or misread. A universal 99% accuracy rate is not claimed; the parser deliberately fails closed when key table geometry or batch selection cannot be verified.
+- When a multi-batch grid cannot be reconstructed, the legacy text-position fallback is blocked for that input. The student can retry with the original PDF or a clearer, straight-on scan, or manually add a timetable only when the preview is genuinely verifiable.
 - Date-specific cancellations, rotating A/B weeks, exam-only calendars and automatic timetable change detection are not included.
 
 ## Verification status
 
-The source has been updated to use bundled on-device OCR and a deterministic parser. GitHub Actions is rebuilding the hackathon branch after a compiler issue in the first local conversion was corrected. Real-world extraction still needs to be tested against timetables from multiple colleges, image qualities and layouts on physical devices before broad release.
+The grid-aware parser, batch/roll filtering, fail-closed handling and explicit review gate are implemented on the `hackathon` branch. The Android CI workflow for the latest branch revision passed unit tests, lint and both debug APK builds. This verifies compilation and existing automated tests; it does not establish an OCR accuracy percentage. The exact source scan still requires an on-device ML Kit extraction test, followed by a representative test set from multiple colleges, image qualities and layouts before broad release.
