@@ -4124,9 +4124,9 @@ public class MainActivity extends ComponentActivity {
 
         String paymentDescription;
         if (smsTrackingReady && notificationTrackingReady) {
-            paymentDescription = "Supported incoming bank SMS and compatible payment notifications are parsed on this device. Raw message and notification text is not saved. Parsed transaction details sync only when you separately enable Cloud Sync.";
+            paymentDescription = "Supported incoming bank SMS and compatible payment notifications are parsed on this device. Raw message and notification text is not saved. Parsed transaction details are stored only on this device; no cloud sync is used.";
         } else if (smsTrackingReady) {
-            paymentDescription = "Supported incoming bank SMS alerts are parsed on this device. Raw message text is not saved. Notification access remains an optional fallback; parsed transaction details sync only when you separately enable Cloud Sync.";
+            paymentDescription = "Supported incoming bank SMS alerts are parsed on this device. Raw message text is not saved. Notification access remains an optional fallback; parsed transaction details stay on this device; no cloud sync is used.";
         } else if (notificationTrackingReady) {
             paymentDescription = "Compatible UPI and payment notifications are parsed on this device. Direct bank SMS tracking is not currently enabled. Raw notification text is not saved.";
         } else if (smsTrackingEnabled) {
@@ -5833,7 +5833,7 @@ public class MainActivity extends ComponentActivity {
     private void importRecentSmsHistory() {
         new AlertDialog.Builder(this)
                 .setTitle("Import recent bank messages")
-                .setMessage("If you continue, NextBell will scan SMS inbox messages from the last 30 days on this device to identify supported bank/payment transactions. Message text is processed locally and is not saved or uploaded. Only parsed transaction details and a duplicate fingerprint are retained. If you separately enable Cloud Sync, parsed expense records sync to your own Firebase account. This scan is optional and starts only when you confirm; manual expense entry remains available.")
+                .setMessage("If you continue, NextBell will scan SMS inbox messages from the last 30 days on this device to identify supported bank/payment transactions. Message text is processed locally and is not saved or uploaded. Only parsed transaction details and a duplicate fingerprint are retained. Parsed expense details remain on this device and are never sent to a cloud account. This scan is optional and starts only when you confirm; manual expense entry remains available.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Continue", (dialog, which) -> {
                     if (!SmsTransactionService.hasReadPermission(this)) {
