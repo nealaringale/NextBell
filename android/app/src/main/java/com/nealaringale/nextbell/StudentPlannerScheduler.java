@@ -44,7 +44,7 @@ public final class StudentPlannerScheduler {
 
     public static void scheduleAll(Context context) {
         List<StudentPlannerStore.Item> items = StudentPlannerStore.load(
-                context.getSharedPreferences(SmsTransactionService.PREFS_NAME, Context.MODE_PRIVATE)
+                context.getSharedPreferences(PaymentAlertService.PREFS_NAME, Context.MODE_PRIVATE)
         );
         for (StudentPlannerStore.Item item : items) schedule(context, item);
     }
