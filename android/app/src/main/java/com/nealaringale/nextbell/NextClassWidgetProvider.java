@@ -40,7 +40,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
 
     private static void updateContent(Context context, RemoteViews views) {
         android.content.SharedPreferences preferences = context.getSharedPreferences(
-                SmsTransactionService.PREFS_NAME, Context.MODE_PRIVATE
+                PaymentAlertService.PREFS_NAME, Context.MODE_PRIVATE
         );
         int roll = preferences.getInt("roll_number", -1);
         String division = preferences.getString("division", "B");
