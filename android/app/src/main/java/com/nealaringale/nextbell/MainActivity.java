@@ -51,7 +51,6 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.firebase.auth.FirebaseUser;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -92,7 +91,6 @@ public class MainActivity extends ComponentActivity {
     private final ZoneId zone = ZoneId.of("Asia/Kolkata");
 
     private SharedPreferences preferences;
-    private FirebaseSyncManager firebaseSyncManager;
     private FrameLayout root;
     private FrameLayout contentHost;
     private LinearLayout bottomNav;
@@ -211,7 +209,6 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        AppCheckSetup.install(this);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -232,29 +229,6 @@ public class MainActivity extends ComponentActivity {
         if (!preferences.contains(KEY_COLLEGE_ID)) {
             preferences.edit().putString(KEY_COLLEGE_ID, CollegeCatalog.NMIET).apply();
         }
-        firebaseSyncManager = new FirebaseSyncManager(this, preferences,
-                new FirebaseSyncManager.StatusListener() {
-                    @Override
-                    public void onStatusChanged(String status) {
-                        if ("settings".equals(selectedScreen)) {
-                            buildSettingsScreen();
-                            updateBottomNav();
-                        }
-                    }
-
-                    @Override
-                    public void onRemoteDataChanged() {
-                        themeIndex = clampTheme(preferences.getInt(KEY_THEME, themeIndex));
-                        applyTheme();
-                        NotificationScheduler.scheduleUpcoming(MainActivity.this);
-                        NextClassWidgetProvider.refreshAll(MainActivity.this);
-                        if ("home".equals(selectedScreen)) buildHomeScreen();
-                        else if ("week".equals(selectedScreen)) buildWeekScreen();
-                        else if ("study".equals(selectedScreen)) buildStudyScreen();
-                        else refreshMoneyAndSettings();
-                    }
-                });
-        firebaseSyncManager.attach();
         themeIndex = clampTheme(preferences.getInt(KEY_THEME, 0));
         reducedMotion = preferences.getBoolean(KEY_REDUCED_MOTION, false);
         applyTheme();
@@ -331,7 +305,6 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
-        if (firebaseSyncManager != null) firebaseSyncManager.destroy();
         super.onDestroy();
         if (refreshRunnable != null) handler.removeCallbacks(refreshRunnable);
         stopHeroPulse();
@@ -3820,106 +3793,6 @@ public class MainActivity extends ComponentActivity {
         return (paise < 0 ? "-₹" : "₹") + value;
     }
 
-    private void showFirebaseSyncDialog() {
-        if (firebaseSyncManager == null || !firebaseSyncManager.isAvailable()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Firebase setup required")
-                    .setMessage("To connect the website and Android app, add your Firebase Android configuration file at "
-                            + "android/app/google-services.json, then rebuild NextBell. Use the same Firebase project "
-                            + "and enable Email/Password under Firebase Authentication. The website also needs the "
-                            + "Web app values in src/firebaseConfig.js.")
-                    .setPositiveButton("OK", null)
-                    .show();
-            return;
-        }
-
-        FirebaseUser currentUser = firebaseSyncManager.currentUser();
-        if (currentUser != null) {
-            new AlertDialog.Builder(this)
-                    .setTitle("NextBell Cloud Sync")
-                    .setMessage("Signed in as " + currentUser.getEmail()
-                            + "\n\nExpenses (including parsed transaction details), attendance, planner tasks and profile settings sync with the website.")
-                    .setNegativeButton("Close", null)
-                    .setNeutralButton("Delete account & cloud data", (dialog, which) -> openAccountDeletionPage())
-                    .setPositiveButton("Sign out", (dialog, which) -> {
-                        firebaseSyncManager.signOut();
-                        Toast.makeText(this, "Signed out. Local data remains on this phone.",
-                                Toast.LENGTH_LONG).show();
-                        buildSettingsScreen();
-                    })
-                    .show();
-            return;
-        }
-
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(22), dp(12), dp(22), dp(4));
-
-        EditText emailInput = new EditText(this);
-        emailInput.setSingleLine(true);
-        emailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        emailInput.setHint("Email address");
-        form.addView(emailInput, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        EditText passwordInput = new EditText(this);
-        passwordInput.setSingleLine(true);
-        passwordInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passwordInput.setHint("Password (6+ characters)");
-        form.addView(passwordInput, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Connect NextBell")
-                .setMessage("Use the same email and password on the website and Android app.")
-                .setView(form)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Sign in", null)
-                .setNeutralButton("Create account", null)
-                .create();
-
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String email = emailInput.getText().toString().trim();
-                String password = passwordInput.getText().toString();
-                if (email.isEmpty() || password.isEmpty()) {
-                    Toast.makeText(this, "Enter your email and password.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                firebaseSyncManager.signIn(email, password).addOnCompleteListener(this, task -> {
-                    if (task.isSuccessful()) {
-                        Toast.makeText(this, "Connected to NextBell Cloud.", Toast.LENGTH_LONG).show();
-                        dialog.dismiss();
-                        buildSettingsScreen();
-                    } else {
-                        String message = task.getException() == null ? "Sign in failed."
-                                : task.getException().getLocalizedMessage();
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                    }
-                });
-            });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                String email = emailInput.getText().toString().trim();
-                String password = passwordInput.getText().toString();
-                if (email.isEmpty() || password.length() < 6) {
-                    Toast.makeText(this, "Enter a valid email and a password with at least 6 characters.",
-                            Toast.LENGTH_LONG).show();
-                    return;
-                }
-                firebaseSyncManager.createAccount(email, password).addOnCompleteListener(this, task -> {
-                    if (task.isSuccessful()) {
-                        Toast.makeText(this, "NextBell Cloud account created.", Toast.LENGTH_LONG).show();
-                        dialog.dismiss();
-                        buildSettingsScreen();
-                    } else {
-                        String message = task.getException() == null ? "Account creation failed."
-                                : task.getException().getLocalizedMessage();
-                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                    }
-                });
-            });
-        });
-        dialog.show();
-    }
-
     private void buildCollegeScreen() {
         LinearLayout page = scrollPage();
 
@@ -4024,39 +3897,18 @@ public class MainActivity extends ComponentActivity {
         subtitle.setPadding(0, dp(5), 0, dp(21));
         page.addView(subtitle);
 
-        page.addView(sectionLabel("CLOUD SYNC"), sectionParams(0, 8));
-        LinearLayout cloudCard = cardColumn();
-        TextView cloudTitle = text(
-                firebaseSyncManager != null && firebaseSyncManager.currentUser() != null
-                        ? firebaseSyncManager.currentUser().getEmail() : "Website + Android",
-                14, TEXT
-        );
-        cloudTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        cloudCard.addView(cloudTitle);
-
-        TextView cloudDescription = text(
-                firebaseSyncManager == null ? "Firebase is not initialized."
-                        : firebaseSyncManager.status(),
+        page.addView(sectionLabel("ON-DEVICE STORAGE"), sectionParams(0, 8));
+        LinearLayout localCard = cardColumn();
+        TextView localTitle = text("This phone only", 14, TEXT);
+        localTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        localCard.addView(localTitle);
+        TextView localDescription = text(
+                "Your timetable, profile, attendance, planner and expense data are processed and stored in this app on this device. No cloud account, upload or cross-device sync is used.",
                 10, MUTED
         );
-        cloudDescription.setPadding(0, dp(4), 0, dp(10));
-        cloudCard.addView(cloudDescription);
-
-        LinearLayout cloudActions = new LinearLayout(this);
-        cloudActions.setGravity(Gravity.CENTER_VERTICAL);
-        cloudActions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cloudButton = actionButton(
-                firebaseSyncManager != null && firebaseSyncManager.currentUser() != null
-                        ? "MANAGE" : "CONNECT",
-                false
-        );
-        cloudActions.addView(cloudButton, new LinearLayout.LayoutParams(dp(112), CONTROL_HEIGHT_DP()));
-        cloudButton.setOnClickListener(v -> {
-            tap(v);
-            showFirebaseSyncDialog();
-        });
-        cloudCard.addView(cloudActions);
-        page.addView(cloudCard, sectionParams(0, 20));
+        localDescription.setPadding(0, dp(6), 0, 0);
+        localCard.addView(localDescription);
+        page.addView(localCard, sectionParams(0, 20));
 
         page.addView(sectionLabel("COLLEGE & ACADEMICS"), sectionParams(0, 8));
         LinearLayout collegeCard = cardColumn();
@@ -4403,15 +4255,7 @@ public class MainActivity extends ComponentActivity {
         });
         aboutCard.addView(privacyPolicyLink);
 
-        TextView deleteAccountLink = text("Request account & cloud-data deletion", 10, ACCENT);
-        deleteAccountLink.setPadding(0, dp(8), 0, dp(4));
-        deleteAccountLink.setOnClickListener(v -> {
-            tap(v);
-            openAccountDeletionPage();
-        });
-        aboutCard.addView(deleteAccountLink);
-
-        TextView footer = text("Local-first by default • Cloud Sync is optional.", 8, SUBTLE);
+        TextView footer = text("Offline by design • Your data stays on this device.", 8, SUBTLE);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(10), 0, 0);
         aboutCard.addView(footer);
@@ -5847,7 +5691,7 @@ public class MainActivity extends ComponentActivity {
         );
 
         TextView privacy = text(
-                "Privacy: raw SMS and notification text are not saved or uploaded. Only parsed transaction fields and a duplicate fingerprint are kept. If you turn on Cloud Sync, parsed expense records sync to your own Firebase account.",
+                "Privacy: raw SMS and notification text are not saved or uploaded. Only parsed transaction fields and a duplicate fingerprint are kept. Only parsed transaction details remain in this app on this device; no cloud sync is used.",
                 9, MUTED
         );
         privacy.setPadding(dp(2), dp(12), dp(2), dp(10));
@@ -6057,10 +5901,6 @@ public class MainActivity extends ComponentActivity {
 
     private void openPrivacyPolicy() {
         openNextBellPublicPage("https://nealaringale.github.io/NextBell/privacy-policy.html");
-    }
-
-    private void openAccountDeletionPage() {
-        openNextBellPublicPage("https://nealaringale.github.io/NextBell/delete-account.html");
     }
 
     private void openNextBellPublicPage(String url) {
