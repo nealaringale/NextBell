@@ -49,7 +49,7 @@ NextBell/
 │   │       │   │   ├── ExpenseStore.java
 │   │       │   │   ├── RecurringExpenseStore.java
 │   │       │   │   ├── SmsTransactionParser.java
-│   │       │   │   ├── SmsTransactionService.java
+│   │       │   │   ├── PaymentAlertService.java
 │   │       │   │   ├── TransactionNotificationAccess.java
 │   │       │   │   ├── TransactionNotificationListener.java
 │   │       │   │   ├── NotificationScheduler.java
@@ -122,7 +122,15 @@ NextBell/
 │       ├── 12-presentation-notes.md
 │       ├── 13-limitations-and-roadmap.md
 │       ├── 14-submission-checklist.md
-│       └── 15-project-file-structure.md
+│       ├── 15-project-file-structure.md
+│       ├── 16-google-services-and-ai-study-coach.md
+│       ├── 17-security-threat-model.md
+│       ├── 18-data-model-and-storage-contracts.md
+│       ├── 19-developer-onboarding.md
+│       ├── 20-quality-assurance-and-device-test-matrix.md
+│       ├── 21-release-and-submission-runbook.md
+│       ├── 22-architecture-decision-records.md
+│       └── 23-judging-evidence-map.md
 │
 ├── index.html
 ├── package.json
