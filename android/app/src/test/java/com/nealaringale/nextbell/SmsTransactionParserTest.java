@@ -162,7 +162,7 @@ public class SmsTransactionParserTest {
     @Test
     public void ignoresOrdinaryPersonalMessagesFromSmsApps() {
         assertNull(SmsTransactionParser.parseNotification(
-                "com.csam.icici.bank.imobile",
+                "com.google.android.apps.messaging",
                 "A friend",
                 "I paid Rs. 100 for lunch, I will tell you later",
                 RECEIVED
