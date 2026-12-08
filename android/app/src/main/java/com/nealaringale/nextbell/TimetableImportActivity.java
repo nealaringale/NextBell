@@ -49,6 +49,7 @@ public final class TimetableImportActivity extends ComponentActivity {
     private LinearLayout previewList;
     private TextView analyzeButton;
     private TextView activateButton;
+    private android.widget.CheckBox reviewConfirm;
     private ProgressBar progress;
     private JSONObject extracted;
 
@@ -193,6 +194,18 @@ public final class TimetableImportActivity extends ComponentActivity {
         notesLabel = text("", 10, 0xFFFFC27A, false);
         notesLabel.setPadding(0, dp(4), 0, dp(8));
         reviewCard.addView(notesLabel);
+
+        reviewConfirm = new android.widget.CheckBox(this);
+        reviewConfirm.setText("I compared every day, time and class with the original timetable.");
+        reviewConfirm.setTextColor(0xFFE7EEF7);
+        reviewConfirm.setTextSize(12);
+        reviewConfirm.setButtonTintList(android.content.res.ColorStateList.valueOf(0xFF8BEFC0));
+        reviewConfirm.setPadding(0, dp(8), 0, dp(8));
+        reviewConfirm.setOnCheckedChangeListener((buttonView, checked) -> {
+            if (activateButton != null) activateButton.setEnabled(canActivateExtracted());
+        });
+        reviewCard.addView(reviewConfirm);
+
         TextView addMissing = button("＋  ADD MISSING CLASS", false);
         addMissing.setOnClickListener(v -> addEntryManually());
         LinearLayout.LayoutParams addMissingParams = new LinearLayout.LayoutParams(-1, dp(44));
@@ -355,6 +368,7 @@ public final class TimetableImportActivity extends ComponentActivity {
             rowParams.setMargins(0, 0, 0, dp(7));
             previewList.addView(row, rowParams);
         }
+        if (reviewConfirm != null) reviewConfirm.setChecked(false);
         activateButton.setEnabled(canActivateExtracted());
     }
 
@@ -550,7 +564,8 @@ public final class TimetableImportActivity extends ComponentActivity {
     }
 
     private boolean canActivateExtracted() {
-        if (extracted == null || batchInput == null) return false;
+        if (extracted == null || batchInput == null
+                || reviewConfirm == null || !reviewConfirm.isChecked()) return false;
         JSONArray entries = extracted.optJSONArray("entries");
         if (entries == null || entries.length() == 0) return false;
         String extractedSelector = extracted.optString("batchSelector", "").trim();
@@ -564,7 +579,9 @@ public final class TimetableImportActivity extends ComponentActivity {
             String extractedSelector = extracted.optString("batchSelector", "").trim();
             String currentSelector = batchInput.getText().toString().trim();
             String message;
-            if (!extractedSelector.equalsIgnoreCase(currentSelector)) {
+            if (reviewConfirm == null || !reviewConfirm.isChecked()) {
+                message = "Compare every day, time and class with the original timetable, then tick the confirmation box.";
+            } else if (!extractedSelector.equalsIgnoreCase(currentSelector)) {
                 message = "Your batch/roll selection changed. Tap READ TIMETABLE again so NextBell can apply it.";
             } else if (extracted.optBoolean("requiresBatchSelection", false)) {
                 message = "This timetable contains parallel batches or roll-number groups. Enter your exact batch and roll number above, then read it again.";
@@ -603,7 +620,7 @@ public final class TimetableImportActivity extends ComponentActivity {
                 statusLabel.setText("Some entries had missing or invalid fields and were removed. "
                         + "Review the updated list and compare it with your original timetable "
                         + "before activating.");
-                activateButton.setEnabled(validCount > 0);
+                activateButton.setEnabled(canActivateExtracted());
                 return;
             }
             CustomTimetableStore.save(this, extracted, collegeName, division, batch);
