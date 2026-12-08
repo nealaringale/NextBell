@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -37,15 +38,24 @@ public final class LocalDataBackup {
 
         JSONObject values = new JSONObject();
         for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
+            if (!isPortablePreferenceKey(entry.getKey())) continue;
+            if (values.length() >= MAX_PREFERENCES) {
+                throw new IOException("This backup contains too many settings.");
+            }
             values.put(entry.getKey(), encode(entry.getValue()));
         }
         document.put("preferences", values);
-        output.write(document.toString(2).getBytes(StandardCharsets.UTF_8));
+        byte[] encoded = document.toString(2).getBytes(StandardCharsets.UTF_8);
+        if (encoded.length > MAX_FILE_BYTES) {
+            throw new IOException("This backup is too large to export safely.");
+        }
+        output.write(encoded);
         output.flush();
     }
 
     public static Map<String, Object> read(InputStream input)
             throws IOException, JSONException {
+        if (input == null) throw new IOException("No backup file was provided.");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int total = 0;
@@ -74,8 +84,8 @@ public final class LocalDataBackup {
         if (names == null) return restored;
         for (int i = 0; i < names.length(); i++) {
             String key = names.getString(i);
-            if (key.isEmpty() || key.length() > 150) {
-                throw new JSONException("The backup contains an invalid setting.");
+            if (!isPortablePreferenceKey(key)) {
+                throw new JSONException("The backup contains a protected or invalid setting.");
             }
             JSONObject encoded = values.optJSONObject(key);
             if (encoded == null) {
@@ -88,10 +98,18 @@ public final class LocalDataBackup {
 
     public static void restore(SharedPreferences preferences, Map<String, Object> values)
             throws IOException {
-        SharedPreferences.Editor editor = preferences.edit().clear();
+        if (preferences == null || values == null) {
+            throw new IOException("NextBell could not read the restored data.");
+        }
+        // Backups are portable data snapshots, not permission/consent snapshots.
+        // Merge validated user data without clearing unrelated runtime preferences.
+        SharedPreferences.Editor editor = preferences.edit();
         for (Map.Entry<String, Object> entry : values.entrySet()) {
             String key = entry.getKey();
             Object value = entry.getValue();
+            if (!isPortablePreferenceKey(key)) {
+                throw new IOException("The backup contains a protected or invalid setting.");
+            }
             if (value instanceof String) {
                 editor.putString(key, (String) value);
             } else if (value instanceof Boolean) {
@@ -103,16 +121,56 @@ public final class LocalDataBackup {
             } else if (value instanceof Float) {
                 editor.putFloat(key, (Float) value);
             } else if (value instanceof Set<?>) {
-                @SuppressWarnings("unchecked")
-                Set<String> strings = (Set<String>) value;
+                Set<String> strings = new TreeSet<>();
+                for (Object item : (Set<?>) value) {
+                    if (!(item instanceof String)) {
+                        throw new IOException("The backup contains an invalid text list.");
+                    }
+                    strings.add((String) item);
+                }
                 editor.putStringSet(key, strings);
             } else {
                 throw new IOException("The backup contains an unsupported setting.");
             }
         }
+        // Require a fresh in-app opt-in after restore, even when the old install
+        // had notification access enabled. System-level access itself is not
+        // granted or changed by this method.
+        editor.remove("sms_transaction_tracking_enabled");
+        editor.putBoolean(PaymentAlertService.KEY_ENABLED, false);
         if (!editor.commit()) {
             throw new IOException("NextBell could not save the restored data.");
         }
+    }
+
+    /**
+     * Returns whether a preference belongs in a portable user-data backup.
+     * Permission, consent, telemetry and runtime state must be re-established
+     * on the destination install and must never be enabled by importing JSON.
+     */
+    static boolean isPortablePreferenceKey(String key) {
+        if (key == null || key.isEmpty() || key.length() > 150) return false;
+        for (int i = 0; i < key.length(); i++) {
+            char ch = key.charAt(i);
+            if (Character.isISOControl(ch)) return false;
+        }
+
+        String normalized = key.toLowerCase(Locale.ROOT);
+        if ("sms_transaction_tracking_enabled".equals(normalized)
+                || "payment_notification_tracking_enabled".equals(normalized)
+                || "pending_payment_alert_setup".equals(normalized)
+                || "notification_permission_requested".equals(normalized)) {
+            return false;
+        }
+        return !normalized.startsWith("payment_alert_")
+                && !normalized.startsWith("payment_listener_")
+                && !normalized.startsWith("payment_notification_callback_")
+                && !normalized.startsWith("payment_last_callback_")
+                && !normalized.startsWith("payment_last_notification_")
+                && !normalized.startsWith("payment_sms_")
+                && !normalized.startsWith("study_coach_")
+                && !normalized.startsWith("appcheck_")
+                && !normalized.startsWith("firebase_");
     }
 
     private static JSONObject encode(Object value) throws JSONException {
