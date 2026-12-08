@@ -4049,7 +4049,10 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("COLLEGE & ACADEMICS"), sectionParams(0, 8));
         LinearLayout collegeCard = cardColumn();
-        TextView collegeName = text(CollegeCatalog.name(getCollegeId()), 14, TEXT);
+        String displayedCollegeName = CollegeCatalog.CUSTOM.equals(getCollegeId())
+                && CustomTimetableStore.hasSchedule(this)
+                ? CustomTimetableStore.collegeName(this) : CollegeCatalog.name(getCollegeId());
+        TextView collegeName = text(displayedCollegeName, 14, TEXT);
         collegeName.setTypeface(Typeface.DEFAULT_BOLD);
         collegeCard.addView(collegeName);
         TextView academicLabel = text(CollegeCatalog.academicLabel(getCollegeId()), 10, MUTED);
@@ -5012,8 +5015,9 @@ public class MainActivity extends ComponentActivity {
         if (weekSchedule == null) return;
 
         LocalDate todayDate = LocalDate.now(zone);
-        List<TimetableData.ClassItem> entries = CollegeScheduleData.forDay(
-                getCollegeId(), getDivision(), getRollNumber(), getBatch(), weekSelectedDay, todayDate);
+        List<TimetableData.ClassItem> entries = TimetableRepository.forDay(
+                this, getCollegeId(), getDivision(), getRollNumber(), getBatch(),
+                weekSelectedDay, todayDate);
         String today = todayName();
         boolean viewingToday = weekSelectedDay.equals(today) && !today.isEmpty();
         int now = viewingToday ? nowSeconds() : -1;
@@ -6262,6 +6266,10 @@ public class MainActivity extends ComponentActivity {
             case WEDNESDAY: return "Wednesday";
             case THURSDAY: return "Thursday";
             case FRIDAY: return "Friday";
+            case SATURDAY:
+                return CustomTimetableStore.hasSchedule(this) ? "Saturday" : "";
+            case SUNDAY:
+                return CustomTimetableStore.hasSchedule(this) ? "Sunday" : "";
             default: return "";
         }
     }
