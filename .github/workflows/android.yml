@@ -2,7 +2,7 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore"]
+    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore", "hackathon"]
     tags: ["nextbell-v*"]
   pull_request:
     branches: ["main"]
