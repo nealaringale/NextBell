@@ -85,6 +85,8 @@ jobs:
           NEXTBELL_KEYSTORE_PASSWORD: ${{ secrets.NEXTBELL_KEYSTORE_PASSWORD }}
           NEXTBELL_KEY_ALIAS: ${{ secrets.NEXTBELL_KEY_ALIAS }}
           NEXTBELL_KEY_PASSWORD: ${{ secrets.NEXTBELL_KEY_PASSWORD }}
+          NEXTBELL_VERSION_NAME: ${{ github.ref == 'refs/heads/nextbell-v0.7.1' && '0.7.1' || '' }}
+          NEXTBELL_VERSION_CODE: ${{ github.ref == 'refs/heads/nextbell-v0.7.1' && '10345' || '' }}
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug assembleDebug
 
       - name: Upload NextBell student APK
