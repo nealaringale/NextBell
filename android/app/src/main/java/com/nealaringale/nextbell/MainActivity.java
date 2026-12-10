@@ -4051,28 +4051,45 @@ public class MainActivity extends ComponentActivity {
         LinearLayout profileCard = cardColumn();
         profileCard.setOrientation(LinearLayout.HORIZONTAL);
         profileCard.setGravity(Gravity.CENTER_VERTICAL);
+        profileCard.setBaselineAligned(false);
+        profileCard.setMinimumHeight(dp(88));
 
         TextView initials = avatarText();
-        profileCard.addView(initials, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        initials.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams avatarParams =
+                new LinearLayout.LayoutParams(dp(54), dp(54));
+        avatarParams.gravity = Gravity.CENTER_VERTICAL;
+        profileCard.addView(initials, avatarParams);
 
         LinearLayout profileText = new LinearLayout(this);
         profileText.setOrientation(LinearLayout.VERTICAL);
+        profileText.setGravity(Gravity.CENTER_VERTICAL);
+        profileText.setBaselineAligned(false);
 
-        TextView name = text(getName(), 16, TEXT);
+        TextView name = text(getName(), 15, TEXT);
         name.setTypeface(Typeface.DEFAULT_BOLD);
-        profileText.addView(name);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        profileText.addView(name, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView batch = text(getStudentGroupLabel(), 10, MUTED);
-        batch.setPadding(0, dp(4), 0, 0);
-        profileText.addView(batch);
+        TextView batch = text(getStudentGroupLabel(), 9, MUTED);
+        batch.setSingleLine(true);
+        batch.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        batch.setPadding(0, dp(5), 0, 0);
+        profileText.addView(batch, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout.LayoutParams profileTextParams =
                 new LinearLayout.LayoutParams(0, -2, 1f);
-        profileTextParams.setMargins(dp(12), 0, dp(8), 0);
+        profileTextParams.gravity = Gravity.CENTER_VERTICAL;
+        profileTextParams.setMargins(dp(13), 0, dp(9), 0);
         profileCard.addView(profileText, profileTextParams);
 
-        TextView edit = actionButton("Edit", false);
-        profileCard.addView(edit, new LinearLayout.LayoutParams(dp(76), CONTROL_HEIGHT_DP()));
+        TextView edit = actionButton("EDIT", false);
+        edit.setTextSize(9);
+        LinearLayout.LayoutParams editParams =
+                new LinearLayout.LayoutParams(dp(68), dp(40));
+        editParams.gravity = Gravity.CENTER_VERTICAL;
+        profileCard.addView(edit, editParams);
         edit.setOnClickListener(v -> {
             tap(v);
             showEditProfile();
@@ -4200,15 +4217,22 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout paymentHeader = new LinearLayout(this);
         paymentHeader.setGravity(Gravity.CENTER_VERTICAL);
+        paymentHeader.setBaselineAligned(false);
         ImageView paymentIcon = new ImageView(this);
         paymentIcon.setImageResource(R.drawable.ic_wallet);
         paymentIcon.setColorFilter(ACCENT_2);
-        paymentIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        paymentIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        paymentIcon.setPadding(dp(10), dp(10), dp(10), dp(10));
         paymentIcon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, SMALL_RADIUS));
-        paymentHeader.addView(paymentIcon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams paymentIconParams =
+                new LinearLayout.LayoutParams(dp(46), dp(46));
+        paymentIconParams.gravity = Gravity.CENTER_VERTICAL;
+        paymentHeader.addView(paymentIcon, paymentIconParams);
 
         LinearLayout paymentTitleBlock = new LinearLayout(this);
         paymentTitleBlock.setOrientation(LinearLayout.VERTICAL);
+        paymentTitleBlock.setGravity(Gravity.CENTER_VERTICAL);
+        paymentTitleBlock.setBaselineAligned(false);
         TextView autoTitle = text("Payment tracking", 14, TEXT);
         autoTitle.setTypeface(Typeface.DEFAULT_BOLD);
         paymentTitleBlock.addView(autoTitle);
@@ -4443,6 +4467,8 @@ public class MainActivity extends ComponentActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBaselineAligned(false);
+        card.setMinimumHeight(dp(72));
         card.setPadding(dp(13), dp(12), dp(13), dp(12));
         card.setBackground(ripple(
                 glassColor(SURFACE),
@@ -4455,9 +4481,14 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
         icon.setColorFilter(iconColor);
-        icon.setPadding(dp(7), dp(7), dp(7), dp(7));
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setPadding(dp(10), dp(10), dp(10), dp(10));
+        icon.setContentDescription("Setting");
         icon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, SMALL_RADIUS));
-        card.addView(icon, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout.LayoutParams iconParams =
+                new LinearLayout.LayoutParams(dp(46), dp(46));
+        iconParams.gravity = Gravity.CENTER_VERTICAL;
+        card.addView(icon, iconParams);
         installPressAnimation(card);
         return card;
     }
@@ -5569,21 +5600,36 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
         icon.setContentDescription(title + " logo");
-        button.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        icon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, 12));
+        LinearLayout.LayoutParams iconParams =
+                new LinearLayout.LayoutParams(dp(42), dp(42));
+        iconParams.gravity = Gravity.CENTER_VERTICAL;
+        button.addView(icon, iconParams);
 
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setBaselineAligned(false);
+        copy.setPadding(0, dp(1), 0, dp(1));
 
         TextView titleText = text(title, 12, TEXT);
         titleText.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        titleText.setSingleLine(true);
+        titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(titleText);
 
         TextView subtitleText = text(subtitle, 9, MUTED);
-        subtitleText.setPadding(0, dp(2), 0, 0);
+        subtitleText.setSingleLine(true);
+        subtitleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        subtitleText.setPadding(0, dp(3), 0, 0);
         copy.addView(subtitleText);
 
         TextView detailText = text(detail, 9, SUBTLE);
-        detailText.setPadding(0, dp(2), 0, 0);
+        detailText.setSingleLine(true);
+        detailText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        detailText.setPadding(0, dp(3), 0, 0);
         copy.addView(detailText);
 
         LinearLayout.LayoutParams copyParams =
@@ -5593,7 +5639,10 @@ public class MainActivity extends ComponentActivity {
 
         TextView arrow = text("›", 25, MUTED);
         arrow.setGravity(Gravity.CENTER);
-        button.addView(arrow, new LinearLayout.LayoutParams(dp(22), dp(32)));
+        LinearLayout.LayoutParams arrowParams =
+                new LinearLayout.LayoutParams(dp(24), dp(42));
+        arrowParams.gravity = Gravity.CENTER_VERTICAL;
+        button.addView(arrow, arrowParams);
 
         installPressAnimation(button);
         return button;
