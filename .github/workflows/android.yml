@@ -2,22 +2,22 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore", "nextbell-v0.7.1"]
+    branches: ["main", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore", "nextbell-v0.7.1", "nextbell-v0.7.2"]
     tags: ["nextbell-v*"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
     inputs:
       version_name:
-        description: "NextBell release version name (for example 0.7.1)"
+        description: "NextBell release version name (for example 0.7.2)"
         required: false
         type: string
-        default: "0.7.1"
+        default: "0.7.2"
       version_code:
-        description: "NextBell 0.7.1 Play versionCode. Increase only after checking Play Console."
+        description: "NextBell 0.7.2 Play versionCode. Increase only after checking Play Console."
         required: false
         type: string
-        default: "10345"
+        default: "10346"
 
 permissions:
   contents: read
@@ -85,8 +85,8 @@ jobs:
           NEXTBELL_KEYSTORE_PASSWORD: ${{ secrets.NEXTBELL_KEYSTORE_PASSWORD }}
           NEXTBELL_KEY_ALIAS: ${{ secrets.NEXTBELL_KEY_ALIAS }}
           NEXTBELL_KEY_PASSWORD: ${{ secrets.NEXTBELL_KEY_PASSWORD }}
-          NEXTBELL_VERSION_NAME: ${{ github.ref == 'refs/heads/nextbell-v0.7.1' && '0.7.1' || '' }}
-          NEXTBELL_VERSION_CODE: ${{ github.ref == 'refs/heads/nextbell-v0.7.1' && '10345' || '' }}
+          NEXTBELL_VERSION_NAME: ${{ github.ref == 'refs/heads/nextbell-v0.7.2' && '0.7.2' || '' }}
+          NEXTBELL_VERSION_CODE: ${{ github.ref == 'refs/heads/nextbell-v0.7.2' && '10346' || '' }}
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug assembleDebug
 
       - name: Upload NextBell student APK
@@ -106,7 +106,7 @@ jobs:
   release-aab:
     # Keep release signing separate from everyday debug CI. Manual runs and
     # nextbell-v* tags create a signed Play upload bundle for the student app.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav' || github.ref == 'refs/heads/playstore' || github.ref == 'refs/heads/nextbell-v0.7.1'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav' || github.ref == 'refs/heads/playstore' || github.ref == 'refs/heads/nextbell-v0.7.1' || github.ref == 'refs/heads/nextbell-v0.7.2'))
     runs-on: ubuntu-latest
 
     steps:
@@ -220,6 +220,8 @@ jobs:
               version_name="0.7.0"
             elif [ "$GITHUB_REF_NAME" = "nextbell-v0.7.1" ]; then
               version_name="0.7.1"
+            elif [ "$GITHUB_REF_NAME" = "nextbell-v0.7.2" ]; then
+              version_name="0.7.2"
             fi
           else
             version_name="${INPUT_VERSION_NAME:-0.6.0}"
@@ -238,6 +240,8 @@ jobs:
             version_code="$INPUT_VERSION_CODE"
           elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "nextbell-v0.7.1" ]; then
             version_code=10345
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_NAME" = "nextbell-v0.7.2" ]; then
+            version_code=10346
           else
             version_code=$((10000 + GITHUB_RUN_NUMBER))
           fi
