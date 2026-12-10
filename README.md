@@ -112,7 +112,9 @@ the home-screen widget and optional Firebase profile sync.
 
 
 
-**Play Store release baseline:** branch `playstore`, version `0.7.0`. Build artifacts must be produced from the current branch head after the final profile, payment-settings and timetable validation changes.
+**Stable recovery baseline:** `main`, `playstore` and `dev` remain at commit `4080084` (NextBell `0.7.0`). Keep this verified baseline unchanged while preparing the next release.
+
+**Next release branch:** `nextbell-v0.7.1` is forked from that baseline. It targets version `0.7.1` and Play release versionCode `10345`. Use the Android workflow's manual dispatch to create a signed Play bundle after validating the candidate.
 
 ## Multi-college Android profile and timetable routing
 
