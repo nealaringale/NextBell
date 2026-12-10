@@ -43,7 +43,7 @@ android {
 
         def requestedVersionCode = System.getenv("NEXTBELL_VERSION_CODE")
         def ciRun = System.getenv("GITHUB_RUN_NUMBER")
-        def fallbackVersionCode = ciRun == null ? 6 : 10000 + ciRun.toInteger()
+        def fallbackVersionCode = ciRun == null ? 10345 : 10000 + ciRun.toInteger()
         def resolvedVersionCode = requestedVersionCode != null && !requestedVersionCode.trim().isEmpty()
                 ? requestedVersionCode.toInteger()
                 : fallbackVersionCode
@@ -54,7 +54,7 @@ android {
 
         def requestedVersionName = System.getenv("NEXTBELL_VERSION_NAME")
         versionName = requestedVersionName == null || requestedVersionName.trim().isEmpty()
-                ? "0.7.0"
+                ? "0.7.1"
                 : requestedVersionName.trim()
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
