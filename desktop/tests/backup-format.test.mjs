@@ -51,6 +51,9 @@ test('import accepts Android LocalDataBackup typed values', () => {
       expenses_v1: { type: 'string', value: '[]' },
       recurring_expenses_v1: { type: 'string', value: '[]' },
       expense_daily_limit: { type: 'long', value: 50000 },
+      expense_weekly_allowance: { type: 'long', value: 250000 },
+      sms_transaction_tracking_enabled: { type: 'boolean', value: true },
+      scheduled_alarm_ids: { type: 'string_set', value: ['alarm-1', 'alarm-2'] },
     },
   };
   const result = parseBackupFile(JSON.stringify(androidStyle));
@@ -58,8 +61,26 @@ test('import accepts Android LocalDataBackup typed values', () => {
   assert.equal(result.data.profile.college, 'NMIET');
   assert.equal(result.data.attendance.length, 1);
   assert.equal(result.data.dailyLimitPaise, 50000);
-});
+  assert.deepEqual(result.data.backupExtras, {
+    expense_weekly_allowance: { type: 'long', value: 250000 },
+    sms_transaction_tracking_enabled: { type: 'boolean', value: true },
+    scheduled_alarm_ids: { type: 'string_set', value: ['alarm-1', 'alarm-2'] },
+  });
 
+  const desktopRoundTrip = JSON.parse(createBackupJson({
+    profile: result.data.profile,
+    backupExtras: result.data.backupExtras,
+  }));
+  assert.deepEqual(
+    desktopRoundTrip.preferences.expense_weekly_allowance,
+    androidStyle.preferences.expense_weekly_allowance
+  );
+  assert.deepEqual(
+    desktopRoundTrip.preferences.scheduled_alarm_ids,
+    androidStyle.preferences.scheduled_alarm_ids
+  );
+});
+ 
 test('import remains compatible with legacy untyped browser backups', () => {
   const legacy = {
     format: 'com.nealaringale.nextbell.backup',

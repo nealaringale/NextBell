@@ -60,7 +60,6 @@ export function createBackupJson({
   themeIndex = 0,
   attendanceTarget = 75,
   dailyLimitPaise = 50000,
-  weeklyAllowancePaise = 0,
   backupExtras = {},
 } = {}) {
   const collegeId = String(profile.collegeId || profile.college || 'NMIET').toUpperCase();
@@ -80,7 +79,6 @@ export function createBackupJson({
     expenses_v1: encoded('string', JSON.stringify(Array.isArray(expenses) ? expenses : [])),
     recurring_expenses_v1: encoded('string', JSON.stringify(Array.isArray(recurringExpenses) ? recurringExpenses : [])),
     expense_daily_limit: encoded('long', safeNumber(dailyLimitPaise, 50000)),
-    expense_weekly_allowance: encoded('long', safeNumber(weeklyAllowancePaise, 0)),
   };
 
   return JSON.stringify({
@@ -140,7 +138,7 @@ export function parseBackupFile(jsonString) {
       'name', 'roll_number', 'division', 'college_id', 'college', 'practical_group',
       'theme', 'attendance_target_percent', 'attendance_sessions_v1',
       'student_planner_items_v1', 'expenses_v1', 'recurring_expenses_v1',
-      'expense_daily_limit', 'expense_weekly_allowance',
+      'expense_daily_limit',
     ]);
     const backupExtras = {};
     for (const [key, value] of Object.entries(raw)) {
