@@ -40,6 +40,9 @@ jobs:
       - name: Install Electron packaging dependencies
         run: npm install --prefix desktop
 
+      - name: Run desktop backup tests
+        run: npm run desktop:test
+
       - name: Build desktop installer
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}

@@ -28,6 +28,8 @@ mac:
   category: public.app-category.education
   artifactName: NextBell-Desktop-${version}-macOS-${arch}.${ext}
 linux:
+  maintainer: nealaringale@gmail.com
+  syncDesktopName: true
   target:
     - AppImage
     - deb
