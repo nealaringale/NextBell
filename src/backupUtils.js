@@ -1,33 +1,103 @@
-// NextBell Backup & Restore — 100% compatible with Android LocalDataBackup
+// NextBell Backup & Restore.
+// Exports Android's typed preference envelope and imports both Android and
+// legacy browser-prototype backups.
 
 export const BACKUP_FORMAT = 'com.nealaringale.nextbell.backup';
 export const SCHEMA_VERSION = 1;
+const MAX_BACKUP_BYTES = 1_048_576;
 
-export function createBackupJson({ profile, attendance, tasks, expenses, themeIndex }) {
+const encoded = (type, value) => ({ type, value });
+
+function parseJsonArray(value, label) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string' || !value.trim()) return [];
+  const parsed = JSON.parse(value);
+  if (!Array.isArray(parsed)) throw new Error(`Backup ${label} must be an array.`);
+  return parsed;
+}
+
+function decodePreference(value) {
+  if (value && typeof value === 'object' && typeof value.type === 'string'
+      && Object.prototype.hasOwnProperty.call(value, 'value')) {
+    switch (value.type) {
+      case 'string': return String(value.value ?? '');
+      case 'boolean': return value.value === true;
+      case 'integer':
+      case 'long':
+      case 'float': {
+        const number = Number(value.value);
+        if (!Number.isFinite(number)) throw new Error('Backup contains an invalid number.');
+        return number;
+      }
+      case 'string_set':
+        if (!Array.isArray(value.value) || value.value.some((item) => typeof item !== 'string')) {
+          throw new Error('Backup contains an invalid string set.');
+        }
+        return value.value;
+      default: throw new Error(`Unsupported backup preference type: ${value.type}`);
+    }
+  }
+  return value;
+}
+
+function readPreference(preferences, key, fallback) {
+  if (!Object.prototype.hasOwnProperty.call(preferences, key)) return fallback;
+  const value = decodePreference(preferences[key]);
+  return value === undefined || value === null ? fallback : value;
+}
+
+function safeNumber(value, fallback, minimum = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= minimum ? number : fallback;
+}
+
+export function createBackupJson({
+  profile = {},
+  attendance = [],
+  tasks = [],
+  expenses = [],
+  recurringExpenses = [],
+  themeIndex = 0,
+  attendanceTarget = 75,
+  dailyLimitPaise = 50000,
+  weeklyAllowancePaise = 0,
+} = {}) {
+  const collegeId = String(profile.collegeId || profile.college || 'NMIET').toUpperCase();
   const preferences = {
-    name: profile.name || 'Student',
-    roll_number: Number(profile.rollNo) || 34,
-    division: String(profile.division || "B").toUpperCase(),
-    theme: Number(themeIndex) || 0,
-    attendance_target_percent: 75,
-    attendance_sessions_v1: JSON.stringify(attendance || []),
-    student_planner_items_v1: JSON.stringify(tasks || []),
-    expenses_v1: JSON.stringify(expenses || []),
-    expense_daily_limit: 50000, // 500 Rs in paise
+    name: encoded('string', String(profile.name || 'Student')),
+    roll_number: encoded('integer', safeNumber(profile.rollNo, 34, 1)),
+    division: encoded('string', String(profile.division || 'B').toUpperCase()),
+    college_id: encoded('string', collegeId),
+    practical_group: encoded('string', String(profile.practicalGroup || '')),
+    theme: encoded('integer', safeNumber(themeIndex, 0)),
+    attendance_target_percent: encoded('integer', safeNumber(attendanceTarget, 75, 50)),
+    attendance_sessions_v1: encoded('string', JSON.stringify(Array.isArray(attendance) ? attendance : [])),
+    student_planner_items_v1: encoded('string', JSON.stringify(Array.isArray(tasks) ? tasks : [])),
+    expenses_v1: encoded('string', JSON.stringify(Array.isArray(expenses) ? expenses : [])),
+    recurring_expenses_v1: encoded('string', JSON.stringify(Array.isArray(recurringExpenses) ? recurringExpenses : [])),
+    expense_daily_limit: encoded('long', safeNumber(dailyLimitPaise, 50000)),
+    expense_weekly_allowance: encoded('long', safeNumber(weeklyAllowancePaise, 0)),
   };
 
-  const backupDoc = {
+  return JSON.stringify({
     format: BACKUP_FORMAT,
     schemaVersion: SCHEMA_VERSION,
     createdAt: new Date().toISOString(),
-    appVersion: '0.5.0-web',
+    appVersion: '0.7.2-desktop',
     preferences,
-  };
-
-  return JSON.stringify(backupDoc, null, 2);
+  }, null, 2);
 }
 
-export function downloadBackupFile(backupString, fileName = 'nextbell-backup.json') {
+export async function downloadBackupFile(backupString, fileName = 'nextbell-backup.json') {
+  if (typeof backupString !== 'string'
+      || new TextEncoder().encode(backupString).byteLength > MAX_BACKUP_BYTES) {
+    throw new Error('This backup is larger than the supported 1 MB limit.');
+  }
+
+  if (typeof window !== 'undefined' && window.nextbellDesktop?.saveBackup) {
+    return window.nextbellDesktop.saveBackup({ json: backupString, fileName });
+  }
+
   const blob = new Blob([backupString], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -37,68 +107,62 @@ export function downloadBackupFile(backupString, fileName = 'nextbell-backup.jso
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  return { saved: true, fileName };
 }
 
 export function parseBackupFile(jsonString) {
   try {
-    const doc = JSON.parse(jsonString);
-    if (doc.format !== BACKUP_FORMAT && !doc.preferences) {
+    if (typeof jsonString !== 'string'
+        || new TextEncoder().encode(jsonString).byteLength > MAX_BACKUP_BYTES) {
+      throw new Error('Backup file is empty or larger than the supported 1 MB limit.');
+    }
+
+    const document = JSON.parse(jsonString);
+    if (!document || typeof document !== 'object'
+        || (document.format !== BACKUP_FORMAT && !document.preferences)) {
       throw new Error('Not a recognized NextBell backup format.');
     }
 
-    const prefs = doc.preferences || doc;
-    
-    // Parse Profile
+    const raw = document.preferences || {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('Backup preferences are missing or invalid.');
+    }
+    const preferences = {};
+    for (const [key, value] of Object.entries(raw)) preferences[key] = decodePreference(value);
+
+    const college = String(readPreference(preferences, 'college_id',
+      readPreference(preferences, 'college', 'NMIET'))).toUpperCase();
+
     const profile = {
-      name: prefs.name || 'Student',
-      rollNo: Number(prefs.roll_number) || 34,
-      division: String(prefs.division || 'B').toUpperCase(),
-      college: 'NMIET',
+      name: String(readPreference(preferences, 'name', 'Student')),
+      rollNo: safeNumber(readPreference(preferences, 'roll_number', 34), 34, 1),
+      division: String(readPreference(preferences, 'division', 'B')).toUpperCase(),
+      college,
+      collegeId: college,
+      practicalGroup: String(readPreference(preferences, 'practical_group', '')),
       year: 'FE 2026–27',
     };
 
-    // Parse Theme
-    const themeIndex = Number(prefs.theme) || 0;
-
-    // Parse Attendance
-    let attendance = [];
-    if (prefs.attendance_sessions_v1) {
-      attendance = typeof prefs.attendance_sessions_v1 === 'string'
-        ? JSON.parse(prefs.attendance_sessions_v1)
-        : prefs.attendance_sessions_v1;
-    }
-
-    // Parse Tasks
-    let tasks = [];
-    if (prefs.student_planner_items_v1) {
-      tasks = typeof prefs.student_planner_items_v1 === 'string'
-        ? JSON.parse(prefs.student_planner_items_v1)
-        : prefs.student_planner_items_v1;
-    }
-
-    // Parse Expenses
-    let expenses = [];
-    if (prefs.expenses_v1) {
-      expenses = typeof prefs.expenses_v1 === 'string'
-        ? JSON.parse(prefs.expenses_v1)
-        : prefs.expenses_v1;
-    }
+    const attendance = parseJsonArray(readPreference(preferences, 'attendance_sessions_v1', []), 'attendance');
+    const tasks = parseJsonArray(readPreference(preferences, 'student_planner_items_v1', []), 'planner tasks');
+    const expenses = parseJsonArray(readPreference(preferences, 'expenses_v1', []), 'expenses');
+    const recurringExpenses = parseJsonArray(readPreference(preferences, 'recurring_expenses_v1', []), 'recurring expenses');
 
     return {
       success: true,
       data: {
         profile,
-        themeIndex,
+        themeIndex: safeNumber(readPreference(preferences, 'theme', 0), 0),
+        attendanceTarget: safeNumber(readPreference(preferences, 'attendance_target_percent', 75), 75, 50),
         attendance,
         tasks,
         expenses,
-        dailyLimitPaise: Number(prefs.expense_daily_limit) || 50000,
-      }
+        recurringExpenses,
+        dailyLimitPaise: safeNumber(readPreference(preferences, 'expense_daily_limit', 50000), 50000),
+        weeklyAllowancePaise: safeNumber(readPreference(preferences, 'expense_weekly_allowance', 0), 0),
+      },
     };
-  } catch (err) {
-    return {
-      success: false,
-      error: err.message || 'Invalid backup JSON file'
-    };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Invalid backup JSON file' };
   }
 }

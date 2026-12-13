@@ -1,0 +1,35 @@
+appId: com.nealaringale.nextbell.desktop
+productName: NextBell
+asar: true
+directories:
+  output: release
+files:
+  - main.cjs
+  - preload.cjs
+  - package.json
+extraResources:
+  - from: ../dist
+    to: app-dist
+    filter:
+      - "**/*"
+win:
+  target:
+    - nsis
+  artifactName: NextBell-Desktop-${version}-Windows-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+mac:
+  target:
+    - dmg
+  category: public.app-category.education
+  artifactName: NextBell-Desktop-${version}-macOS-${arch}.${ext}
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Education
+  artifactName: NextBell-Desktop-${version}-Linux-${arch}.${ext}

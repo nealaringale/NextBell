@@ -271,3 +271,12 @@ Offline edits are queued by Firestore and delivered after reconnecting. Differen
 - When linking a different Firebase account on a device, NextBell clears the previous account's synced local data before loading the new account, to avoid mixing students' records.
 - Never set Firestore rules to public read/write. Keep the owner-only rules in `firestore.rules`.
 - Web Firestore persistence stores cached documents in the browser profile. Use it only on a trusted personal browser and sign out on shared computers.
+
+
+## NextBell Desktop 0.7.2
+
+A separate Electron desktop client is being developed on the `desktop/0.7.2` branch. It packages the existing React planner interface for Windows, macOS and Linux, shares the Firebase record schema with Android, and exports Android-compatible typed JSON backups.
+
+The first desktop build includes Today/Week, attendance, planner, manual money tracking, themes, local persistence and optional cloud sync. It does **not** yet include Android-only SMS ingestion, notification-listener access, Android alarms or the home-screen widget. The React timetable currently contains NMIET Division B only; the full Android NMIET A–P and DYP A–T timetables still need to be ported to the desktop data layer.
+
+Development and build instructions are in [desktop/README.md](desktop/README.md).
