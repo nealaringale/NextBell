@@ -114,7 +114,7 @@ export default function App() {
       const saved = localStorage.getItem('nextbell_attendance');
       return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_ATTENDANCE);
     } catch {
-      return INITIAL_ATTENDANCE;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_ATTENDANCE;
     }
   });
 
@@ -132,7 +132,7 @@ export default function App() {
       const saved = localStorage.getItem('nextbell_tasks');
       return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_TASKS);
     } catch {
-      return INITIAL_TASKS;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_TASKS;
     }
   });
 
@@ -141,7 +141,7 @@ export default function App() {
       const saved = localStorage.getItem('nextbell_expenses');
       return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_EXPENSES);
     } catch {
-      return INITIAL_EXPENSES;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_EXPENSES;
     }
   });
 
@@ -153,6 +153,16 @@ export default function App() {
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
+    }
+  });
+
+  // Preserve Android-only preference values while a backup passes through desktop.
+  const [backupExtras, setBackupExtras] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nextbell_backup_extras');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
     }
   });
 
@@ -304,6 +314,10 @@ export default function App() {
   }, [recurringExpenses]);
 
   useEffect(() => {
+    localStorage.setItem('nextbell_backup_extras', JSON.stringify(backupExtras || {}));
+  }, [backupExtras]);
+
+  useEffect(() => {
     localStorage.setItem('nextbell_daily_limit', String(dailyLimitPaise));
     if (dailyLimitPaise !== initialLocalStateRef.current.dailyLimitPaise) persistedLocalDataRef.current.settings = true;
   }, [dailyLimitPaise]);
@@ -342,6 +356,7 @@ export default function App() {
         setTasks([]);
         setExpenses([]);
         setRecurringExpenses([]);
+        setBackupExtras({});
         setDailyLimitPaise(50000);
         cloudSettingsExtrasRef.current = {};
         persistedLocalDataRef.current = {
@@ -358,7 +373,7 @@ export default function App() {
         [
           'nextbell_profile', 'nextbell_theme', 'nextbell_attendance',
           'nextbell_attendance_target', 'nextbell_tasks', 'nextbell_expenses',
-          'nextbell_recurring_expenses', 'nextbell_daily_limit',
+          'nextbell_recurring_expenses', 'nextbell_daily_limit', 'nextbell_backup_extras',
         ].forEach((key) => localStorage.removeItem(key));
       }
       localStorage.setItem('nextbell_cloud_owner_uid', user.uid);
@@ -733,7 +748,8 @@ export default function App() {
       recurringExpenses,
       themeIndex,
       attendanceTarget,
-      dailyLimitPaise
+      dailyLimitPaise,
+      backupExtras
     });
     try {
       const result = await downloadBackupFile(
@@ -761,6 +777,7 @@ export default function App() {
         setTasks(res.data.tasks);
         setExpenses(res.data.expenses);
         setRecurringExpenses(Array.isArray(res.data.recurringExpenses) ? res.data.recurringExpenses : []);
+        setBackupExtras(res.data.backupExtras || {});
         if (Number.isFinite(Number(res.data.attendanceTarget))) {
           setAttendanceTarget(Number(res.data.attendanceTarget));
         }

@@ -61,9 +61,13 @@ export function createBackupJson({
   attendanceTarget = 75,
   dailyLimitPaise = 50000,
   weeklyAllowancePaise = 0,
+  backupExtras = {},
 } = {}) {
   const collegeId = String(profile.collegeId || profile.college || 'NMIET').toUpperCase();
+  const preserved = backupExtras && typeof backupExtras === 'object' && !Array.isArray(backupExtras)
+    ? backupExtras : {};
   const preferences = {
+    ...preserved,
     name: encoded('string', String(profile.name || 'Student')),
     roll_number: encoded('integer', safeNumber(profile.rollNo, 34, 1)),
     division: encoded('string', String(profile.division || 'B').toUpperCase()),
@@ -119,7 +123,9 @@ export function parseBackupFile(jsonString) {
 
     const document = JSON.parse(jsonString);
     if (!document || typeof document !== 'object'
-        || (document.format !== BACKUP_FORMAT && !document.preferences)) {
+        || document.format !== BACKUP_FORMAT
+        || document.schemaVersion !== SCHEMA_VERSION
+        || !document.preferences) {
       throw new Error('Not a recognized NextBell backup format.');
     }
 
@@ -129,6 +135,22 @@ export function parseBackupFile(jsonString) {
     }
     const preferences = {};
     for (const [key, value] of Object.entries(raw)) preferences[key] = decodePreference(value);
+
+    const knownKeys = new Set([
+      'name', 'roll_number', 'division', 'college_id', 'college', 'practical_group',
+      'theme', 'attendance_target_percent', 'attendance_sessions_v1',
+      'student_planner_items_v1', 'expenses_v1', 'recurring_expenses_v1',
+      'expense_daily_limit', 'expense_weekly_allowance',
+    ]);
+    const backupExtras = {};
+    for (const [key, value] of Object.entries(raw)) {
+      // Keep Android's original typed envelope for settings the desktop client
+      // does not expose, so restoring a desktop-exported backup does not erase them.
+      if (!knownKeys.has(key) && value && typeof value === 'object'
+          && typeof value.type === 'string') {
+        backupExtras[key] = value;
+      }
+    }
 
     const college = String(readPreference(preferences, 'college_id',
       readPreference(preferences, 'college', 'NMIET'))).toUpperCase();
@@ -158,6 +180,7 @@ export function parseBackupFile(jsonString) {
         tasks,
         expenses,
         recurringExpenses,
+        backupExtras,
         dailyLimitPaise: safeNumber(readPreference(preferences, 'expense_daily_limit', 50000), 50000),
         weeklyAllowancePaise: safeNumber(readPreference(preferences, 'expense_weekly_allowance', 0), 0),
       },
