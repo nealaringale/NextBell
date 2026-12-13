@@ -81,7 +81,7 @@ test('import accepts Android LocalDataBackup typed values', () => {
     androidStyle.preferences.scheduled_alarm_ids
   );
 });
- 
+
 test('import remains compatible with legacy untyped browser backups', () => {
   const legacy = {
     format: 'com.nealaringale.nextbell.backup',
@@ -113,5 +113,8 @@ test('malformed backup returns an error instead of throwing', () => {
 test('packaged Electron entry bypasses the legacy file:// browser warning', async () => {
   const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
   assert.match(html, /window\.location\.protocol === 'file:' && !window\.nextbellDesktop/);
-  assert.match(html, /window\.firebase/);
+  assert.match(html, /https:\/\/www\.gstatic\.com\/firebasejs\/13\.2\.0\/firebase-app-compat\.js/);
+  assert.match(html, /firebase-auth-compat\.js/);
+  assert.match(html, /firebase-firestore-compat\.js/);
+  assert.match(html, /src="\.\/src\/main\.jsx"/);
 });
