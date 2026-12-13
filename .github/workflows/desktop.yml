@@ -53,10 +53,34 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm --prefix desktop run dist
 
-      - name: Upload desktop artifacts
+      - name: Upload Windows installer
+        if: matrix.platform == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: NextBell-Desktop-${{ matrix.platform }}-0.7.2
-          path: desktop/release/*
+          name: NextBell-Desktop-Windows-0.7.2
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.blockmap
+            desktop/release/*.yml
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload macOS installer
+        if: matrix.platform == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextBell-Desktop-macOS-0.7.2
+          path: desktop/release/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Linux installers
+        if: matrix.platform == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NextBell-Desktop-Linux-0.7.2
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
           if-no-files-found: error
           retention-days: 30
