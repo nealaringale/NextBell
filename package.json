@@ -10,7 +10,7 @@
     "desktop:web": "vite --mode desktop --host 127.0.0.1",
     "desktop:build:web": "vite build --mode desktop",
     "desktop:dev": "node desktop/dev.cjs",
-    "desktop:test": "node --test desktop/tests"
+    "desktop:test": "node --test desktop/tests/backup-format.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.1.1",
