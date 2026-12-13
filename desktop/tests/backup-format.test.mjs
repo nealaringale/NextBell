@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { createBackupJson, parseBackupFile } from '../../src/backupUtils.js';
 
 test('desktop backup uses Android typed preferences and round-trips records', () => {
@@ -107,4 +108,10 @@ test('malformed backup returns an error instead of throwing', () => {
   const result = parseBackupFile('{not-json');
   assert.equal(result.success, false);
   assert.match(result.error, /JSON|property|position/i);
+});
+
+test('packaged Electron entry bypasses the legacy file:// browser warning', async () => {
+  const html = await readFile(new URL('../../index.html', import.meta.url), 'utf8');
+  assert.match(html, /window\.location\.protocol === 'file:' && !window\.nextbellDesktop/);
+  assert.match(html, /window\.firebase/);
 });

@@ -11,7 +11,7 @@
     <div id="root"></div>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <script>
-      if (window.location.protocol === 'file:') {
+      if (window.location.protocol === 'file:' && !window.nextbellDesktop) {
         window.addEventListener('DOMContentLoaded', () => {
           const root = document.getElementById('root');
           if (root) {
