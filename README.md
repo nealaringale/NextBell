@@ -112,7 +112,9 @@ the home-screen widget and optional Firebase profile sync.
 
 
 
-**Play Store release baseline:** branch `playstore`, version `0.7.0`. Build artifacts must be produced from the current branch head after the final profile, payment-settings and timetable validation changes.
+**Stable recovery baseline:** `main`, `playstore` and `dev` remain at commit `4080084` (NextBell `0.7.0`). Keep this verified baseline unchanged while preparing the next release.
+
+**Next release branch:** `nextbell-v0.7.1` is forked from that baseline. It targets version `0.7.1` and Play release versionCode `10345`. Use the Android workflow's manual dispatch to create a signed Play bundle after validating the candidate.
 
 ## Multi-college Android profile and timetable routing
 
@@ -269,3 +271,12 @@ Offline edits are queued by Firestore and delivered after reconnecting. Differen
 - When linking a different Firebase account on a device, NextBell clears the previous account's synced local data before loading the new account, to avoid mixing students' records.
 - Never set Firestore rules to public read/write. Keep the owner-only rules in `firestore.rules`.
 - Web Firestore persistence stores cached documents in the browser profile. Use it only on a trusted personal browser and sign out on shared computers.
+
+
+## NextBell Desktop 0.7.2
+
+A separate Electron desktop client is being developed on the `desktop/0.7.2` branch. It packages the existing React planner interface for Windows, macOS and Linux, shares the Firebase record schema with Android, and exports Android-compatible typed JSON backups.
+
+The first desktop build includes Today/Week, attendance, planner, manual money tracking, themes, local persistence and optional cloud sync. It does **not** yet include Android-only SMS ingestion, notification-listener access, Android alarms or the home-screen widget. The React timetable currently contains NMIET Division B only; the full Android NMIET A–P and DYP A–T timetables still need to be ported to the desktop data layer.
+
+Development and build instructions are in [desktop/README.md](desktop/README.md).

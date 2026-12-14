@@ -24,6 +24,9 @@ import {
   signOutCloudAccount,
 } from './cloudSync.js';
 
+// Desktop starts with a clean ledger, not the old browser-demo fixture records.
+const IS_DESKTOP_BUILD = import.meta.env.MODE === 'desktop';
+
 function parseMinutes(timeStr) {
   if (!timeStr) return 0;
   const [h, m] = timeStr.split(':').map(Number);
@@ -109,9 +112,9 @@ export default function App() {
   const [attendance, setAttendance] = useState(() => {
     try {
       const saved = localStorage.getItem('nextbell_attendance');
-      return saved ? JSON.parse(saved) : INITIAL_ATTENDANCE;
+      return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_ATTENDANCE);
     } catch {
-      return INITIAL_ATTENDANCE;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_ATTENDANCE;
     }
   });
 
@@ -127,18 +130,18 @@ export default function App() {
   const [tasks, setTasks] = useState(() => {
     try {
       const saved = localStorage.getItem('nextbell_tasks');
-      return saved ? JSON.parse(saved) : INITIAL_TASKS;
+      return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_TASKS);
     } catch {
-      return INITIAL_TASKS;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_TASKS;
     }
   });
 
   const [expenses, setExpenses] = useState(() => {
     try {
       const saved = localStorage.getItem('nextbell_expenses');
-      return saved ? JSON.parse(saved) : INITIAL_EXPENSES;
+      return saved ? JSON.parse(saved) : (IS_DESKTOP_BUILD ? [] : INITIAL_EXPENSES);
     } catch {
-      return INITIAL_EXPENSES;
+      return IS_DESKTOP_BUILD ? [] : INITIAL_EXPENSES;
     }
   });
 
@@ -150,6 +153,16 @@ export default function App() {
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
+    }
+  });
+
+  // Preserve Android-only preference values while a backup passes through desktop.
+  const [backupExtras, setBackupExtras] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nextbell_backup_extras');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
     }
   });
 
@@ -301,6 +314,10 @@ export default function App() {
   }, [recurringExpenses]);
 
   useEffect(() => {
+    localStorage.setItem('nextbell_backup_extras', JSON.stringify(backupExtras || {}));
+  }, [backupExtras]);
+
+  useEffect(() => {
     localStorage.setItem('nextbell_daily_limit', String(dailyLimitPaise));
     if (dailyLimitPaise !== initialLocalStateRef.current.dailyLimitPaise) persistedLocalDataRef.current.settings = true;
   }, [dailyLimitPaise]);
@@ -339,6 +356,7 @@ export default function App() {
         setTasks([]);
         setExpenses([]);
         setRecurringExpenses([]);
+        setBackupExtras({});
         setDailyLimitPaise(50000);
         cloudSettingsExtrasRef.current = {};
         persistedLocalDataRef.current = {
@@ -355,7 +373,7 @@ export default function App() {
         [
           'nextbell_profile', 'nextbell_theme', 'nextbell_attendance',
           'nextbell_attendance_target', 'nextbell_tasks', 'nextbell_expenses',
-          'nextbell_recurring_expenses', 'nextbell_daily_limit',
+          'nextbell_recurring_expenses', 'nextbell_daily_limit', 'nextbell_backup_extras',
         ].forEach((key) => localStorage.removeItem(key));
       }
       localStorage.setItem('nextbell_cloud_owner_uid', user.uid);
@@ -721,16 +739,28 @@ export default function App() {
   };
 
   // Export JSON Backup
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     const jsonStr = createBackupJson({
       profile,
       attendance,
       tasks,
       expenses,
-      themeIndex
+      recurringExpenses,
+      themeIndex,
+      attendanceTarget,
+      dailyLimitPaise,
+      backupExtras
     });
-    downloadBackupFile(jsonStr, `nextbell-backup-${profile.rollNo}-${getTodayDateStringIST()}.json`);
-    showToast('Backup file downloaded! 📦');
+    try {
+      const result = await downloadBackupFile(
+        jsonStr,
+        `nextbell-backup-${profile.rollNo}-${getTodayDateStringIST()}.json`
+      );
+      if (result?.canceled) return;
+      showToast(result?.saved ? 'NextBell backup saved.' : 'Backup file downloaded! 📦');
+    } catch (error) {
+      showToast(error?.message || 'Could not save the backup file.');
+    }
   };
 
   // Import JSON Backup
@@ -746,7 +776,12 @@ export default function App() {
         setAttendance(res.data.attendance);
         setTasks(res.data.tasks);
         setExpenses(res.data.expenses);
-        if (res.data.dailyLimitPaise) setDailyLimitPaise(res.data.dailyLimitPaise);
+        setRecurringExpenses(Array.isArray(res.data.recurringExpenses) ? res.data.recurringExpenses : []);
+        setBackupExtras(res.data.backupExtras || {});
+        if (Number.isFinite(Number(res.data.attendanceTarget))) {
+          setAttendanceTarget(Number(res.data.attendanceTarget));
+        }
+        if (res.data.dailyLimitPaise !== undefined) setDailyLimitPaise(Number(res.data.dailyLimitPaise));
         backupDialogRef.current?.close();
         showToast('Backup restored successfully! 🎉');
       } else {

@@ -1,0 +1,24 @@
+{
+  "name": "nextbell-desktop",
+  "productName": "NextBell",
+  "version": "0.7.2",
+  "private": true,
+  "description": "NextBell desktop client",
+  "main": "main.cjs",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "node dev.cjs",
+    "build": "npm --prefix .. run desktop:build:web",
+    "dist": "npm run build && electron-builder --config electron-builder.yml --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "author": {
+    "name": "Neal Aringale",
+    "email": "nealaringale@gmail.com"
+  },
+  "homepage": "https://github.com/nealaringale/NextBell",
+  "desktopName": "nextbell"
+}
