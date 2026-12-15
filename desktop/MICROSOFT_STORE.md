@@ -43,6 +43,10 @@ The desktop package's Electron app ID (`com.nealaringale.nextbell.desktop`) rema
 
 The package is not ready for submission until the generated AppX manifest is inspected and these values are confirmed byte-for-byte, the package is tested on Windows, and the certification checks are completed.
 
+## Brand assets included in this branch
+
+The desktop build resources now include the NextBell vector app icon at `desktop/build/icon.svg` and the four AppX tile images under `desktop/build/appx/` (`StoreLogo.png`, `Square44x44Logo.png`, `Square150x150Logo.png`, and `Wide310x150Logo.png`). The Windows build should be checked for these assets in the generated package before submission.
+
 ## Before submission
 
 - Test installation, launch, sign-in, local data, backup/restore, and cloud sync on a clean Windows 10/11 machine.
