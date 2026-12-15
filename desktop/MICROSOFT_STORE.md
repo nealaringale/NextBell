@@ -28,20 +28,20 @@ npm --prefix desktop run dist
 
 The outputs are written to `desktop/release/`.
 
-## Store identity is still required
+## Reserved Store identity
 
-Do not submit the first test AppX package until the app has been reserved in Partner Center and the package identity is matched exactly.
+The product name **NextBell** has been reserved in Partner Center. The following values were copied from its Product identity page and configured in `desktop/electron-builder.yml`:
 
-1. Register/verify the Microsoft Store developer account.
-2. In Partner Center, create a new product and reserve the name **NextBell**.
-3. Open the product's **Product identity** page.
-4. Copy the exact **Identity name**, **Publisher**, and **Publisher display name** values.
-5. Set `appx.identityName` and `appx.publisher` in `desktop/electron-builder.yml` to the exact Partner Center values. Confirm `publisherDisplayName` also matches the Partner Center value.
-6. Rebuild the AppX package after identity is configured.
+| AppX manifest field | Exact Partner Center value |
+|---|---|
+| `Identity/Name` | `Neal-Aringale.NextBell` |
+| `Identity/Publisher` | `CN=8E962FBE-76AA-48FF-A091-AAE248A4523A` |
+| `Properties/PublisherDisplayName` | `Neal-Aringale` |
+| `Properties/DisplayName` | `NextBell` |
 
-The desktop package's Electron app ID (`com.nealaringale.nextbell.desktop`) is not a substitute for the Store package identity. Never guess the Partner Center identity or publisher string.
+The desktop package's Electron app ID (`com.nealaringale.nextbell.desktop`) remains the application identifier for Electron/NSIS and is distinct from the Store package identity.
 
-Until those values are supplied, the AppX output from this branch is a test package only and is not the final Store upload.
+The package is not ready for submission until the generated AppX manifest is inspected and these values are confirmed byte-for-byte, the package is tested on Windows, and the certification checks are completed.
 
 ## Before submission
 
