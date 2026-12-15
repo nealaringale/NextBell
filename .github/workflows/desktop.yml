@@ -66,9 +66,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $workDir | Out-Null
           $archivePath = Join-Path $workDir "package.zip"
           Copy-Item -LiteralPath $packages[0].FullName -Destination $archivePath
-          Expand-Archive -LiteralPath $archivePath -DestinationPath (Join-Path $workDir "package") -Force
+          $extractDir = Join-Path $workDir "package"
+          Expand-Archive -LiteralPath $archivePath -DestinationPath $extractDir -Force
 
-          $manifestPath = Join-Path $workDir "package/AppxManifest.xml"
+          $manifestPath = Join-Path $extractDir "AppxManifest.xml"
           if (-not (Test-Path $manifestPath)) {
             throw "AppxManifest.xml was not found inside the AppX package."
           }
@@ -81,58 +82,25 @@ jobs:
             throw "The AppX manifest is missing its Identity or Properties element."
           }
 
-          $publisherDisplayName = $properties.SelectSingleNode("./*[local-name()='PublisherDisplayName']").InnerText
-          $displayName = $properties.SelectSingleNode("./*[local-name()='DisplayName']").InnerText
-
-          $expected = @{
-            Name = "Neal-Aringale.NextBell"
-            Publisher = "CN=8E962FBE-76AA-48FF-A091-AAE248A4523A"
-            PublisherDisplayName = "Neal-Aringale"
-            DisplayName = "NextBell"
+          $publisherDisplayNode = $properties.SelectSingleNode("./*[local-name()='PublisherDisplayName']")
+          $displayNameNode = $properties.SelectSingleNode("./*[local-name()='DisplayName']")
+          if ($null -eq $publisherDisplayNode -or $null -eq $displayNameNode) {
+            throw "The AppX manifest is missing display-name metadata."
           }
+          $publisherDisplayName = $publisherDisplayNode.InnerText
+          $displayName = $displayNameNode.InnerText
 
-          if ($identity.GetAttribute("Name") -cne $expected.Name) { throw "Wrong AppX Identity Name: $($identity.GetAttribute('Name'))" }
-          if ($identity.GetAttribute("Publisher") -cne $expected.Publisher) { throw "Wrong AppX Publisher: $($identity.GetAttribute('Publisher'))" }
-          if ($publisherDisplayName -cne $expected.PublisherDisplayName) { throw "Wrong PublisherDisplayName: $publisherDisplayName" }
-          if ($displayName -cne $expected.DisplayName) { throw "Wrong DisplayName: $displayName" }
+          if ($identity.GetAttribute("Name") -cne "Neal-Aringale.NextBell") { throw "Wrong AppX Identity Name: $($identity.GetAttribute('Name'))" }
+          if ($identity.GetAttribute("Publisher") -cne "CN=8E962FBE-76AA-48FF-A091-AAE248A4523A") { throw "Wrong AppX Publisher: $($identity.GetAttribute('Publisher'))" }
+          if ($publisherDisplayName -cne "Neal-Aringale") { throw "Wrong PublisherDisplayName: $publisherDisplayName" }
+          if ($displayName -cne "NextBell") { throw "Wrong DisplayName: $displayName" }
 
           $version = $identity.GetAttribute("Version")
-          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+        if: matrix.platform == 'Windows'
-        uses: actions/upload-artifact@v4
-        with:
-          name: NextBell-Desktop-Windows-0.7.2
-          path: |
-            desktop/release/*.exe
-            desktop/release/*.blockmap
-            desktop/release/*.yml
-            desktop/release/*.appx
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload macOS installer
-        if: matrix.platform == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: NextBell-Desktop-macOS-0.7.2
-          path: desktop/release/*.dmg
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Linux installers
-        if: matrix.platform == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: NextBell-Desktop-Linux-0.7.2
-          path: |
-            desktop/release/*.AppImage
-            desktop/release/*.deb
-          if-no-files-found: error
-          retention-days: 30
-) {
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$') {
             throw "AppX Version must have four numeric components; found '$version'."
           }
-
           Write-Host "Verified AppX identity and version $version."
+
       - name: Upload Windows installers and Microsoft Store package
         if: matrix.platform == 'Windows'
         uses: actions/upload-artifact@v4
