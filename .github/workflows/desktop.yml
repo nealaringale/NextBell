@@ -53,7 +53,7 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
         run: npm --prefix desktop run dist
 
-      - name: Upload Windows installer
+      - name: Upload Windows installers and Microsoft Store package
         if: matrix.platform == 'Windows'
         uses: actions/upload-artifact@v4
         with:
@@ -62,6 +62,7 @@ jobs:
             desktop/release/*.exe
             desktop/release/*.blockmap
             desktop/release/*.yml
+            desktop/release/*.appx
           if-no-files-found: error
           retention-days: 30
 

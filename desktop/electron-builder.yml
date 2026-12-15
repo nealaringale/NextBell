@@ -15,6 +15,7 @@ extraResources:
 win:
   target:
     - nsis
+    - appx
   artifactName: NextBell-Desktop-${version}-Windows-${arch}.${ext}
 nsis:
   oneClick: false
@@ -22,6 +23,16 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+appx:
+  applicationId: NextBell
+  displayName: NextBell
+  publisherDisplayName: Neal Aringale
+  languages:
+    - en-US
+  capabilities:
+    - runFullTrust
+  backgroundColor: "#090d16"
+  minVersion: "10.0.17763.0"
 mac:
   target:
     - dmg
