@@ -4046,6 +4046,24 @@ public class MainActivity extends ComponentActivity {
         collegeCard.addView(timetableInfo);
         page.addView(collegeCard, sectionParams(0, 20));
 
+        page.addView(sectionLabel("AI TIMETABLE SCANNING"), sectionParams(0, 8));
+        LinearLayout aiScanCard = cardColumn();
+        TextView aiScanTitle = text("Scan a timetable with Gemini", 14, TEXT);
+        aiScanTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        aiScanCard.addView(aiScanTitle);
+        TextView aiScanDescription = text(
+                "Upload the original timetable PDF or a clear photo. Gemini reads the table and prepares a structured preview.",
+                10, MUTED);
+        aiScanDescription.setPadding(0, dp(5), 0, dp(11));
+        aiScanCard.addView(aiScanDescription);
+        TextView aiScanButton = actionButton("SCAN PDF OR PHOTO", true);
+        aiScanCard.addView(aiScanButton, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
+        aiScanButton.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, GeminiTimetableScanActivity.class));
+        });
+        page.addView(aiScanCard, sectionParams(0, 20));
+
         page.addView(sectionLabel("PROFILE"), sectionParams(0, 9));
 
         LinearLayout profileCard = cardColumn();
