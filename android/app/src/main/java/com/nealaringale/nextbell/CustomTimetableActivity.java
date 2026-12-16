@@ -602,20 +602,30 @@ public final class CustomTimetableActivity extends ComponentActivity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(8), dp(18), dp(4));
+
         Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
-        List<String> kinds = Arrays.asList("CLASS", "PRACTICAL", "TUTORIAL", "LIBRARY",
-                "SPECIAL", "SELF_LEARNING", "SHORT_BREAK", "LUNCH");
+        List<String> kinds = new ArrayList<>();
+        for (TimetableData.Kind value : TimetableData.Kind.values()) kinds.add(value.name());
         Spinner kind = spinner(kinds);
+        List<String> recurrenceValues = Arrays.asList(
+                "WEEKLY", "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
+        Spinner recurrence = spinner(recurrenceValues);
+
         EditText subject = field("Subject / activity");
+        EditText code = field("Course code (optional)");
         EditText start = field("Start time, e.g. 09:00");
         EditText end = field("End time, e.g. 10:00");
         EditText teacher = field("Teacher (optional)");
         EditText room = field("Room (optional)");
         EditText group = field("Group / batch (optional)");
+
         if (old != null) {
-            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            day.setSelection(Math.max(0,
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
             kind.setSelection(Math.max(0, kinds.indexOf(old.kind.name())));
+            recurrence.setSelection(Math.max(0, recurrenceValues.indexOf(old.recurrence)));
             subject.setText(old.subject);
+            code.setText(old.code);
             start.setText(old.start);
             end.setText(old.end);
             teacher.setText(old.teacher);
@@ -624,12 +634,18 @@ public final class CustomTimetableActivity extends ComponentActivity {
         } else {
             start.setText("09:00");
             end.setText("10:00");
+            kind.setSelection(Math.max(0, kinds.indexOf(TimetableData.Kind.CLASS.name())));
+            recurrence.setSelection(0);
         }
+
         addTo(form, label("DAY", 10, 0xFF9DAABD, true));
         addTo(form, day);
         addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
         addTo(form, kind);
+        addTo(form, label("RECURRENCE", 10, 0xFF9DAABD, true));
+        addTo(form, recurrence);
         addTo(form, subject);
+        addTo(form, code);
         addTo(form, start);
         addTo(form, end);
         addTo(form, teacher);
@@ -645,17 +661,26 @@ public final class CustomTimetableActivity extends ComponentActivity {
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     TimetableData.Kind selectedKind;
-                    try { selectedKind = TimetableData.Kind.valueOf(
-                            kind.getSelectedItem().toString()); }
-                    catch (Exception ignoredError) { selectedKind = TimetableData.Kind.CLASS; }
+                    try {
+                        selectedKind = TimetableData.Kind.valueOf(kind.getSelectedItem().toString());
+                    } catch (Exception error) {
+                        selectedKind = TimetableData.Kind.CLASS;
+                    }
+                    String selectedRecurrence = recurrence.getSelectedItem() == null
+                            ? "WEEKLY" : recurrence.getSelectedItem().toString();
                     CustomTimetableStore.Entry edited = new CustomTimetableStore.Entry(
                             old == null ? "" : old.id,
-                            day.getSelectedItem().toString(), start.getText().toString(),
-                            end.getText().toString(), subject.getText().toString(),
-                            old == null ? "" : old.code,
-                            teacher.getText().toString(), room.getText().toString(),
-                            group.getText().toString(), selectedKind,
-                            old == null ? "WEEKLY" : old.recurrence);
+                            day.getSelectedItem().toString(),
+                            start.getText().toString(),
+                            end.getText().toString(),
+                            subject.getText().toString(),
+                            code.getText().toString(),
+                            teacher.getText().toString(),
+                            room.getText().toString(),
+                            group.getText().toString(),
+                            selectedKind,
+                            selectedRecurrence
+                    );
                     String error = CustomTimetableStore.validate(edited);
                     if (!error.isEmpty()) {
                         Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -666,6 +691,14 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     } else {
                         draftEntries.add(edited);
                     }
+                    if (containsDuplicateEntry(edited)) {
+                        // Remove only the accidental extra copy; the pre-existing row remains.
+                        int duplicateIndex = draftEntries.indexOf(edited);
+                        if (duplicateIndex >= 0) draftEntries.remove(duplicateIndex);
+                        Toast.makeText(this, "That class is already in the draft.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     addGroup(draftGroups, edited.group);
                     draftEntries.sort((a, b) -> {
                         int dayOrder = Integer.compare(
@@ -673,6 +706,17 @@ public final class CustomTimetableActivity extends ComponentActivity {
                                 Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
                         return dayOrder != 0 ? dayOrder : a.start.compareTo(b.start);
                     });
+                    String scheduleError = CustomTimetableStore.validateSchedule(draftEntries);
+                    if (!scheduleError.isEmpty()) {
+                        // Restore the previous draft state rather than leaving an invalid edit.
+                        if (index >= 0 && index < draftEntries.size()) {
+                            draftEntries.set(index, old);
+                        } else {
+                            draftEntries.remove(edited);
+                        }
+                        Toast.makeText(this, scheduleError, Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     dialog.dismiss();
                     buildScreen();
                 }));
