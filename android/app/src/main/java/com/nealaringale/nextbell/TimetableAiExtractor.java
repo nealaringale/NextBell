@@ -177,7 +177,7 @@ public final class TimetableAiExtractor {
     private static String buildOcrHintsPrompt(String hints) {
         return "SECONDARY ON-DEVICE OCR HINTS (not the source of truth):\n"
                 + hints
-                + "\\nUse the coordinates to help associate OCR lines with table rows and columns. "
+                + "\nUse the coordinates to help associate OCR lines with table rows and columns. "
                 + "Cross-check every line against the original page image/PDF. OCR may confuse "
                 + "O/0, I/1, 5/S, course codes, times and faculty names. Do not create a class "
                 + "from an OCR hint unless the original visual document supports it. When OCR "
