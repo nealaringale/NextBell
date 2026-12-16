@@ -309,13 +309,39 @@ public final class CustomTimetableStore {
         } catch (Exception ignored) {}
     }
 
-    /** Replaces a complete reviewed import in one write, so a partial parse never activates. */
-    public static String replaceEntries(SharedPreferences prefs, List<Entry> entries) {
-        if (prefs == null || entries == null || entries.isEmpty()) return "No classes were found.";
-        JSONArray array = new JSONArray();
+    /** Validates times and detects overlapping sessions for the same audience. */
+    public static String validateSchedule(List<Entry> entries) {
+        if (entries == null || entries.isEmpty()) return "No classes were found.";
+        List<Entry> accepted = new ArrayList<>();
         for (Entry entry : entries) {
             String error = validate(entry);
             if (!error.isEmpty()) return error;
+            LocalTime start = LocalTime.parse(entry.start);
+            LocalTime end = LocalTime.parse(entry.end);
+            for (Entry previous : accepted) {
+                if (!previous.day.equals(entry.day)) continue;
+                boolean sameAudience = previous.group.isEmpty() || entry.group.isEmpty()
+                        || previous.group.equalsIgnoreCase(entry.group);
+                if (!sameAudience) continue;
+                LocalTime previousStart = LocalTime.parse(previous.start);
+                LocalTime previousEnd = LocalTime.parse(previous.end);
+                if (start.isBefore(previousEnd) && previousStart.isBefore(end)) {
+                    return entry.day + " has overlapping sessions for the same group: "
+                            + previous.subject + " and " + entry.subject + ".";
+                }
+            }
+            accepted.add(entry);
+        }
+        return "";
+    }
+
+    /** Replaces a complete reviewed import in one write, so a partial parse never activates. */
+    public static String replaceEntries(SharedPreferences prefs, List<Entry> entries) {
+        if (prefs == null || entries == null || entries.isEmpty()) return "No classes were found.";
+        String scheduleError = validateSchedule(entries);
+        if (!scheduleError.isEmpty()) return scheduleError;
+        JSONArray array = new JSONArray();
+        for (Entry entry : entries) {
             try { array.put(entry.toJson()); }
             catch (Exception ignored) { return "Could not encode a timetable class."; }
         }
