@@ -1077,7 +1077,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
         for (TimetableData.Kind kind : TimetableData.Kind.values()) kindValues.add(kind.name());
         Spinner kind = spinner(kindValues);
         List<String> recurrenceValues = Arrays.asList(
-                "WEEKLY", "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
+                "WEEKLY", "WEEK_A", "WEEK_B",
+                "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
         Spinner recurrence = spinner(recurrenceValues);
 
         EditText subject = field("Subject / activity");
