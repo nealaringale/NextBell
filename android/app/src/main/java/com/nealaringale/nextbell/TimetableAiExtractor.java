@@ -169,18 +169,20 @@ public final class TimetableAiExtractor {
                 + "blank. Never fabricate a subject, teacher, room or batch.\n\n"
                 + "Return institution, programme, term, timezone, groups, groupRules and entries. "
                 + "Each entry needs day, start, end, subject, courseCode, teacher, room, group, "
-                + "kind, recurrence and notes. Use empty strings for unknown optional text.";
+                + "kind, recurrence, confidence and notes. Confidence must be HIGH, MEDIUM or LOW. "
+                + "Choose LOW when a cell boundary, time, code or group mapping is uncertain. "
+                + "Use empty strings for unknown optional text.";
     }
 
     private static String buildOcrHintsPrompt(String hints) {
-        return "SECONDARY ON-DEVICE OCR HINTS (not the source of truth):\\n"
+        return "SECONDARY ON-DEVICE OCR HINTS (not the source of truth):\n"
                 + hints
                 + "\\nUse the coordinates to help associate OCR lines with table rows and columns. "
                 + "Cross-check every line against the original page image/PDF. OCR may confuse "
                 + "O/0, I/1, 5/S, course codes, times and faculty names. Do not create a class "
                 + "from an OCR hint unless the original visual document supports it. When OCR "
                 + "and the visual source disagree, prefer the visible source and lower confidence "
-                + "with a short explanation in notes.\\n";
+                + "with a short explanation in notes.\n";
     }
 
     private static Schema timetableSchema() {
