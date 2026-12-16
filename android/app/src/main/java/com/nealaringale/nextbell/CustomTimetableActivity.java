@@ -305,10 +305,41 @@ public final class CustomTimetableActivity extends ComponentActivity {
                         12, 0xFFF5F8FC, true));
                 String details = detail(entry);
                 if (!details.isEmpty()) addTo(row, label(details, 9, 0xFF9DAABD, false));
-                TextView edit = label("Edit", 9, 0xFF8BF0BE, true);
-                edit.setGravity(Gravity.RIGHT);
+                LinearLayout actions = new LinearLayout(this);
+                actions.setOrientation(LinearLayout.HORIZONTAL);
+                actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                TextView edit = label("EDIT", 9, 0xFF8BF0BE, true);
+                edit.setPadding(dp(8), dp(7), dp(8), dp(7));
                 edit.setOnClickListener(v -> showManualEntry(entry));
-                addTo(row, edit);
+                actions.addView(edit);
+                TextView remove = label("DELETE", 9, 0xFFFF9B91, true);
+                remove.setPadding(dp(8), dp(7), 0, dp(7));
+                remove.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setTitle("Delete this timetable class?")
+                        .setMessage(entry.day + " · " + entry.start + "–" + entry.end
+                                + " · " + entry.subject)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (dialog, which) -> {
+                            CustomTimetableStore.removeEntry(preferences, entry.id);
+                            String selected = CustomTimetableStore.selectedGroup(preferences);
+                            if (!"ALL".equalsIgnoreCase(selected)) {
+                                boolean selectedGroupStillExists = false;
+                                for (CustomTimetableStore.Entry remaining
+                                        : CustomTimetableStore.entries(preferences)) {
+                                    if (selected.equalsIgnoreCase(remaining.group)) {
+                                        selectedGroupStillExists = true;
+                                        break;
+                                    }
+                                }
+                                if (!selectedGroupStillExists) {
+                                    CustomTimetableStore.setSelectedGroup(preferences, "ALL");
+                                }
+                            }
+                            refreshScheduleConsumers();
+                            buildScreen();
+                        }).show());
+                actions.addView(remove);
+                addTo(row, actions);
                 content.addView(row, sectionParams(0, 5));
             }
         }
