@@ -838,14 +838,6 @@ public class MainActivity extends ComponentActivity {
                         : CollegeScheduleData.batchForRoll(
                                 selectedCollege[0], selectedDivision[0], roll);
                 saveProfile(name, roll, selectedDivision[0], selectedCollege[0], group);
-                if (customScheduleActive) {
-                    // Editing identity while a custom timetable is active must not
-                    // silently switch the student away from that imported schedule.
-                    preferences.edit()
-                            .putString("custom_timetable_previous_college_id", selectedCollege[0])
-                            .putString(KEY_COLLEGE_ID, CollegeCatalog.CUSTOM)
-                            .apply();
-                }
                 weekSelectedDay = todayNameOrMonday();
                 selectedScreen = "home";
                 NotificationScheduler.scheduleUpcoming(this);
@@ -4790,6 +4782,14 @@ public class MainActivity extends ComponentActivity {
                         : CollegeScheduleData.batchForRoll(
                                 selectedCollege[0], selectedDivision[0], roll);
                 saveProfile(name, roll, selectedDivision[0], selectedCollege[0], group);
+                if (customScheduleActive) {
+                    // Editing identity while a custom timetable is active must not
+                    // silently switch the student away from that imported schedule.
+                    preferences.edit()
+                            .putString("custom_timetable_previous_college_id", selectedCollege[0])
+                            .putString(KEY_COLLEGE_ID, CollegeCatalog.CUSTOM)
+                            .apply();
+                }
                 weekSelectedDay = todayNameOrMonday();
                 lastHomeScheduleSignature = "";
                 lastWeekScheduleSignature = "";
