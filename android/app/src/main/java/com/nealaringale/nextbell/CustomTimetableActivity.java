@@ -362,6 +362,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     note.setPadding(dp(2), dp(2), dp(3), dp(5));
                     addTo(entryCard, note);
                 }
+                TextView edit = label("EDIT", 9, ACCENT, true);
                 edit.setGravity(Gravity.CENTER);
                 edit.setPadding(dp(8), dp(7), dp(4), dp(7));
                 edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
