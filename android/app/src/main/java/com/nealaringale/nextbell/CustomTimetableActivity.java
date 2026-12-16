@@ -305,7 +305,13 @@ public final class CustomTimetableActivity extends ComponentActivity {
         } else if ((mime != null && mime.startsWith("image/"))
                 || name.endsWith(".jpg") || name.endsWith(".jpeg")
                 || name.endsWith(".png") || name.endsWith(".webp")) {
-            importWithAi(uri, mime == null ? "image/jpeg" : mime);
+            String imageMime = mime;
+            if (imageMime == null || !imageMime.startsWith("image/")) {
+                if (name.endsWith(".png")) imageMime = "image/png";
+                else if (name.endsWith(".webp")) imageMime = "image/webp";
+                else imageMime = "image/jpeg";
+            }
+            importWithAi(uri, imageMime);
         } else {
             showStatus("This file type isn't supported yet. Choose a PDF, photo, CSV or TXT.");
         }
@@ -642,6 +648,21 @@ public final class CustomTimetableActivity extends ComponentActivity {
                             group.getText().toString(), TimetableData.Kind.CLASS);
                     String error = CustomTimetableStore.putEntry(preferences, entry);
                     if (!error.isEmpty()) { Toast.makeText(this, error, Toast.LENGTH_LONG).show(); return; }
+                    // Keep the home-screen widget, live notification and class alarms in sync
+                    // whenever a saved custom timetable entry is added or edited.
+                    if (!entry.group.isEmpty()) {
+                        List<String> knownGroups = CustomTimetableStore.groups(preferences);
+                        addGroup(knownGroups, entry.group);
+                        CustomTimetableStore.setMetadata(preferences,
+                                CustomTimetableStore.institution(preferences),
+                                CustomTimetableStore.programme(preferences),
+                                CustomTimetableStore.term(preferences),
+                                CustomTimetableStore.zone(preferences).getId(),
+                                knownGroups);
+                    }
+                    NotificationScheduler.scheduleUpcoming(this);
+                    NextClassWidgetProvider.refreshAll(this);
+                    LiveStatusReceiver.updateNow(this);
                     dialog.dismiss();
                     buildScreen();
                 }));
