@@ -59,4 +59,20 @@ public class CollegeTimetableDataTest {
         assertTrue(CollegeScheduleData.forDate(CollegeCatalog.NMIET, "B", 34,
                 LocalDate.of(2026, 11, 29)).isEmpty());
     }
+    @Test public void customImportedTimetableIsASeparateSevenDayScheduleSource() {
+        assertEquals(CollegeCatalog.CUSTOM, CollegeCatalog.normalize(CollegeCatalog.CUSTOM));
+        assertTrue(CollegeCatalog.isSupported(CollegeCatalog.CUSTOM));
+        assertEquals("My timetable", CollegeCatalog.name(CollegeCatalog.CUSTOM));
+        assertEquals(7, CollegeScheduleData.days(CollegeCatalog.CUSTOM).length);
+        assertEquals("Saturday", CollegeScheduleData.days(CollegeCatalog.CUSTOM)[5]);
+        assertEquals("Sunday", CollegeScheduleData.days(CollegeCatalog.CUSTOM)[6]);
+    }
+
+    @Test public void scheduleDayNameIncludesWeekendDaysForImportedTimetables() {
+        assertEquals("Saturday",
+                CollegeScheduleData.dayName(LocalDate.of(2026, 12, 19)));
+        assertEquals("Sunday",
+                CollegeScheduleData.dayName(LocalDate.of(2026, 12, 20)));
+    }
+
 }
