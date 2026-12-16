@@ -435,6 +435,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
     private boolean containsDuplicateEntry(CustomTimetableStore.Entry candidate) {
         for (CustomTimetableStore.Entry current : draftEntries) {
+            if (current.id.equals(candidate.id)) continue;
             if (current.day.equals(candidate.day)
                     && current.start.equals(candidate.start)
                     && current.end.equals(candidate.end)
@@ -686,18 +687,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
                         Toast.makeText(this, error, Toast.LENGTH_LONG).show();
                         return;
                     }
+                    if (containsDuplicateEntry(edited)) {
+                        Toast.makeText(this, "That class is already in the draft.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if (index >= 0 && index < draftEntries.size()) {
                         draftEntries.set(index, edited);
                     } else {
                         draftEntries.add(edited);
-                    }
-                    if (containsDuplicateEntry(edited)) {
-                        // Remove only the accidental extra copy; the pre-existing row remains.
-                        int duplicateIndex = draftEntries.indexOf(edited);
-                        if (duplicateIndex >= 0) draftEntries.remove(duplicateIndex);
-                        Toast.makeText(this, "That class is already in the draft.",
-                                Toast.LENGTH_LONG).show();
-                        return;
                     }
                     addGroup(draftGroups, edited.group);
                     draftEntries.sort((a, b) -> {
@@ -708,12 +706,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     });
                     String scheduleError = CustomTimetableStore.validateSchedule(draftEntries);
                     if (!scheduleError.isEmpty()) {
-                        // Restore the previous draft state rather than leaving an invalid edit.
-                        if (index >= 0 && index < draftEntries.size()) {
-                            draftEntries.set(index, old);
-                        } else {
-                            draftEntries.remove(edited);
-                        }
+                        // Restore by identity so sorting cannot replace the wrong draft row.
+                        draftEntries.remove(edited);
+                        if (old != null) draftEntries.add(old);
+                        draftEntries.sort((a, b) -> {
+                            int dayOrder = Integer.compare(
+                                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
+                                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
+                            return dayOrder != 0 ? dayOrder : a.start.compareTo(b.start);
+                        });
                         Toast.makeText(this, scheduleError, Toast.LENGTH_LONG).show();
                         return;
                     }
