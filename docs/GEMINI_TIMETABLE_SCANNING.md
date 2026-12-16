@@ -24,7 +24,7 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 - Each detected row carries a `HIGH`, `MEDIUM` or `LOW` confidence hint and extraction notes. Confidence is a review aid, not a probability or guarantee; rows with notes or lower confidence are explicitly flagged for the student to check.
 - The import/review UI follows the six existing NextBell color palettes (Midnight, Tide, Petal, Grove, Amber and Porcelain), including text, cards, controls and status-bar colors.
 - Repeated model detections are deduplicated. Overlapping sessions for the same audience are rejected before activation; parallel sessions for distinct groups are allowed.
-- Saturday recurrence supports `WEEKLY`, `FIRST_AND_THIRD_SATURDAY` and `SECOND_AND_FOURTH_SATURDAY`.
+- Recurrence supports `WEEKLY`, `WEEK_A`, `WEEK_B`, `FIRST_AND_THIRD_SATURDAY` and `SECOND_AND_FOURTH_SATURDAY`. Week A/B alternates every seven days from a student-confirmed Week A date. The app will not guess that anchor, and same-time Week A and Week B entries are treated as mutually exclusive. A weekly entry still conflicts with a Week A/B entry.
 - CSV/TXT imports use the local parser and do not consume Gemini requests.
 - Manual entry and edits are available after import. Saving a change refreshes class alarms, the live notification and the widget.
 
@@ -32,6 +32,7 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 
 - The imported timetable is stored in the app's `nextbell_profile` preferences using schema-versioned JSON.
 - The previous built-in college selection is retained so the student can switch back without losing the custom schedule.
+- The Week A Monday anchor is saved with the imported timetable and follows it through local backups and Firebase timetable sync.
 - Local NextBell backups include the imported timetable because they export the app's preferences.
 - When the student is signed in to NextBell Cloud, the timetable JSON, selected group and previous college choice are synchronized with the account's settings record.
 - Existing built-in NMIET and DYPIT timetable data is not edited or overwritten by importing a custom schedule.
