@@ -212,6 +212,7 @@ public final class TimetableAiExtractor {
         root.put("programme", Schema.str());
         root.put("term", Schema.str());
         root.put("timezone", Schema.str());
+        root.put("rotationAnchorMonday", Schema.str());
         root.put("groups", Schema.array(Schema.str()));
         root.put("groupRules", Schema.array(Schema.obj(rule, List.of())));
         root.put("entries", Schema.array(Schema.obj(event, List.of())));
