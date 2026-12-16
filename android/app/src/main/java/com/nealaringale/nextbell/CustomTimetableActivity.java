@@ -339,6 +339,16 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 }
             }
             groupSpinner.setSelection(selectedIndex);
+            groupSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parent, View view,
+                                                     int position, long id) {
+                    Object selected = parent.getItemAtPosition(position);
+                    draftSelectedGroup = selected == null ? "ALL" : selected.toString();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parent) {
+                    draftSelectedGroup = "ALL";
+                }
+            });
             addTo(review, groupSpinner);
         }
 
