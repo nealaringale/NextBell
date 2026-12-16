@@ -1,0 +1,785 @@
+package com.nealaringale.nextbell;
+
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.Gravity;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.ComponentActivity;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/** One-upload timetable onboarding with an editable, validated AI draft. */
+public final class CustomTimetableActivity extends ComponentActivity {
+    private static final int REQUEST_IMPORT = 7421;
+    private static final int MAX_TEXT_BYTES = 1500000;
+
+    private SharedPreferences preferences;
+    private LinearLayout content;
+    private Spinner groupSpinner;
+    private EditText identifierInput;
+    private TextView groupMatchStatus;
+    private JSONArray draftGroupRules = new JSONArray();
+    private TextView importStatus;
+    private ProgressBar progress;
+    private List<CustomTimetableStore.Entry> draftEntries = new ArrayList<>();
+    private List<String> draftGroups = new ArrayList<>();
+    private String draftInstitution = "";
+    private String draftProgramme = "";
+    private String draftTerm = "";
+    private String draftTimezone = "";
+    private String draftSource = "";
+    private String draftSelectedGroup = "ALL";
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        preferences = getSharedPreferences("nextbell_profile", MODE_PRIVATE);
+        CustomTimetableStore.ensure(preferences);
+        buildScreen();
+    }
+
+    private void buildScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF0B111B);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(18), dp(20), dp(28));
+        scroll.addView(content);
+        setContentView(scroll);
+
+        TextView back = label("‹  Back", 13, 0xFFADB9C9, true);
+        back.setPadding(0, dp(8), 0, dp(8));
+        back.setOnClickListener(v -> finish());
+        content.addView(back);
+
+        TextView title = label("Your timetable.", 29, 0xFFF5F8FC, true);
+        title.setPadding(0, dp(12), 0, dp(4));
+        content.addView(title);
+        TextView subtitle = label(
+                "One upload. NextBell reads the timetable, connects the course legend, finds the class times and prepares your week.",
+                12, 0xFF9DAABD, false);
+        subtitle.setPadding(0, 0, 0, dp(18));
+        content.addView(subtitle);
+
+        LinearLayout uploadCard = card();
+        TextView eyebrow = label("AI TIMETABLE IMPORT", 10, 0xFF8BF0BE, true);
+        addTo(uploadCard, eyebrow);
+        TextView explanation = label(
+                "Upload the original PDF or a clear photo. You don't need to enter your college, semester, subjects or timings manually.",
+                12, 0xFFD2DCE8, false);
+        explanation.setPadding(0, dp(7), 0, dp(12));
+        addTo(uploadCard, explanation);
+        TextView upload = action("Choose timetable  ↑", true);
+        upload.setOnClickListener(v -> pickFile());
+        addTo(uploadCard, upload);
+        progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.GONE);
+        addTo(uploadCard, progress);
+        importStatus = label("", 11, 0xFF9DAABD, false);
+        importStatus.setPadding(0, dp(6), 0, 0);
+        addTo(uploadCard, importStatus);
+        content.addView(uploadCard, sectionParams(0, 12));
+
+        TextView formats = label("PDF  ·  JPG  ·  PNG  ·  WEBP  ·  CSV  ·  TXT", 9,
+                0xFF77879A, true);
+        formats.setPadding(dp(3), 0, 0, dp(15));
+        content.addView(formats);
+
+        if (!draftEntries.isEmpty()) renderReview();
+        else renderActiveTimetable();
+
+        TextView manual = label("+ Add a class manually", 11, 0xFF9DAABD, true);
+        manual.setGravity(Gravity.CENTER);
+        manual.setPadding(0, dp(17), 0, dp(14));
+        manual.setOnClickListener(v -> {
+            if (draftEntries.isEmpty()) showManualEntry(null);
+            else showDraftEntryDialog(-1);
+        });
+        content.addView(manual);
+    }
+
+    private void renderReview() {
+        section("REVIEW YOUR NEW TIMETABLE");
+        LinearLayout review = card();
+        TextView count = label(draftEntries.size() + " class slots detected", 18,
+                0xFFF5F8FC, true);
+        addTo(review, count);
+
+        int dayCount = countDays(draftEntries);
+        TextView meta = label(
+                safe(draftInstitution, "College not identified")
+                        + "  ·  " + dayCount + " days"
+                        + (draftTerm.isEmpty() ? "" : "  ·  " + draftTerm),
+                10, 0xFF9DAABD, false);
+        meta.setPadding(0, dp(5), 0, dp(10));
+        addTo(review, meta);
+
+        if (draftGroupRules.length() > 0) {
+            TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, 0xFF8BF0BE, true);
+            identifierTitle.setPadding(0, dp(8), 0, dp(4));
+            addTo(review, identifierTitle);
+            identifierInput = field("Enter your roll number or PRN");
+            addTo(review, identifierInput);
+            groupMatchStatus = label(
+                    "NextBell will match this with the ranges printed in your timetable.",
+                    10, 0xFF9DAABD, false);
+            groupMatchStatus.setPadding(0, dp(3), 0, dp(6));
+            addTo(review, groupMatchStatus);
+            identifierInput.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence value, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable value) {
+                    resolveStudentGroup(value == null ? "" : value.toString());
+                }
+            });
+        }
+
+        if (!draftGroups.isEmpty()) {
+            TextView groupTitle = label(
+                    draftGroupRules.length() > 0 ? "OR CHOOSE YOUR GROUP MANUALLY" : "WHICH GROUP ARE YOU IN?",
+                    10, 0xFF8BF0BE, true);
+            groupTitle.setPadding(0, dp(8), 0, dp(4));
+            addTo(review, groupTitle);
+            groupSpinner = new Spinner(this);
+            List<String> options = new ArrayList<>();
+            options.add("ALL");
+            options.addAll(draftGroups);
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_item, options);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            groupSpinner.setAdapter(adapter);
+            // Never reuse a prior student's selection for a newly imported timetable.
+            groupSpinner.setSelection(0);
+            addTo(review, groupSpinner);
+        }
+
+        TextView listTitle = label("CLASSES FOUND", 10, 0xFF8BF0BE, true);
+        listTitle.setPadding(0, dp(13), 0, dp(6));
+        addTo(review, listTitle);
+        for (String day : CustomTimetableStore.DAYS) {
+            List<CustomTimetableStore.Entry> dayEntries = new ArrayList<>();
+            for (CustomTimetableStore.Entry entry : draftEntries) {
+                if (day.equals(entry.day)) dayEntries.add(entry);
+            }
+            if (dayEntries.isEmpty()) continue;
+            TextView dayTitle = label(day.toUpperCase(Locale.ENGLISH), 9,
+                    0xFF8BF0BE, true);
+            dayTitle.setPadding(0, dp(8), 0, dp(3));
+            addTo(review, dayTitle);
+            for (CustomTimetableStore.Entry entry : dayEntries) {
+                String line = entry.start + "–" + entry.end + "   " + entry.subject;
+                if (!entry.code.isEmpty()) line += "  ·  " + entry.code;
+                String detail = detail(entry);
+                if (!detail.isEmpty()) line += "   (" + detail + ")";
+                if (!"WEEKLY".equals(entry.recurrence)) {
+                    line += "   ·   " + entry.recurrence.replace('_', ' ').toLowerCase(Locale.ENGLISH);
+                }
+                LinearLayout entryRow = new LinearLayout(this);
+                entryRow.setGravity(Gravity.CENTER_VERTICAL);
+                TextView row = label(line, 10, 0xFFD2DCE8, false);
+                row.setPadding(dp(2), dp(5), dp(4), dp(5));
+                entryRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView edit = label("EDIT", 9, 0xFF8BF0BE, true);
+                edit.setGravity(Gravity.CENTER);
+                edit.setPadding(dp(8), dp(7), dp(4), dp(7));
+                edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
+                entryRow.addView(edit);
+                addTo(review, entryRow);
+            }
+        }
+
+        TextView info = label(
+                "Check the classes and group before activating. Unknown rooms or teachers stay blank instead of being guessed.",
+                10, 0xFF9DAABD, false);
+        info.setPadding(0, dp(12), 0, dp(10));
+        addTo(review, info);
+
+        TextView activate = action("Use this timetable", true);
+        activate.setOnClickListener(v -> activateDraft());
+        addTo(review, activate);
+        TextView discard = label("Discard and upload another file", 10,
+                0xFF9DAABD, true);
+        discard.setGravity(Gravity.CENTER);
+        discard.setPadding(0, dp(12), 0, dp(4));
+        discard.setOnClickListener(v -> {
+            draftEntries.clear();
+            draftGroups.clear();
+            draftGroupRules = new JSONArray();
+            draftSelectedGroup = "ALL";
+            buildScreen();
+        });
+        addTo(review, discard);
+        content.addView(review, sectionParams(0, 12));
+    }
+
+    private void renderActiveTimetable() {
+        List<CustomTimetableStore.Entry> entries = CustomTimetableStore.entries(preferences);
+        if (entries.isEmpty()) {
+            TextView hint = label("Your weekly schedule will appear here after the first import.",
+                    10, 0xFF718196, false);
+            content.addView(hint);
+            return;
+        }
+
+        section("CURRENT TIMETABLE");
+        LinearLayout current = card();
+        addTo(current, label(CustomTimetableStore.institution(preferences), 16,
+                0xFFF5F8FC, true));
+        addTo(current, label(entries.size() + " saved class slots  ·  "
+                + CustomTimetableStore.groupLabel(preferences), 10, 0xFF9DAABD, false));
+        TextView replace = action("Replace with a new upload", false);
+        replace.setOnClickListener(v -> pickFile());
+        addTo(current, replace);
+        content.addView(current, sectionParams(0, 12));
+
+        section("SAVED CLASSES");
+        for (String day : CustomTimetableStore.DAYS) {
+            for (CustomTimetableStore.Entry entry : entries) {
+                if (!day.equals(entry.day)) continue;
+                LinearLayout row = card();
+                addTo(row, label(entry.start + "–" + entry.end + "   " + entry.subject,
+                        12, 0xFFF5F8FC, true));
+                String details = detail(entry);
+                if (!details.isEmpty()) addTo(row, label(details, 9, 0xFF9DAABD, false));
+                TextView edit = label("Edit", 9, 0xFF8BF0BE, true);
+                edit.setGravity(Gravity.RIGHT);
+                edit.setOnClickListener(v -> showManualEntry(entry));
+                addTo(row, edit);
+                content.addView(row, sectionParams(0, 5));
+            }
+        }
+    }
+
+    private void pickFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                "application/pdf", "image/*", "text/csv", "text/plain",
+                "text/tab-separated-values"
+        });
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_IMPORT);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT || resultCode != RESULT_OK
+                || data == null || data.getData() == null) return;
+
+        Uri uri = data.getData();
+        String mime = getContentResolver().getType(uri);
+        String name = displayName(uri).toLowerCase(Locale.ENGLISH);
+        if ((mime != null && (mime.startsWith("text/") || mime.contains("csv")))
+                || name.endsWith(".csv") || name.endsWith(".txt") || name.endsWith(".tsv")) {
+            importText(uri);
+        } else if ("application/pdf".equals(mime) || name.endsWith(".pdf")) {
+            importWithAi(uri, "application/pdf");
+        } else if ((mime != null && mime.startsWith("image/"))
+                || name.endsWith(".jpg") || name.endsWith(".jpeg")
+                || name.endsWith(".png") || name.endsWith(".webp")) {
+            importWithAi(uri, mime == null ? "image/jpeg" : mime);
+        } else {
+            showStatus("This file type isn't supported yet. Choose a PDF, photo, CSV or TXT.");
+        }
+    }
+
+    private void importWithAi(Uri uri, String mime) {
+        setLoading(true, "Reading the table, connecting its legend and rebuilding your week…");
+        TimetableAiExtractor.extract(this, uri, mime, new TimetableAiExtractor.Callback() {
+            @Override public void onSuccess(JSONObject result) {
+                setLoading(false, "");
+                try {
+                    buildDraft(result);
+                    if (draftEntries.isEmpty()) {
+                        showStatus("No complete classes were found. Try the original PDF or a sharper image.");
+                        return;
+                    }
+                    buildScreen();
+                } catch (Exception error) {
+                    showStatus("I couldn't validate the timetable. Try a clearer image or PDF.");
+                }
+            }
+            @Override public void onError(String message) {
+                setLoading(false, "");
+                showStatus(message);
+            }
+        });
+    }
+
+    private void buildDraft(JSONObject result) {
+        draftEntries.clear();
+        draftGroups.clear();
+        draftSelectedGroup = "ALL";
+        draftGroupRules = result.optJSONArray("groupRules") == null
+                ? new JSONArray() : result.optJSONArray("groupRules");
+        draftInstitution = result.optString("institution", "");
+        draftProgramme = result.optString("programme", "");
+        draftTerm = result.optString("term", "");
+        draftTimezone = result.optString("timezone", "");
+        draftSource = result.optString("source", "");
+
+        JSONArray groups = result.optJSONArray("groups");
+        if (groups != null) for (int i = 0; i < groups.length(); i++) {
+            addGroup(draftGroups, groups.optString(i, ""));
+        }
+
+        for (int i = 0; i < draftGroupRules.length(); i++) {
+            JSONObject rule = draftGroupRules.optJSONObject(i);
+            if (rule != null) addGroup(draftGroups,
+                    rule.optString("label", rule.optString("id", "")));
+        }
+
+        JSONArray rows = result.optJSONArray("entries");
+        if (rows == null) return;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            String day = CustomTimetableStore.normalizeDay(row.optString("day", ""));
+            String start = CustomTimetableStore.normalizeTime(row.optString("start", ""));
+            String end = CustomTimetableStore.normalizeTime(row.optString("end", ""));
+            String subject = row.optString("subject", "").trim();
+            if (day.isEmpty() || subject.isEmpty() || !validTimeRange(start, end)) continue;
+
+            String code = row.optString("courseCode", row.optString("code", ""));
+            String group = row.optString("group", "");
+            TimetableData.Kind kind = parseKind(row.optString("kind", "CLASS"));
+            String recurrence = row.optString("recurrence", "WEEKLY");
+            CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                    "", day, start, end, subject, code,
+                    row.optString("teacher", ""), row.optString("room", ""),
+                    group, kind, recurrence);
+            if (CustomTimetableStore.validate(entry).isEmpty()) {
+                draftEntries.add(entry);
+                addGroup(draftGroups, entry.group);
+            }
+        }
+        draftEntries.sort((a, b) -> {
+            int dayCompare = Integer.compare(
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
+            return dayCompare != 0 ? dayCompare : a.start.compareTo(b.start);
+        });
+    }
+
+    private void importText(Uri uri) {
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (input == null) throw new IllegalStateException("Could not open the selected file.");
+            byte[] buffer = new byte[8192];
+            int count, total = 0;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_TEXT_BYTES) throw new IllegalStateException("The text file is larger than 1.5 MB.");
+                output.write(buffer, 0, count);
+            }
+            List<CustomTimetableImportParser.ParsedEntry> parsed =
+                    CustomTimetableImportParser.parse(new String(output.toByteArray(), StandardCharsets.UTF_8));
+            draftEntries.clear();
+            draftGroups.clear();
+            draftGroupRules = new JSONArray();
+            for (CustomTimetableImportParser.ParsedEntry item : parsed) {
+                CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                        "", item.day, item.start, item.end, item.subject, "",
+                        item.teacher, item.room, item.group, parseKind(item.kind));
+                if (CustomTimetableStore.validate(entry).isEmpty()) {
+                    draftEntries.add(entry);
+                    addGroup(draftGroups, entry.group);
+                }
+            }
+            draftInstitution = CustomTimetableStore.institution(preferences);
+            draftProgramme = CustomTimetableStore.programme(preferences);
+            draftTerm = CustomTimetableStore.term(preferences);
+            draftTimezone = CustomTimetableStore.zone(preferences).getId();
+            if (draftEntries.isEmpty()) {
+                showStatus("This CSV/TXT doesn't contain rows with day, start, end and subject columns.");
+                return;
+            }
+            buildScreen();
+        } catch (Exception error) {
+            showStatus(error.getMessage() == null ? "Could not read that file." : error.getMessage());
+        }
+    }
+
+    private void resolveStudentGroup(String identifier) {
+        String matched = CustomTimetableStore.matchGroup(draftGroupRules, identifier);
+        if (matched.isEmpty()) {
+            draftSelectedGroup = "ALL";
+            if (groupSpinner != null && groupSpinner.getAdapter() != null) {
+                groupSpinner.setSelection(0);
+            }
+            if (groupMatchStatus != null) {
+                groupMatchStatus.setText(identifier == null || identifier.trim().isEmpty()
+                        ? "Enter your roll number or PRN to detect your group."
+                        : "No printed range matched. You can select your group manually below.");
+                groupMatchStatus.setTextColor(0xFFFFC47A);
+            }
+            return;
+        }
+        // Keep this selection inside the pending draft. Persist it only on activation.
+        if (groupSpinner != null && groupSpinner.getAdapter() != null) {
+            for (int i = 0; i < groupSpinner.getAdapter().getCount(); i++) {
+                if (matched.equalsIgnoreCase(groupSpinner.getAdapter().getItem(i).toString())) {
+                    groupSpinner.setSelection(i);
+                    break;
+                }
+            }
+        }
+        draftSelectedGroup = matched;
+        if (groupMatchStatus != null) {
+            groupMatchStatus.setText("Matched automatically: " + matched);
+            groupMatchStatus.setTextColor(0xFF8BF0BE);
+        }
+    }
+
+    private void activateDraft() {
+        // TextWatcher already resolved a valid PRN as the student typed it.
+        // Do not overwrite a manual group choice when the entered identifier is unknown.
+        if (draftEntries.isEmpty()) {
+            showStatus("No complete classes are ready to activate.");
+            return;
+        }
+        boolean groupSpecific = false;
+        for (CustomTimetableStore.Entry entry : draftEntries) {
+            if (!entry.group.isEmpty()) { groupSpecific = true; break; }
+        }
+        if (groupSpecific && (groupSpinner == null
+                || groupSpinner.getSelectedItem() == null
+                || "ALL".equalsIgnoreCase(groupSpinner.getSelectedItem().toString()))) {
+            List<String> options = new ArrayList<>(draftGroups);
+            new AlertDialog.Builder(this)
+                    .setTitle("Choose your group")
+                    .setMessage("This timetable contains subgroup-specific practicals. Which group should NextBell use?")
+                    .setItems(options.toArray(new String[0]), (dialog, which) -> {
+                        draftSelectedGroup = options.get(which);
+                        saveAndActivate();
+                    }).setNegativeButton("Cancel", null).show();
+            return;
+        }
+        if (groupSpinner != null && groupSpinner.getSelectedItem() != null) {
+            draftSelectedGroup = groupSpinner.getSelectedItem().toString();
+        } else if (draftSelectedGroup == null || draftSelectedGroup.trim().isEmpty()) {
+            draftSelectedGroup = "ALL";
+        }
+        saveAndActivate();
+    }
+
+    private void saveAndActivate() {
+        String timezone = draftTimezone.trim().isEmpty()
+                ? ZoneId.systemDefault().getId() : draftTimezone.trim();
+        try { ZoneId.of(timezone); }
+        catch (Exception error) { timezone = ZoneId.systemDefault().getId(); }
+
+        List<String> allGroups = new ArrayList<>(draftGroups);
+        for (CustomTimetableStore.Entry entry : draftEntries) addGroup(allGroups, entry.group);
+        String institution = draftInstitution.trim().isEmpty()
+                ? "My college" : draftInstitution.trim();
+        String error = CustomTimetableStore.replaceEntries(preferences, draftEntries);
+        if (!error.isEmpty()) {
+            showStatus(error);
+            return;
+        }
+        CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,
+                draftTerm, timezone, allGroups);
+        CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
+        CustomTimetableStore.setSelectedGroup(preferences, draftSelectedGroup);
+        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
+                .remove("roll_number").remove("division").apply();
+        NotificationScheduler.scheduleUpcoming(this);
+        NextClassWidgetProvider.refreshAll(this);
+        LiveStatusReceiver.updateNow(this);
+        draftEntries.clear();
+        draftGroups.clear();
+        draftGroupRules = new JSONArray();
+        draftSelectedGroup = "ALL";
+        Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
+                Toast.LENGTH_LONG).show();
+        setResult(RESULT_OK);
+        buildScreen();
+    }
+
+    /** Edit the pending import only. The active timetable is not changed until activation. */
+    private void showDraftEntryDialog(int index) {
+        CustomTimetableStore.Entry old = index >= 0 && index < draftEntries.size()
+                ? draftEntries.get(index) : null;
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
+        List<String> kinds = Arrays.asList("CLASS", "PRACTICAL", "TUTORIAL", "LIBRARY",
+                "SPECIAL", "SELF_LEARNING", "SHORT_BREAK", "LUNCH");
+        Spinner kind = spinner(kinds);
+        EditText subject = field("Subject / activity");
+        EditText start = field("Start time, e.g. 09:00");
+        EditText end = field("End time, e.g. 10:00");
+        EditText teacher = field("Teacher (optional)");
+        EditText room = field("Room (optional)");
+        EditText group = field("Group / batch (optional)");
+        if (old != null) {
+            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            kind.setSelection(Math.max(0, kinds.indexOf(old.kind.name())));
+            subject.setText(old.subject);
+            start.setText(old.start);
+            end.setText(old.end);
+            teacher.setText(old.teacher);
+            room.setText(old.room);
+            group.setText(old.group);
+        } else {
+            start.setText("09:00");
+            end.setText("10:00");
+        }
+        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
+        addTo(form, day);
+        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
+        addTo(form, kind);
+        addTo(form, subject);
+        addTo(form, start);
+        addTo(form, end);
+        addTo(form, teacher);
+        addTo(form, room);
+        addTo(form, group);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(old == null ? "Add to timetable draft" : "Edit detected class")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null)
+                .create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    TimetableData.Kind selectedKind;
+                    try { selectedKind = TimetableData.Kind.valueOf(
+                            kind.getSelectedItem().toString()); }
+                    catch (Exception ignoredError) { selectedKind = TimetableData.Kind.CLASS; }
+                    CustomTimetableStore.Entry edited = new CustomTimetableStore.Entry(
+                            old == null ? "" : old.id,
+                            day.getSelectedItem().toString(), start.getText().toString(),
+                            end.getText().toString(), subject.getText().toString(),
+                            old == null ? "" : old.code,
+                            teacher.getText().toString(), room.getText().toString(),
+                            group.getText().toString(), selectedKind,
+                            old == null ? "WEEKLY" : old.recurrence);
+                    String error = CustomTimetableStore.validate(edited);
+                    if (!error.isEmpty()) {
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (index >= 0 && index < draftEntries.size()) {
+                        draftEntries.set(index, edited);
+                    } else {
+                        draftEntries.add(edited);
+                    }
+                    addGroup(draftGroups, edited.group);
+                    draftEntries.sort((a, b) -> {
+                        int dayOrder = Integer.compare(
+                                Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
+                                Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
+                        return dayOrder != 0 ? dayOrder : a.start.compareTo(b.start);
+                    });
+                    dialog.dismiss();
+                    buildScreen();
+                }));
+        dialog.show();
+    }
+
+    private void showManualEntry(CustomTimetableStore.Entry old) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(4));
+        Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
+        EditText subject = field("Subject / activity");
+        EditText start = field("Start time, e.g. 09:00");
+        EditText end = field("End time, e.g. 10:00");
+        EditText teacher = field("Teacher (optional)");
+        EditText room = field("Room (optional)");
+        EditText group = field("Group / batch (optional)");
+        if (old != null) {
+            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            subject.setText(old.subject); start.setText(old.start); end.setText(old.end);
+            teacher.setText(old.teacher); room.setText(old.room); group.setText(old.group);
+        } else { start.setText("09:00"); end.setText("10:00"); }
+        addTo(form, day); addTo(form, subject); addTo(form, start);
+        addTo(form, end); addTo(form, teacher); addTo(form, room); addTo(form, group);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(old == null ? "Add class" : "Edit class")
+                .setView(form).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null).create();
+        dialog.setOnShowListener(ignored ->
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
+                            old == null ? "" : old.id,
+                            day.getSelectedItem().toString(), start.getText().toString(),
+                            end.getText().toString(), subject.getText().toString(), "",
+                            teacher.getText().toString(), room.getText().toString(),
+                            group.getText().toString(), TimetableData.Kind.CLASS);
+                    String error = CustomTimetableStore.putEntry(preferences, entry);
+                    if (!error.isEmpty()) { Toast.makeText(this, error, Toast.LENGTH_LONG).show(); return; }
+                    dialog.dismiss();
+                    buildScreen();
+                }));
+        dialog.show();
+    }
+
+    private void setLoading(boolean loading, String message) {
+        if (progress != null) progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+        if (importStatus != null) importStatus.setText(message);
+    }
+
+    private void showStatus(String message) {
+        if (importStatus != null) {
+            importStatus.setText(message);
+            importStatus.setTextColor(0xFFFFC47A);
+        } else {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (android.database.Cursor cursor = getContentResolver().query(
+                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return cursor.getString(index);
+            }
+        } catch (Exception ignored) {}
+        return uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment();
+    }
+
+    private TimetableData.Kind parseKind(String raw) {
+        String value = raw == null ? "" : raw.trim().toUpperCase(Locale.ENGLISH).replace(' ', '_');
+        if (value.contains("LUNCH")) return TimetableData.Kind.LUNCH;
+        if (value.contains("LIBRARY")) return TimetableData.Kind.LIBRARY;
+        if (value.contains("BREAK") || value.contains("SPORT") || value.contains("OFFICE")) return TimetableData.Kind.SHORT_BREAK;
+        if (value.contains("PRACTICAL") || value.contains("LAB")) return TimetableData.Kind.PRACTICAL;
+        if (value.contains("TUTORIAL")) return TimetableData.Kind.TUTORIAL;
+        try { return TimetableData.Kind.valueOf(value); }
+        catch (Exception ignored) { return TimetableData.Kind.CLASS; }
+    }
+
+    private boolean validTimeRange(String start, String end) {
+        try { return java.time.LocalTime.parse(start).isBefore(java.time.LocalTime.parse(end)); }
+        catch (Exception ignored) { return false; }
+    }
+
+    private int countDays(List<CustomTimetableStore.Entry> entries) {
+        List<String> days = new ArrayList<>();
+        for (CustomTimetableStore.Entry entry : entries) if (!days.contains(entry.day)) days.add(entry.day);
+        return days.size();
+    }
+
+    private String detail(CustomTimetableStore.Entry entry) {
+        String value = entry.code;
+        if (!entry.teacher.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.teacher;
+        if (!entry.room.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.room;
+        if (!entry.group.isEmpty()) value += (value.isEmpty() ? "" : " · ") + entry.group;
+        return value;
+    }
+
+    private void addGroup(List<String> groups, String raw) {
+        if (raw == null) return;
+        String group = raw.trim();
+        if (group.isEmpty() || "ALL".equalsIgnoreCase(group)) return;
+        for (String current : groups) if (current.equalsIgnoreCase(group)) return;
+        groups.add(group);
+    }
+
+    private Spinner spinner(List<String> values) {
+        Spinner view = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, values);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        view.setAdapter(adapter);
+        return view;
+    }
+
+    private EditText field(String hint) {
+        EditText view = new EditText(this);
+        view.setHint(hint);
+        view.setSingleLine(true);
+        view.setTextSize(14);
+        view.setPadding(dp(12), dp(5), dp(12), dp(5));
+        view.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
+        return view;
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        return view;
+    }
+
+    private TextView action(String value, boolean primary) {
+        TextView view = label(value, 13, primary ? 0xFF09131E : 0xFFF5F8FC, true);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(14), dp(13), dp(14), dp(13));
+        view.setBackgroundColor(primary ? 0xFF8BF0BE : 0xFF1A2635);
+        view.setClickable(true);
+        view.setFocusable(true);
+        return view;
+    }
+
+    private void section(String value) {
+        TextView heading = label(value, 10, 0xFF8BF0BE, true);
+        heading.setPadding(0, dp(17), 0, dp(8));
+        content.addView(heading);
+    }
+
+    private LinearLayout card() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(14), dp(13), dp(14), dp(13));
+        view.setBackgroundColor(0xFF111A27);
+        return view;
+    }
+
+    private void addTo(LinearLayout parent, View child) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(3), 0, dp(3));
+        parent.addView(child, params);
+    }
+
+    private LinearLayout.LayoutParams sectionParams(int left, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(3), 0, dp(bottom));
+        return params;
+    }
+
+    private String safe(String value, String fallback) {
+        return value == null || value.trim().isEmpty() ? fallback : value.trim();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}
