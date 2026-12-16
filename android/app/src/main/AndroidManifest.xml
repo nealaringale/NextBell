@@ -25,6 +25,10 @@
         android:theme="@style/Theme.NextBell">
 
         <activity
+            android:name=".CustomTimetableActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".GeminiTimetableScanActivity"
             android:exported="false" />
 
