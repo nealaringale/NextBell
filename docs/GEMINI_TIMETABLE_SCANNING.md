@@ -5,8 +5,8 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 ## Student workflow
 
 1. Open **Settings → AI Timetable Scanning**.
-2. Select an original timetable PDF or a clear JPG, PNG or WEBP photo. CSV and TXT/TSV are supported through the deterministic local parser.
-3. Gemini reads the original PDF/image as a visual document and returns a structured timetable draft.
+2. Choose **Scan with camera** to use ML Kit's document capture, page correction and multipage PDF output, or choose an existing PDF/photo/CSV/TXT file.
+3. For camera-captured pages and directly imported photos, ML Kit Text Recognition runs locally and supplies line text with bounding-box coordinates. Gemini still receives the original visual PDF/image and must verify the OCR hints against the actual grid. CSV/TXT/TSV use the deterministic local parser.
 4. Check the detected institution, programme, term, weekdays, times, subjects, codes, faculty, rooms, groups, practical rotations and printed roll/PRN ranges.
 5. Correct any unclear rows in the review screen. Choose the student's group or enter the roll/PRN when the timetable contains explicit identifier ranges.
 6. Select **Use this timetable** to activate the reviewed schedule. The current schedule is not replaced while the scan is running or while the student is reviewing it.
@@ -21,6 +21,8 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 - Parallel practical groups are split only when the printed course, group and room lists are clearly aligned and contain the same number of items.
 - Roll/PRN ranges are copied only when the source timetable explicitly prints both endpoints. NextBell does not infer a student's batch from an absent or ambiguous range.
 - The result is constrained to JSON and independently validated by the Android app.
+- Each detected row carries a `HIGH`, `MEDIUM` or `LOW` confidence hint and extraction notes. Confidence is a review aid, not a probability or guarantee; rows with notes or lower confidence are explicitly flagged for the student to check.
+- The import/review UI follows the six existing NextBell color palettes (Midnight, Tide, Petal, Grove, Amber and Porcelain), including text, cards, controls and status-bar colors.
 - Repeated model detections are deduplicated. Overlapping sessions for the same audience are rejected before activation; parallel sessions for distinct groups are allowed.
 - Saturday recurrence supports `WEEKLY`, `FIRST_AND_THIRD_SATURDAY` and `SECOND_AND_FOURTH_SATURDAY`.
 - CSV/TXT imports use the local parser and do not consume Gemini requests.
@@ -58,5 +60,7 @@ Firebase automatically enforced App Check for Firebase AI Logic across projects 
 - Maximum file size enforced by the app: 18 MB.
 - CSV, TSV and TXT imports use the local deterministic parser.
 - The application can compile without `google-services.json`, but live Gemini requests will report Firebase as unconfigured.
+- The camera scanner dependency is `com.google.android.gms:play-services-mlkit-document-scanner:16.0.0`; it uses Google Play services and may need to download its scanner module on first use. The on-device OCR dependency is `com.google.android.gms:play-services-mlkit-text-recognition:19.0.2`.
+- The camera scanner is limited to eight pages per capture to control memory and payload size. ML Kit OCR hints are capped; if OCR fails or the model is still downloading, the Gemini visual extraction still proceeds.
 - GitHub Actions verifies compilation, unit tests, lint and APK packaging. Live inference still requires an enabled Firebase AI Logic backend, a correctly registered App Check provider/token, an internet connection and available model quota.
 - A correct build does not prove that a particular institution's timetable was perfectly reconstructed. Verify the review against the original timetable before activating it.
