@@ -1,11 +1,17 @@
 package com.nealaringale.nextbell;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** Routes timetable queries to the selected institution's verified First Year schedule. */
+/**
+ * Single timetable router used by Home, Week, attendance, reminders and widgets.
+ * Existing NMIET and DYPIT schedules remain the authoritative built-in sources.
+ */
 public final class CollegeScheduleData {
     private static final String[] WEEKDAYS = {
             "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"
@@ -21,14 +27,28 @@ public final class CollegeScheduleData {
 
     private CollegeScheduleData() {}
 
-    public static String[] days(String collegeId) { return WEEKDAYS.clone(); }
+    private static boolean isCustom(String collegeId) {
+        return CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(collegeId));
+    }
+
+    private static SharedPreferences customPreferences() {
+        NextBellApplication app = NextBellApplication.getInstance();
+        return app == null ? null
+                : app.getSharedPreferences("nextbell_profile", Context.MODE_PRIVATE);
+    }
+
+    public static String[] days(String collegeId) {
+        return isCustom(collegeId) ? CustomTimetableStore.DAYS.clone() : WEEKDAYS.clone();
+    }
 
     public static String[] divisions(String collegeId) {
+        if (isCustom(collegeId)) return new String[]{"CUSTOM"};
         return CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))
                 ? DYPIT_DIVISIONS.clone() : NMIET_DIVISIONS.clone();
     }
 
     public static boolean supportsDivision(String collegeId, String division) {
+        if (isCustom(collegeId)) return division != null && !division.trim().isEmpty();
         if (division == null) return false;
         String normalized = division.trim().toUpperCase(Locale.ENGLISH);
         if (normalized.length() != 1) return false;
@@ -38,13 +58,20 @@ public final class CollegeScheduleData {
                 : value >= 'A' && value <= 'P';
     }
 
-    /** Returns a roll-derived NMIET batch. DYPIT groups are selected explicitly. */
+    /** Returns the selected custom group or a roll-derived NMIET batch. */
     public static String batchForRoll(String collegeId, String division, int rollNumber) {
+        if (isCustom(collegeId)) {
+            return CustomTimetableStore.selectedGroup(customPreferences());
+        }
         if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) return "";
         return TimetableData.batchForDivisionRoll(division, rollNumber);
     }
 
     public static String[] practicalGroups(String collegeId, String division) {
+        if (isCustom(collegeId)) {
+            List<String> groups = CustomTimetableStore.groups(customPreferences());
+            return groups.toArray(new String[0]);
+        }
         if (!CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))
                 || !supportsDivision(collegeId, division)) return new String[0];
         String d = division.trim().toUpperCase(Locale.ENGLISH);
@@ -52,6 +79,7 @@ public final class CollegeScheduleData {
     }
 
     public static String rollRangeForBatch(String collegeId, String division, String batch) {
+        if (isCustom(collegeId)) return "Group selection is based on the imported timetable.";
         if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) {
             return "The supplied master timetable does not publish roll-number ranges for practical groups.";
         }
@@ -59,14 +87,16 @@ public final class CollegeScheduleData {
     }
 
     public static int maximumRoll(String collegeId, String division) {
-        if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) return 999;
+        if (isCustom(collegeId) || CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) {
+            return 999;
+        }
         return FirstYearTimetableData.maximumRoll(division);
     }
 
     public static boolean isValidRoll(String collegeId, String division, int rollNumber) {
-        if (!supportsDivision(collegeId, division) || rollNumber < 1 || rollNumber > 999) {
-            return false;
-        }
+        if (rollNumber < 1 || rollNumber > 999) return false;
+        if (isCustom(collegeId)) return true;
+        if (!supportsDivision(collegeId, division)) return false;
         if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) return true;
         return !batchForRoll(collegeId, division, rollNumber).isEmpty();
     }
@@ -80,6 +110,11 @@ public final class CollegeScheduleData {
             String collegeId, String division, int rollNumber,
             String practicalGroup, LocalDate date) {
         if (date == null) return Collections.emptyList();
+        if (isCustom(collegeId)) {
+            SharedPreferences prefs = customPreferences();
+            return prefs == null ? Collections.emptyList()
+                    : CustomTimetableStore.forDate(prefs, date, true);
+        }
         String day = dayName(date);
         if (day.isEmpty()) return Collections.emptyList();
         if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) {
@@ -98,6 +133,14 @@ public final class CollegeScheduleData {
             String collegeId, String division, int rollNumber, String practicalGroup,
             String day, LocalDate anchorDate) {
         if (day == null) return Collections.emptyList();
+        if (isCustom(collegeId)) {
+            if (anchorDate != null) {
+                return forDate(collegeId, division, rollNumber, practicalGroup, anchorDate);
+            }
+            SharedPreferences prefs = customPreferences();
+            return prefs == null ? Collections.emptyList()
+                    : CustomTimetableStore.forDay(prefs, day, true);
+        }
         if (CollegeCatalog.DYPIT.equals(CollegeCatalog.normalize(collegeId))) {
             return DyPatilTimetableData.forDay(division, practicalGroup, day);
         }
@@ -111,6 +154,7 @@ public final class CollegeScheduleData {
 
     public static String studentGroupLabel(
             String collegeId, String division, int rollNumber, String practicalGroup) {
+        if (isCustom(collegeId)) return CustomTimetableStore.groupLabel(customPreferences());
         String value = "Division " + division;
         if (practicalGroup != null && !practicalGroup.trim().isEmpty()) {
             value += "  •  " + practicalGroup.trim().toUpperCase(Locale.ENGLISH);
@@ -118,6 +162,7 @@ public final class CollegeScheduleData {
         return value + "  •  Roll " + rollNumber;
     }
 
+    /** Returns full weekday names, including weekend days for uploaded schedules. */
     public static String dayName(LocalDate date) {
         if (date == null) return "";
         switch (date.getDayOfWeek()) {
@@ -126,6 +171,8 @@ public final class CollegeScheduleData {
             case WEDNESDAY: return "Wednesday";
             case THURSDAY: return "Thursday";
             case FRIDAY: return "Friday";
+            case SATURDAY: return "Saturday";
+            case SUNDAY: return "Sunday";
             default: return "";
         }
     }
