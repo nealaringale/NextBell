@@ -382,7 +382,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     "", day, start, end, subject, code,
                     row.optString("teacher", ""), row.optString("room", ""),
                     group, kind, recurrence);
-            if (CustomTimetableStore.validate(entry).isEmpty()) {
+            if (CustomTimetableStore.validate(entry).isEmpty()
+                    && !containsDuplicateEntry(entry)) {
                 draftEntries.add(entry);
                 addGroup(draftGroups, entry.group);
             }
@@ -393,6 +394,24 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
             return dayCompare != 0 ? dayCompare : a.start.compareTo(b.start);
         });
+    }
+
+    private boolean containsDuplicateEntry(CustomTimetableStore.Entry candidate) {
+        for (CustomTimetableStore.Entry current : draftEntries) {
+            if (current.day.equals(candidate.day)
+                    && current.start.equals(candidate.start)
+                    && current.end.equals(candidate.end)
+                    && current.subject.equalsIgnoreCase(candidate.subject)
+                    && current.code.equalsIgnoreCase(candidate.code)
+                    && current.teacher.equalsIgnoreCase(candidate.teacher)
+                    && current.room.equalsIgnoreCase(candidate.room)
+                    && current.group.equalsIgnoreCase(candidate.group)
+                    && current.kind == candidate.kind
+                    && current.recurrence.equals(candidate.recurrence)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void importText(Uri uri) {
