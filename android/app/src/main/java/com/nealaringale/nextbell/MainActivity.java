@@ -4666,7 +4666,10 @@ public class MainActivity extends ComponentActivity {
                 : getCollegeId();
         final String[] selectedCollege = {profileCollege};
         final String[] selectedDivision = {getDivision()};
-        final String[] selectedGroup = {getBatch()};
+        final String[] selectedGroup = {
+                customScheduleActive && CollegeCatalog.DYPIT.equals(profileCollege)
+                        ? preferences.getString(KEY_PRACTICAL_GROUP, "") : getBatch()
+        };
 
         EditText nameInput = field("Your name", false);
         nameInput.setText(getName());
