@@ -48,7 +48,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
                 preferences.getString("college_id", CollegeCatalog.NMIET));
         String practicalGroup = preferences.getString("practical_group", "");
         ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
-                ? CustomTimetableStore.zone(preferences) : activeZone;
+                ? CustomTimetableStore.zone(preferences) : ZONE;
         String name = preferences.getString("name", "").trim();
 
         Intent open = new Intent(context, MainActivity.class)
