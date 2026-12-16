@@ -248,12 +248,25 @@ public final class CustomTimetableActivity extends ComponentActivity {
             return;
         }
 
-        section("CURRENT TIMETABLE");
+        boolean active = CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(
+                preferences.getString("college_id", CollegeCatalog.NMIET)));
+        section(active ? "ACTIVE IMPORTED TIMETABLE" : "SAVED IMPORTED TIMETABLE");
         LinearLayout current = card();
         addTo(current, label(CustomTimetableStore.institution(preferences), 16,
                 0xFFF5F8FC, true));
         addTo(current, label(entries.size() + " saved class slots  ·  "
                 + CustomTimetableStore.groupLabel(preferences), 10, 0xFF9DAABD, false));
+
+        if (active) {
+            TextView restore = action("USE MY COLLEGE TIMETABLE", false);
+            restore.setOnClickListener(v -> confirmSwitchToCollegeTimetable());
+            addTo(current, restore);
+        } else {
+            TextView activate = action("USE THIS IMPORTED TIMETABLE", true);
+            activate.setOnClickListener(v -> activateSavedTimetable());
+            addTo(current, activate);
+        }
+
         TextView replace = action("Replace with a new upload", false);
         replace.setOnClickListener(v -> pickFile());
         addTo(current, replace);
@@ -535,9 +548,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 draftTerm, timezone, allGroups);
         CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
         CustomTimetableStore.setSelectedGroup(preferences, draftSelectedGroup);
-        // Keep the existing student identity and profile intact. The custom timetable
-// replaces only the schedule source, not the user profile details.
-        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM).apply();
+        // Preserve the previously selected built-in college so the student can switch
+        // back later without losing their profile or the imported timetable.
+        String currentCollege = CollegeCatalog.normalize(
+                preferences.getString("college_id", CollegeCatalog.NMIET));
+        SharedPreferences.Editor activation = preferences.edit();
+        if (!CollegeCatalog.CUSTOM.equals(currentCollege)) {
+            activation.putString("custom_timetable_previous_college_id", currentCollege);
+        }
+        activation.putString("college_id", CollegeCatalog.CUSTOM).apply();
         NotificationScheduler.scheduleUpcoming(this);
         NextClassWidgetProvider.refreshAll(this);
         LiveStatusReceiver.updateNow(this);
@@ -686,6 +705,44 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     buildScreen();
                 }));
         dialog.show();
+    }
+
+    private void activateSavedTimetable() {
+        if (!CustomTimetableStore.hasEntries(preferences)) {
+            showStatus("There is no saved imported timetable to activate.");
+            return;
+        }
+        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM).apply();
+        refreshScheduleConsumers();
+        Toast.makeText(this, "Imported timetable is now active.", Toast.LENGTH_LONG).show();
+        setResult(RESULT_OK);
+        buildScreen();
+    }
+
+    private void confirmSwitchToCollegeTimetable() {
+        new AlertDialog.Builder(this)
+                .setTitle("Switch to your college timetable?")
+                .setMessage("Your imported timetable will remain saved. NextBell will switch the active schedule back to your previous college timetable.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Switch", (dialog, which) -> {
+                    String previous = preferences.getString(
+                            "custom_timetable_previous_college_id", CollegeCatalog.NMIET);
+                    previous = CollegeCatalog.normalize(previous);
+                    if (CollegeCatalog.CUSTOM.equals(previous)) previous = CollegeCatalog.NMIET;
+                    preferences.edit().putString("college_id", previous).apply();
+                    refreshScheduleConsumers();
+                    Toast.makeText(this, "College timetable is now active. Your imported timetable is saved.",
+                            Toast.LENGTH_LONG).show();
+                    setResult(RESULT_OK);
+                    buildScreen();
+                })
+                .show();
+    }
+
+    private void refreshScheduleConsumers() {
+        NotificationScheduler.scheduleUpcoming(this);
+        NextClassWidgetProvider.refreshAll(this);
+        LiveStatusReceiver.updateNow(this);
     }
 
     private void setLoading(boolean loading, String message) {
