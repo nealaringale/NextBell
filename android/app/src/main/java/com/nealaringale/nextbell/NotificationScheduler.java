@@ -56,7 +56,7 @@ public final class NotificationScheduler {
         String practicalGroup = preferences.getString("practical_group", "");
         if (roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) return;
         ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
-                ? CustomTimetableStore.zone(preferences) : activeZone;
+                ? CustomTimetableStore.zone(preferences) : ZONE;
 
         ensureChannel(context);
         ensureLiveChannel(context);
