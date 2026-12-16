@@ -338,26 +338,30 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 if (!"WEEKLY".equals(entry.recurrence)) {
                     line += "   ·   " + entry.recurrence.replace('_', ' ').toLowerCase(Locale.ENGLISH);
                 }
+                LinearLayout entryCard = new LinearLayout(this);
+                entryCard.setOrientation(LinearLayout.VERTICAL);
+                entryCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+                entryCard.setBackground(roundBackground(CARD_ALT, BORDER, 14));
+
                 LinearLayout entryRow = new LinearLayout(this);
                 entryRow.setGravity(Gravity.CENTER_VERTICAL);
-                TextView row = label(line, 10, TEXT, false);
-                row.setPadding(dp(2), dp(5), dp(4), dp(5));
+                TextView row = label(line, 10, TEXT, true);
+                row.setMaxLines(3);
+                row.setPadding(dp(2), dp(5), dp(5), dp(5));
                 entryRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
                 ScanInsight insight = draftInsights.get(entry.id);
                 if (insight != null) {
                     String confidenceLabel = "HIGH".equals(insight.confidence)
                             ? "HIGH CONFIDENCE" : "LOW".equals(insight.confidence)
-                            ? "CHECK THIS ROW" : "VERIFY ROW";
+                            ? "CHECK THIS ROW" : "VERIFY THIS ROW";
                     int confidenceColor = "HIGH".equals(insight.confidence)
                             && insight.notes.isEmpty() ? ACCENT : WARNING;
                     String noteText = insight.notes.isEmpty()
                             ? confidenceLabel : confidenceLabel + "  ·  " + insight.notes;
                     TextView note = label(noteText, 9, confidenceColor, true);
-                    note.setPadding(dp(2), 0, dp(3), dp(5));
-                    LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-                    addTo(review, note);
+                    note.setPadding(dp(2), dp(2), dp(3), dp(5));
+                    addTo(entryCard, note);
                 }
-                TextView edit = label("EDIT", 9, ACCENT, true);
                 edit.setGravity(Gravity.CENTER);
                 edit.setPadding(dp(8), dp(7), dp(4), dp(7));
                 edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
@@ -387,7 +391,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                             buildScreen();
                         }).show());
                 entryRow.addView(remove);
-                addTo(review, entryRow);
+                addTo(entryCard, entryRow);
+                addTo(review, entryCard);
             }
         }
 
