@@ -4064,7 +4064,7 @@ public class MainActivity extends ComponentActivity {
                 10, MUTED);
         aiScanDescription.setPadding(0, dp(5), 0, dp(11));
         aiScanCard.addView(aiScanDescription);
-        TextView aiScanButton = actionButton("SCAN PDF OR PHOTO", true);
+        TextView aiScanButton = actionButton("IMPORT TIMETABLE", true);
         aiScanCard.addView(aiScanButton, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         aiScanButton.setOnClickListener(v -> {
             tap(v);
