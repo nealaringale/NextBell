@@ -1,6 +1,7 @@
 package com.nealaringale.nextbell;
 
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -99,6 +100,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private String draftTimezone = "";
     private String draftSource = "";
     private String draftSelectedGroup = "ALL";
+    private String draftRotationAnchorMonday = "";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -277,6 +279,22 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 "AI confidence is a review hint, not a guarantee. Always compare the schedule with the original.",
                 9, MUTED, false);
         addTo(review, reviewHelp);
+
+        if (CustomTimetableStore.hasAlternatingWeekEntries(draftEntries)) {
+            LinearLayout rotationCard = card();
+            addTo(rotationCard, label("ALTERNATING WEEK SCHEDULE", 10, ACCENT, true));
+            addTo(rotationCard, label(
+                    "Week A and Week B repeat every seven days. Choose a calendar date that is definitely in Week A; NextBell anchors the rotation to that week’s Monday.",
+                    10, MUTED, false));
+            TextView anchor = action(
+                    draftRotationAnchorMonday.isEmpty()
+                            ? "CHOOSE A WEEK A DATE"
+                            : "WEEK A STARTS  ·  " + draftRotationAnchorMonday,
+                    !draftRotationAnchorMonday.isEmpty());
+            anchor.setOnClickListener(v -> chooseRotationAnchor());
+            addTo(rotationCard, anchor);
+            addTo(review, rotationCard);
+        }
 
         if (draftGroupRules.length() > 0) {
             TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, ACCENT, true);
@@ -657,6 +675,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftProgramme = result.optString("programme", "");
         draftTerm = result.optString("term", "");
         draftTimezone = result.optString("timezone", "");
+        draftRotationAnchorMonday = normalizeMonday(result.optString("rotationAnchorMonday", ""));
         draftSource = scanSourceDescription.isEmpty()
                 ? result.optString("source", "") : scanSourceDescription;
 
@@ -772,6 +791,37 @@ public final class CustomTimetableActivity extends ComponentActivity {
         }
     }
 
+    private String normalizeMonday(String dateValue) {
+        if (dateValue == null || dateValue.trim().isEmpty()) return "";
+        try {
+            return java.time.LocalDate.parse(dateValue.trim())
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(
+                            java.time.DayOfWeek.MONDAY)).toString();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private void chooseRotationAnchor() {
+        java.time.LocalDate initial;
+        try {
+            initial = draftRotationAnchorMonday.isEmpty()
+                    ? java.time.LocalDate.now()
+                    : java.time.LocalDate.parse(draftRotationAnchorMonday);
+        } catch (Exception ignored) {
+            initial = java.time.LocalDate.now();
+        }
+        DatePickerDialog picker = new DatePickerDialog(this,
+                (view, year, month, day) -> {
+                    java.time.LocalDate selected = java.time.LocalDate.of(year, month + 1, day);
+                    draftRotationAnchorMonday = normalizeMonday(selected.toString());
+                    buildScreen();
+                },
+                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
+        picker.setTitle("Choose a date in Week A");
+        picker.show();
+    }
+
     private void resolveStudentGroup(String identifier) {
         String matched = CustomTimetableStore.matchGroup(draftGroupRules, identifier);
         if (matched.isEmpty()) {
@@ -808,6 +858,12 @@ public final class CustomTimetableActivity extends ComponentActivity {
         // Do not overwrite a manual group choice when the entered identifier is unknown.
         if (draftEntries.isEmpty()) {
             showStatus("No complete classes are ready to activate.");
+            return;
+        }
+        if (CustomTimetableStore.hasAlternatingWeekEntries(draftEntries)
+                && draftRotationAnchorMonday.isEmpty()) {
+            showStatus("Choose a known Week A date before activating this alternating timetable.");
+            chooseRotationAnchor();
             return;
         }
         boolean groupSpecific = false;
@@ -854,6 +910,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 draftTerm, timezone, allGroups);
         CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
         CustomTimetableStore.setSelectedGroup(preferences, draftSelectedGroup);
+        CustomTimetableStore.setRotationAnchorMonday(preferences,
+                CustomTimetableStore.hasAlternatingWeekEntries(draftEntries)
+                        ? draftRotationAnchorMonday : "");
         // Preserve the previously selected built-in college so the student can switch
         // back later without losing their profile or the imported timetable.
         String currentCollege = CollegeCatalog.normalize(
@@ -890,7 +949,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
         for (TimetableData.Kind value : TimetableData.Kind.values()) kinds.add(value.name());
         Spinner kind = spinner(kinds);
         List<String> recurrenceValues = Arrays.asList(
-                "WEEKLY", "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
+                "WEEKLY", "WEEK_A", "WEEK_B",
+                "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
         Spinner recurrence = spinner(recurrenceValues);
 
         EditText subject = field("Subject / activity");
