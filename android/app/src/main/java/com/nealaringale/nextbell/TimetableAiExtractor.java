@@ -47,6 +47,12 @@ public final class TimetableAiExtractor {
     private TimetableAiExtractor() {}
 
     public static void extract(Context context, Uri uri, String mimeType, Callback callback) {
+        extract(context, uri, mimeType, "", callback);
+    }
+
+    /** OCR hints are secondary; Gemini must always inspect the original visual document. */
+    public static void extract(Context context, Uri uri, String mimeType,
+                               String positionedOcrHints, Callback callback) {
         if (context == null || uri == null || callback == null) {
             if (callback != null) callback.onError("A valid timetable file is required.");
             return;
@@ -71,10 +77,13 @@ public final class TimetableAiExtractor {
 
                 GenerativeModel model = FirebaseAI.getInstance(GenerativeBackend.googleAI())
                         .generativeModel(MODEL_ID, config.build());
-                Content content = new Content.Builder()
+                Content.Builder contentBuilder = new Content.Builder()
                         .addInlineData(bytes, mime)
-                        .addText(buildPrompt())
-                        .build();
+                        .addText(buildPrompt());
+                if (positionedOcrHints != null && !positionedOcrHints.trim().isEmpty()) {
+                    contentBuilder.addText(buildOcrHintsPrompt(positionedOcrHints));
+                }
+                Content content = contentBuilder.build();
 
                 GenerativeModelFutures futureModel = GenerativeModelFutures.from(model);
                 ListenableFuture<GenerateContentResponse> future = futureModel.generateContent(content);
@@ -163,6 +172,17 @@ public final class TimetableAiExtractor {
                 + "kind, recurrence and notes. Use empty strings for unknown optional text.";
     }
 
+    private static String buildOcrHintsPrompt(String hints) {
+        return "SECONDARY ON-DEVICE OCR HINTS (not the source of truth):\\n"
+                + hints
+                + "\\nUse the coordinates to help associate OCR lines with table rows and columns. "
+                + "Cross-check every line against the original page image/PDF. OCR may confuse "
+                + "O/0, I/1, 5/S, course codes, times and faculty names. Do not create a class "
+                + "from an OCR hint unless the original visual document supports it. When OCR "
+                + "and the visual source disagree, prefer the visible source and lower confidence "
+                + "with a short explanation in notes.\\n";
+    }
+
     private static Schema timetableSchema() {
         Map<String, Schema> event = new LinkedHashMap<>();
         event.put("day", Schema.str());
@@ -176,6 +196,7 @@ public final class TimetableAiExtractor {
         event.put("kind", Schema.str());
         event.put("recurrence", Schema.str());
         event.put("notes", Schema.str());
+        event.put("confidence", Schema.str());
 
         Map<String, Schema> rule = new LinkedHashMap<>();
         rule.put("label", Schema.str());
