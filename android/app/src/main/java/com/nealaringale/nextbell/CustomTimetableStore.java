@@ -270,7 +270,7 @@ public final class CustomTimetableStore {
             if (current.id.equals(entry.id) || !current.day.equals(entry.day)) continue;
             boolean sameAudience = current.group.isEmpty() || entry.group.isEmpty()
                     || current.group.equalsIgnoreCase(entry.group);
-            if (!sameAudience) continue;
+            if (!sameAudience || exclusiveAlternatingWeeks(current, entry)) continue;
             LocalTime otherStart = LocalTime.parse(current.start);
             LocalTime otherEnd = LocalTime.parse(current.end);
             if (start.isBefore(otherEnd) && otherStart.isBefore(end)) {
@@ -322,7 +322,7 @@ public final class CustomTimetableStore {
                 if (!previous.day.equals(entry.day)) continue;
                 boolean sameAudience = previous.group.isEmpty() || entry.group.isEmpty()
                         || previous.group.equalsIgnoreCase(entry.group);
-                if (!sameAudience) continue;
+                if (!sameAudience || exclusiveAlternatingWeeks(previous, entry)) continue;
                 LocalTime previousStart = LocalTime.parse(previous.start);
                 LocalTime previousEnd = LocalTime.parse(previous.end);
                 if (start.isBefore(previousEnd) && previousStart.isBefore(end)) {
@@ -366,6 +366,7 @@ public final class CustomTimetableStore {
         int saturdayOccurrence = (date.getDayOfMonth() - 1) / 7 + 1;
         for (Entry entry : entries(prefs)) {
             if (!day.equals(entry.day)) continue;
+            if (!occursInRotationWeek(entry.recurrence, date, rotationAnchorMonday(prefs))) continue;
             if ("SECOND_AND_FOURTH_SATURDAY".equals(entry.recurrence)
                     && (saturdayOccurrence != 2 && saturdayOccurrence != 4)) continue;
             if ("FIRST_AND_THIRD_SATURDAY".equals(entry.recurrence)
@@ -377,6 +378,61 @@ public final class CustomTimetableStore {
         }
         result.sort(Comparator.comparing(item -> item.start));
         return result;
+    }
+
+    public static void setRotationAnchorMonday(
+            SharedPreferences prefs, String dateValue) {
+        if (prefs == null) return;
+        JSONObject document = ensure(prefs);
+        String normalized = "";
+        try {
+            if (dateValue != null && !dateValue.trim().isEmpty()) {
+                java.time.LocalDate date = java.time.LocalDate.parse(dateValue.trim());
+                normalized = date.with(java.time.temporal.TemporalAdjusters.previousOrSame(
+                        java.time.DayOfWeek.MONDAY)).toString();
+            }
+            document.put("rotationAnchorMonday", normalized);
+            save(prefs, document);
+        } catch (Exception ignored) {}
+    }
+
+    public static String rotationAnchorMonday(SharedPreferences prefs) {
+        return prefs == null ? "" : load(prefs).optString("rotationAnchorMonday", "");
+    }
+
+    public static boolean hasAlternatingWeekEntries(List<Entry> entries) {
+        if (entries == null) return false;
+        for (Entry entry : entries) {
+            if ("WEEK_A".equals(entry.recurrence) || "WEEK_B".equals(entry.recurrence)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** An A/B entry is inactive without a student-confirmed Week A Monday. */
+    public static boolean occursInRotationWeek(
+            String recurrence, java.time.LocalDate date, String anchorMondayValue) {
+        if (!"WEEK_A".equals(recurrence) && !"WEEK_B".equals(recurrence)) return true;
+        if (date == null || blank(anchorMondayValue)) return false;
+        try {
+            java.time.LocalDate anchor = java.time.LocalDate.parse(anchorMondayValue)
+                    .with(java.time.temporal.TemporalAdjusters.previousOrSame(
+                            java.time.DayOfWeek.MONDAY));
+            java.time.LocalDate weekStart = date.with(
+                    java.time.temporal.TemporalAdjusters.previousOrSame(
+                            java.time.DayOfWeek.MONDAY));
+            long weeks = java.time.temporal.ChronoUnit.WEEKS.between(anchor, weekStart);
+            boolean weekA = Math.floorMod(weeks, 2L) == 0L;
+            return "WEEK_A".equals(recurrence) == weekA;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean exclusiveAlternatingWeeks(Entry first, Entry second) {
+        return ("WEEK_A".equals(first.recurrence) && "WEEK_B".equals(second.recurrence))
+                || ("WEEK_B".equals(first.recurrence) && "WEEK_A".equals(second.recurrence));
     }
 
     public static String validate(Entry entry) {
@@ -448,6 +504,8 @@ public final class CustomTimetableStore {
         String recurrence = clean(value).toUpperCase(Locale.ENGLISH).replace(' ', '_');
         if ("SECOND_AND_FOURTH_SATURDAY".equals(recurrence)
                 || "FIRST_AND_THIRD_SATURDAY".equals(recurrence)
+                || "WEEK_A".equals(recurrence)
+                || "WEEK_B".equals(recurrence)
                 || "WEEKLY".equals(recurrence)) return recurrence;
         return "WEEKLY";
     }
