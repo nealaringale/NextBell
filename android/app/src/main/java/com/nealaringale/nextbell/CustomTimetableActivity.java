@@ -1,6 +1,9 @@
 package com.nealaringale.nextbell;
 
 import android.app.AlertDialog;
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -21,6 +24,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanner;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -32,6 +43,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.Locale;
 
 /** One-upload timetable onboarding with an editable, validated AI draft. */
@@ -42,6 +56,33 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private SharedPreferences preferences;
     private LinearLayout content;
     private Spinner groupSpinner;
+    private ActivityResultLauncher<IntentSenderRequest> documentScannerLauncher;
+    private TextView scanButton;
+    private TextView pickButton;
+    private int appliedThemeIndex = -1;
+
+    private int BACKGROUND, CARD, CARD_ALT, TEXT, MUTED, SUBTLE;
+    private int ACCENT, ACCENT_BG, ACCENT_TEXT, BORDER, WARNING, DANGER;
+
+    private static final int[][] TIMETABLE_THEMES = {
+            {0xFF080B11, 0xFF11161F, 0xFF1A222E, 0xFF374456, 0xFFF5F8FC, 0xFF9DAABD, 0xFF8BF0BE, 0xFF184234, 0xFF70D2E6},
+            {0xFF080F1C, 0xFF101B2E, 0xFF192942, 0xFF314665, 0xFFF2F7FF, 0xFF9FB1CC, 0xFF7ECDFF, 0xFF173B5F, 0xFFA9A8FF},
+            {0xFF180F17, 0xFF231722, 0xFF32212F, 0xFF4E3649, 0xFFFCF4F9, 0xFFBCA0B5, 0xFFF297C2, 0xFF4F2B42, 0xFFF8C287},
+            {0xFF0A1310, 0xFF14201B, 0xFF1E2F27, 0xFF364D41, 0xFFF2F8F3, 0xFFA3B8AB, 0xFF8EDCAE, 0xFF1E4634, 0xFFAFD3C1},
+            {0xFF16120D, 0xFF221C14, 0xFF31281C, 0xFF4F402B, 0xFFFAF6ED, 0xFFBEB094, 0xFFEEB75B, 0xFF4D391C, 0xFFE88E69},
+            {0xFFF2F4F8, 0xFFFFFFFF, 0xFFE9EDF4, 0xFFCFD7E4, 0xFF1D2636, 0xFF657184, 0xFF4D67CC, 0xFFE1E8FC, 0xFF24978F}
+    };
+
+    private static final class ScanInsight {
+        final String confidence;
+        final String notes;
+        ScanInsight(String confidence, String notes) {
+            String value = confidence == null ? "" : confidence.trim().toUpperCase(Locale.ENGLISH);
+            this.confidence = ("HIGH".equals(value) || "LOW".equals(value))
+                    ? value : "MEDIUM";
+            this.notes = notes == null ? "" : notes.trim();
+        }
+    }
     private EditText identifierInput;
     private TextView groupMatchStatus;
     private JSONArray draftGroupRules = new JSONArray();
@@ -49,6 +90,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private ProgressBar progress;
     private List<CustomTimetableStore.Entry> draftEntries = new ArrayList<>();
     private List<String> draftGroups = new ArrayList<>();
+    private final Map<String, ScanInsight> draftInsights = new LinkedHashMap<>();
+    private String scanSourceDescription = "";
+    private int scannedPageCount = 0;
     private String draftInstitution = "";
     private String draftProgramme = "";
     private String draftTerm = "";
@@ -60,7 +104,57 @@ public final class CustomTimetableActivity extends ComponentActivity {
         super.onCreate(state);
         preferences = getSharedPreferences("nextbell_profile", MODE_PRIVATE);
         CustomTimetableStore.ensure(preferences);
+        applySelectedTheme();
+        documentScannerLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartIntentSenderForResult(),
+                result -> handleDocumentScanResult(result.getResultCode(), result.getData()));
         buildScreen();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        int selected = clampTheme(preferences == null ? 0 : preferences.getInt("theme", 0));
+        if (selected != appliedThemeIndex) {
+            applySelectedTheme();
+            buildScreen();
+        }
+    }
+
+    private int clampTheme(int value) {
+        return Math.max(0, Math.min(TIMETABLE_THEMES.length - 1, value));
+    }
+
+    private void applySelectedTheme() {
+        appliedThemeIndex = clampTheme(preferences.getInt("theme", 0));
+        int[] palette = TIMETABLE_THEMES[appliedThemeIndex];
+        BACKGROUND = palette[0];
+        CARD = palette[1];
+        CARD_ALT = palette[2];
+        BORDER = palette[3];
+        TEXT = palette[4];
+        MUTED = palette[5];
+        ACCENT = palette[6];
+        ACCENT_BG = palette[7];
+        SUBTLE = blend(MUTED, BACKGROUND, 0.36f);
+        boolean light = appliedThemeIndex == 5;
+        ACCENT_TEXT = light ? Color.WHITE : 0xFF09131E;
+        WARNING = light ? 0xFF9A5B0B : 0xFFFFC47A;
+        DANGER = light ? 0xFFB23A43 : 0xFFFF9B91;
+        getWindow().setStatusBarColor(BACKGROUND);
+        getWindow().setNavigationBarColor(BACKGROUND);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            getWindow().getDecorView().setSystemUiVisibility(light
+                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    : 0);
+        }
+    }
+
+    private int blend(int from, int to, float amount) {
+        float f = Math.max(0f, Math.min(1f, amount));
+        return Color.rgb(
+                Math.round(Color.red(from) + (Color.red(to) - Color.red(from)) * f),
+                Math.round(Color.green(from) + (Color.green(to) - Color.green(from)) * f),
+                Math.round(Color.blue(from) + (Color.blue(to) - Color.blue(from)) * f));
     }
 
     private void buildScreen() {
