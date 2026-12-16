@@ -135,7 +135,17 @@ public final class CollegeScheduleData {
         if (day == null) return Collections.emptyList();
         if (isCustom(collegeId)) {
             if (anchorDate != null) {
-                return forDate(collegeId, division, rollNumber, practicalGroup, anchorDate);
+                try {
+                    java.time.DayOfWeek selectedDay = java.time.DayOfWeek.valueOf(
+                            day.trim().toUpperCase(Locale.ENGLISH));
+                    LocalDate weekStart = anchorDate.with(
+                            java.time.temporal.TemporalAdjusters.previousOrSame(
+                                    java.time.DayOfWeek.MONDAY));
+                    LocalDate selectedDate = weekStart.plusDays(selectedDay.getValue() - 1L);
+                    return forDate(collegeId, division, rollNumber, practicalGroup, selectedDate);
+                } catch (Exception ignored) {
+                    return Collections.emptyList();
+                }
             }
             SharedPreferences prefs = customPreferences();
             return prefs == null ? Collections.emptyList()
