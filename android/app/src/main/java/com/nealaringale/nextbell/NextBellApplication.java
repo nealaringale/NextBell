@@ -10,9 +10,13 @@ import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderF
 /** Initialises Firebase and App Check before Gemini scanning uses Firebase AI Logic. */
 public final class NextBellApplication extends Application {
     private static final String TAG = "NextBellApp";
+    private static volatile NextBellApplication instance;
+
+    public static NextBellApplication getInstance() { return instance; }
 
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         try {
             FirebaseApp app = FirebaseApp.initializeApp(this);
             if (app == null) {
