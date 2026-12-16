@@ -211,6 +211,30 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 edit.setPadding(dp(8), dp(7), dp(4), dp(7));
                 edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
                 entryRow.addView(edit);
+
+                TextView remove = label("REMOVE", 9, 0xFFFF9B91, true);
+                remove.setGravity(Gravity.CENTER);
+                remove.setPadding(dp(8), dp(7), dp(2), dp(7));
+                remove.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setTitle("Remove detected class?")
+                        .setMessage(entry.day + " · " + entry.start + "–" + entry.end
+                                + " · " + entry.subject)
+                        .setNegativeButton("Keep", null)
+                        .setPositiveButton("Remove", (dialog, which) -> {
+                            draftEntries.remove(entry);
+                            draftGroups.clear();
+                            for (int ruleIndex = 0; ruleIndex < draftGroupRules.length(); ruleIndex++) {
+                                JSONObject rule = draftGroupRules.optJSONObject(ruleIndex);
+                                if (rule != null) addGroup(draftGroups,
+                                        rule.optString("label", rule.optString("id", "")));
+                            }
+                            for (CustomTimetableStore.Entry remaining : draftEntries) {
+                                addGroup(draftGroups, remaining.group);
+                            }
+                            draftSelectedGroup = "ALL";
+                            buildScreen();
+                        }).show());
+                entryRow.addView(remove);
                 addTo(review, entryRow);
             }
         }
@@ -447,7 +471,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
                         "", item.day, item.start, item.end, item.subject, "",
                         item.teacher, item.room, item.group, parseKind(item.kind));
-                if (CustomTimetableStore.validate(entry).isEmpty()) {
+                if (CustomTimetableStore.validate(entry).isEmpty()
+                        && !containsDuplicateEntry(entry)) {
                     draftEntries.add(entry);
                     addGroup(draftGroups, entry.group);
                 }
