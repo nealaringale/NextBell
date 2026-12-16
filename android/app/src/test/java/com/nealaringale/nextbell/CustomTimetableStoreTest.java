@@ -96,4 +96,50 @@ public class CustomTimetableStoreTest {
                 java.util.Arrays.asList(common, group)).isEmpty());
     }
 
+    @Test public void recognizesAlternatingWeekRecurrences() {
+        CustomTimetableStore.Entry weekA = new CustomTimetableStore.Entry(
+                "a", "Monday", "09:00", "10:00", "Maths", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEK_A");
+        CustomTimetableStore.Entry weekB = new CustomTimetableStore.Entry(
+                "b", "Monday", "09:00", "10:00", "Physics", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEK_B");
+        assertEquals("WEEK_A", weekA.recurrence);
+        assertEquals("WEEK_B", weekB.recurrence);
+    }
+
+    @Test public void alternatesWeekAAndWeekBFromAnExplicitMondayAnchor() {
+        assertTrue(CustomTimetableStore.occursInRotationWeek(
+                "WEEK_A", java.time.LocalDate.of(2026, 10, 5), "2026-10-05"));
+        assertFalse(CustomTimetableStore.occursInRotationWeek(
+                "WEEK_B", java.time.LocalDate.of(2026, 10, 5), "2026-10-05"));
+        assertTrue(CustomTimetableStore.occursInRotationWeek(
+                "WEEK_B", java.time.LocalDate.of(2026, 10, 12), "2026-10-05"));
+        assertTrue(CustomTimetableStore.occursInRotationWeek(
+                "WEEK_A", java.time.LocalDate.of(2026, 10, 19), "2026-10-05"));
+        assertFalse(CustomTimetableStore.occursInRotationWeek(
+                "WEEK_A", java.time.LocalDate.of(2026, 10, 12), ""));
+    }
+
+    @Test public void permitsSameTimeParallelClassesInDifferentAlternatingWeeks() {
+        CustomTimetableStore.Entry weekA = new CustomTimetableStore.Entry(
+                "a", "Wednesday", "10:00", "11:00", "Physics", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEK_A");
+        CustomTimetableStore.Entry weekB = new CustomTimetableStore.Entry(
+                "b", "Wednesday", "10:00", "11:00", "Chemistry", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEK_B");
+        assertTrue(CustomTimetableStore.validateSchedule(
+                java.util.Arrays.asList(weekA, weekB)).isEmpty());
+    }
+
+    @Test public void weeklyClassStillConflictsWithAnAlternatingWeekClass() {
+        CustomTimetableStore.Entry weekly = new CustomTimetableStore.Entry(
+                "a", "Wednesday", "10:00", "11:00", "Maths", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEKLY");
+        CustomTimetableStore.Entry weekA = new CustomTimetableStore.Entry(
+                "b", "Wednesday", "10:00", "11:00", "Physics", "", "", "", "",
+                TimetableData.Kind.CLASS, "WEEK_A");
+        assertFalse(CustomTimetableStore.validateSchedule(
+                java.util.Arrays.asList(weekly, weekA)).isEmpty());
+    }
+
 }
