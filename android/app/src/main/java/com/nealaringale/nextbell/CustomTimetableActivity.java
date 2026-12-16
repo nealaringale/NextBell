@@ -1085,7 +1085,18 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
     private void setLoading(boolean loading, String message) {
         if (progress != null) progress.setVisibility(loading ? View.VISIBLE : View.GONE);
-        if (importStatus != null) importStatus.setText(message);
+        if (scanButton != null) {
+            scanButton.setEnabled(!loading);
+            scanButton.setAlpha(loading ? 0.55f : 1f);
+        }
+        if (pickButton != null) {
+            pickButton.setEnabled(!loading);
+            pickButton.setAlpha(loading ? 0.55f : 1f);
+        }
+        if (importStatus != null) {
+            importStatus.setText(message);
+            importStatus.setTextColor(MUTED);
+        }
     }
 
     private void showStatus(String message) {
