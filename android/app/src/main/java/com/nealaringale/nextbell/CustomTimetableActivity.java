@@ -246,6 +246,38 @@ public final class CustomTimetableActivity extends ComponentActivity {
         meta.setPadding(0, dp(5), 0, dp(10));
         addTo(review, meta);
 
+        if (!draftSource.isEmpty()) {
+            String sourceLine = "SOURCE  ·  " + draftSource;
+            if (scannedPageCount > 0) {
+                sourceLine += "  ·  " + scannedPageCount
+                        + (scannedPageCount == 1 ? " page" : " pages");
+            }
+            addTo(review, label(sourceLine, 9, SUBTLE, true));
+        }
+
+        int needsReview = 0;
+        int highConfidence = 0;
+        for (CustomTimetableStore.Entry entry : draftEntries) {
+            ScanInsight insight = draftInsights.get(entry.id);
+            if (insight == null) {
+                needsReview++;
+            } else if ("HIGH".equals(insight.confidence) && insight.notes.isEmpty()) {
+                highConfidence++;
+            } else {
+                needsReview++;
+            }
+        }
+        TextView confidenceSummary = label(
+                highConfidence + " higher-confidence rows  ·  "
+                        + needsReview + " rows to verify",
+                10, needsReview > 0 ? WARNING : ACCENT, true);
+        confidenceSummary.setPadding(0, dp(8), 0, dp(4));
+        addTo(review, confidenceSummary);
+        TextView reviewHelp = label(
+                "AI confidence is a review hint, not a guarantee. Always compare the schedule with the original.",
+                9, MUTED, false);
+        addTo(review, reviewHelp);
+
         if (draftGroupRules.length() > 0) {
             TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, ACCENT, true);
             identifierTitle.setPadding(0, dp(8), 0, dp(4));
@@ -311,6 +343,20 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 TextView row = label(line, 10, TEXT, false);
                 row.setPadding(dp(2), dp(5), dp(4), dp(5));
                 entryRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
+                ScanInsight insight = draftInsights.get(entry.id);
+                if (insight != null) {
+                    String confidenceLabel = "HIGH".equals(insight.confidence)
+                            ? "HIGH CONFIDENCE" : "LOW".equals(insight.confidence)
+                            ? "CHECK THIS ROW" : "VERIFY ROW";
+                    int confidenceColor = "HIGH".equals(insight.confidence)
+                            && insight.notes.isEmpty() ? ACCENT : WARNING;
+                    String noteText = insight.notes.isEmpty()
+                            ? confidenceLabel : confidenceLabel + "  ·  " + insight.notes;
+                    TextView note = label(noteText, 9, confidenceColor, true);
+                    note.setPadding(dp(2), 0, dp(3), dp(5));
+                    LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+                    addTo(review, note);
+                }
                 TextView edit = label("EDIT", 9, ACCENT, true);
                 edit.setGravity(Gravity.CENTER);
                 edit.setPadding(dp(8), dp(7), dp(4), dp(7));
@@ -327,6 +373,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                         .setNegativeButton("Keep", null)
                         .setPositiveButton("Remove", (dialog, which) -> {
                             draftEntries.remove(entry);
+                            draftInsights.remove(entry.id);
                             draftGroups.clear();
                             for (int ruleIndex = 0; ruleIndex < draftGroupRules.length(); ruleIndex++) {
                                 JSONObject rule = draftGroupRules.optJSONObject(ruleIndex);
