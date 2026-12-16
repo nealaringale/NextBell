@@ -48,4 +48,23 @@ public class CustomTimetableImportParserTest {
         assertEquals("13:15", rows.get(0).start);
         assertEquals("14:00", rows.get(0).end);
     }
+    @Test public void preservesWeekRotationInCsvImports() {
+        String csv = "day,start,end,subject,teacher,room,group,type,recurrence\\n"
+                + "Monday,09:00,10:00,Mathematics,,,,CLASS,WEEK_A\\n"
+                + "Monday,09:00,10:00,Physics,,,,CLASS,WEEK_B\\n";
+        List<CustomTimetableImportParser.ParsedEntry> rows =
+                CustomTimetableImportParser.parse(csv);
+        assertEquals(2, rows.size());
+        assertEquals("WEEK_A", rows.get(0).recurrence);
+        assertEquals("WEEK_B", rows.get(1).recurrence);
+    }
+
+    @Test public void defaultsCsvRowsToWeeklyWhenRecurrenceIsMissing() {
+        List<CustomTimetableImportParser.ParsedEntry> rows =
+                CustomTimetableImportParser.parse(
+                        "day,start,end,subject\\nMonday,09:00,10:00,Maths");
+        assertEquals(1, rows.size());
+        assertEquals("WEEKLY", rows.get(0).recurrence);
+    }
+
 }
