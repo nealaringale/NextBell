@@ -45,12 +45,14 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         String collegeId = CollegeCatalog.normalize(
                 prefs.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET));
         String practicalGroup = prefs.getString("practical_group", "");
-        if (roll < 1) return;
+        if (roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) return;
+        ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
+                ? CustomTimetableStore.zone(prefs) : activeZone;
 
         NotificationScheduler.ensureLiveChannel(context);
 
-        LocalDate today = LocalDate.now(ZONE);
-        LocalTime now = LocalTime.now(ZONE);
+        LocalDate today = LocalDate.now(activeZone);
+        LocalTime now = LocalTime.now(activeZone);
 
         TimetableData.ClassItem current = null;
         TimetableData.ClassItem next = null;
@@ -118,7 +120,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
 
         if (current != null) {
             LocalTime end = LocalTime.parse(current.end);
-            countdownTargetMillis = today.atTime(end).atZone(ZONE).toInstant().toEpochMilli();
+            countdownTargetMillis = today.atTime(end).atZone(activeZone).toInstant().toEpochMilli();
 
             builder.setContentTitle("NextBell  ·  HAPPENING NOW")
                     .setContentText(current.subject
@@ -129,7 +131,7 @@ public class LiveStatusReceiver extends BroadcastReceiver {
         } else if (next != null) {
             LocalTime start = LocalTime.parse(next.start);
             countdownTargetMillis =
-                    nextDate.atTime(start).atZone(ZONE).toInstant().toEpochMilli();
+                    nextDate.atTime(start).atZone(activeZone).toInstant().toEpochMilli();
 
             String prefix = nextDate.equals(today) ? "Next class" : "Next class · " + dayShort(nextDate);
             builder.setContentTitle("NextBell  ·  " + prefix)
