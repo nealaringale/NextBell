@@ -658,49 +658,102 @@ public final class CustomTimetableActivity extends ComponentActivity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(8), dp(18), dp(4));
+
         Spinner day = spinner(Arrays.asList(CustomTimetableStore.DAYS));
+        List<String> kindValues = new ArrayList<>();
+        for (TimetableData.Kind kind : TimetableData.Kind.values()) kindValues.add(kind.name());
+        Spinner kind = spinner(kindValues);
+        List<String> recurrenceValues = Arrays.asList(
+                "WEEKLY", "FIRST_AND_THIRD_SATURDAY", "SECOND_AND_FOURTH_SATURDAY");
+        Spinner recurrence = spinner(recurrenceValues);
+
         EditText subject = field("Subject / activity");
+        EditText code = field("Course code (optional)");
         EditText start = field("Start time, e.g. 09:00");
         EditText end = field("End time, e.g. 10:00");
         EditText teacher = field("Teacher (optional)");
         EditText room = field("Room (optional)");
         EditText group = field("Group / batch (optional)");
+
         if (old != null) {
-            day.setSelection(Math.max(0, Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
-            subject.setText(old.subject); start.setText(old.start); end.setText(old.end);
-            teacher.setText(old.teacher); room.setText(old.room); group.setText(old.group);
-        } else { start.setText("09:00"); end.setText("10:00"); }
-        addTo(form, day); addTo(form, subject); addTo(form, start);
-        addTo(form, end); addTo(form, teacher); addTo(form, room); addTo(form, group);
+            day.setSelection(Math.max(0,
+                    Arrays.asList(CustomTimetableStore.DAYS).indexOf(old.day)));
+            kind.setSelection(Math.max(0, kindValues.indexOf(old.kind.name())));
+            recurrence.setSelection(Math.max(0, recurrenceValues.indexOf(old.recurrence)));
+            subject.setText(old.subject);
+            code.setText(old.code);
+            start.setText(old.start);
+            end.setText(old.end);
+            teacher.setText(old.teacher);
+            room.setText(old.room);
+            group.setText(old.group);
+        } else {
+            start.setText("09:00");
+            end.setText("10:00");
+            kind.setSelection(Math.max(0, kindValues.indexOf(TimetableData.Kind.CLASS.name())));
+            recurrence.setSelection(0);
+        }
+
+        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
+        addTo(form, day);
+        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
+        addTo(form, kind);
+        addTo(form, label("RECURRENCE", 10, 0xFF9DAABD, true));
+        addTo(form, recurrence);
+        addTo(form, subject);
+        addTo(form, code);
+        addTo(form, start);
+        addTo(form, end);
+        addTo(form, teacher);
+        addTo(form, room);
+        addTo(form, group);
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(old == null ? "Add class" : "Edit class")
-                .setView(form).setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", null).create();
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", null)
+                .create();
         dialog.setOnShowListener(ignored ->
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    TimetableData.Kind selectedKind;
+                    try {
+                        selectedKind = TimetableData.Kind.valueOf(kind.getSelectedItem().toString());
+                    } catch (Exception error) {
+                        selectedKind = TimetableData.Kind.CLASS;
+                    }
+                    String selectedRecurrence = recurrence.getSelectedItem() == null
+                            ? "WEEKLY" : recurrence.getSelectedItem().toString();
+
                     CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
                             old == null ? "" : old.id,
-                            day.getSelectedItem().toString(), start.getText().toString(),
-                            end.getText().toString(), subject.getText().toString(), "",
-                            teacher.getText().toString(), room.getText().toString(),
-                            group.getText().toString(), TimetableData.Kind.CLASS);
+                            day.getSelectedItem().toString(),
+                            start.getText().toString(),
+                            end.getText().toString(),
+                            subject.getText().toString(),
+                            code.getText().toString(),
+                            teacher.getText().toString(),
+                            room.getText().toString(),
+                            group.getText().toString(),
+                            selectedKind,
+                            selectedRecurrence
+                    );
                     String error = CustomTimetableStore.putEntry(preferences, entry);
-                    if (!error.isEmpty()) { Toast.makeText(this, error, Toast.LENGTH_LONG).show(); return; }
-                    // Keep the home-screen widget, live notification and class alarms in sync
-                    // whenever a saved custom timetable entry is added or edited.
-                    if (!entry.group.isEmpty()) {
-                        List<String> knownGroups = CustomTimetableStore.groups(preferences);
-                        addGroup(knownGroups, entry.group);
-                        CustomTimetableStore.setMetadata(preferences,
-                                CustomTimetableStore.institution(preferences),
-                                CustomTimetableStore.programme(preferences),
-                                CustomTimetableStore.term(preferences),
-                                CustomTimetableStore.zone(preferences).getId(),
-                                knownGroups);
+                    if (!error.isEmpty()) {
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        return;
                     }
-                    NotificationScheduler.scheduleUpcoming(this);
-                    NextClassWidgetProvider.refreshAll(this);
-                    LiveStatusReceiver.updateNow(this);
+
+                    List<String> knownGroups = CustomTimetableStore.groups(preferences);
+                    addGroup(knownGroups, entry.group);
+                    CustomTimetableStore.setMetadata(preferences,
+                            CustomTimetableStore.institution(preferences),
+                            CustomTimetableStore.programme(preferences),
+                            CustomTimetableStore.term(preferences),
+                            CustomTimetableStore.zone(preferences).getId(),
+                            knownGroups);
+
+                    refreshScheduleConsumers();
                     dialog.dismiss();
                     buildScreen();
                 }));
