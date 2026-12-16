@@ -89,7 +89,7 @@ public class MainActivity extends ComponentActivity {
             DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH);
     private final DateTimeFormatter clockFormatter =
             DateTimeFormatter.ofPattern("hh:mm:ss a", Locale.ENGLISH);
-    private final ZoneId zone = ZoneId.of("Asia/Kolkata");
+    private ZoneId zone = ZoneId.of("Asia/Kolkata");
 
     private SharedPreferences preferences;
     private FirebaseSyncManager firebaseSyncManager;
@@ -224,6 +224,9 @@ public class MainActivity extends ComponentActivity {
         });
 
         preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        zone = CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(
+                preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET)))
+                ? CustomTimetableStore.zone(preferences) : ZoneId.of("Asia/Kolkata");
         // Existing installations were Division B-only. Preserve their timetable.
         if (!preferences.contains(KEY_DIVISION)) {
             preferences.edit().putString(KEY_DIVISION, "B").apply();
@@ -294,6 +297,11 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (preferences != null) {
+            zone = CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(
+                    preferences.getString(KEY_COLLEGE_ID, CollegeCatalog.NMIET)))
+                    ? CustomTimetableStore.zone(preferences) : ZoneId.of("Asia/Kolkata");
+        }
         if (preferences != null && openedNotificationSettings && isNotificationGranted()) {
             openedNotificationSettings = false;
             NotificationScheduler.scheduleUpcoming(this);
@@ -6295,15 +6303,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private String todayName() {
-        DayOfWeek day = LocalDate.now(zone).getDayOfWeek();
-        switch (day) {
-            case MONDAY: return "Monday";
-            case TUESDAY: return "Tuesday";
-            case WEDNESDAY: return "Wednesday";
-            case THURSDAY: return "Thursday";
-            case FRIDAY: return "Friday";
-            default: return "";
-        }
+        return CollegeScheduleData.dayName(LocalDate.now(zone));
     }
 
     private String todayNameOrMonday() {
