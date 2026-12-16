@@ -1172,31 +1172,68 @@ public final class CustomTimetableActivity extends ComponentActivity {
                             selectedKind,
                             selectedRecurrence
                     );
-                    String error = CustomTimetableStore.putEntry(preferences, entry);
-                    if (!error.isEmpty()) {
-                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    boolean alternating = "WEEK_A".equals(entry.recurrence)
+                            || "WEEK_B".equals(entry.recurrence);
+                    if (alternating && CustomTimetableStore.rotationAnchorMonday(preferences).isEmpty()) {
+                        chooseStoredRotationAnchor(() -> saveManualEntry(entry, dialog));
                         return;
                     }
-
-                    List<String> knownGroups = CustomTimetableStore.groups(preferences);
-                    addGroup(knownGroups, entry.group);
-                    CustomTimetableStore.setMetadata(preferences,
-                            CustomTimetableStore.institution(preferences),
-                            CustomTimetableStore.programme(preferences),
-                            CustomTimetableStore.term(preferences),
-                            CustomTimetableStore.zone(preferences).getId(),
-                            knownGroups);
-
-                    refreshScheduleConsumers();
-                    dialog.dismiss();
-                    buildScreen();
+                    saveManualEntry(entry, dialog);
                 }));
         dialog.show();
+    }
+
+    private void saveManualEntry(
+            CustomTimetableStore.Entry entry, AlertDialog dialog) {
+        String error = CustomTimetableStore.putEntry(preferences, entry);
+        if (!error.isEmpty()) {
+            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        List<String> knownGroups = CustomTimetableStore.groups(preferences);
+        addGroup(knownGroups, entry.group);
+        CustomTimetableStore.setMetadata(preferences,
+                CustomTimetableStore.institution(preferences),
+                CustomTimetableStore.programme(preferences),
+                CustomTimetableStore.term(preferences),
+                CustomTimetableStore.zone(preferences).getId(),
+                knownGroups);
+
+        refreshScheduleConsumers();
+        dialog.dismiss();
+        buildScreen();
+    }
+
+    private void chooseStoredRotationAnchor(Runnable onChosen) {
+        java.time.LocalDate initial = java.time.LocalDate.now();
+        String savedAnchor = CustomTimetableStore.rotationAnchorMonday(preferences);
+        if (!savedAnchor.isEmpty()) {
+            try { initial = java.time.LocalDate.parse(savedAnchor); }
+            catch (Exception ignored) {}
+        }
+        DatePickerDialog picker = new DatePickerDialog(this,
+                (view, year, month, day) -> {
+                    java.time.LocalDate selected = java.time.LocalDate.of(year, month + 1, day);
+                    String monday = normalizeMonday(selected.toString());
+                    CustomTimetableStore.setRotationAnchorMonday(preferences, monday);
+                    if (onChosen != null) onChosen.run();
+                },
+                initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
+        picker.setTitle("Choose a date that belongs to Week A");
+        picker.show();
     }
 
     private void activateSavedTimetable() {
         if (!CustomTimetableStore.hasEntries(preferences)) {
             showStatus("There is no saved imported timetable to activate.");
+            return;
+        }
+        if (CustomTimetableStore.hasAlternatingWeekEntries(
+                CustomTimetableStore.entries(preferences))
+                && CustomTimetableStore.rotationAnchorMonday(preferences).isEmpty()) {
+            showStatus("Choose a known Week A date before activating this alternating timetable.");
+            chooseStoredRotationAnchor(this::activateSavedTimetable);
             return;
         }
         preferences.edit().putString("college_id", CollegeCatalog.CUSTOM).apply();
