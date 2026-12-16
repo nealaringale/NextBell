@@ -783,7 +783,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
             for (CustomTimetableImportParser.ParsedEntry item : parsed) {
                 CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
                         "", item.day, item.start, item.end, item.subject, "",
-                        item.teacher, item.room, item.group, parseKind(item.kind));
+                        item.teacher, item.room, item.group, parseKind(item.kind),
+                        item.recurrence);
                 if (CustomTimetableStore.validate(entry).isEmpty()
                         && !containsDuplicateEntry(entry)) {
                     draftEntries.add(entry);
