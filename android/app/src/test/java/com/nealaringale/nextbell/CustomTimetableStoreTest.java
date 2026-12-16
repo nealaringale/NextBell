@@ -63,4 +63,37 @@ public class CustomTimetableStoreTest {
         assertTrue(CustomTimetableStore.validate(valid).isEmpty());
         assertFalse(CustomTimetableStore.validate(invalid).isEmpty());
     }
+    @Test public void rejectsOverlappingSessionsForTheSameGroup() {
+        CustomTimetableStore.Entry first = new CustomTimetableStore.Entry(
+                "a", "Monday", "09:00", "10:00", "Programming", "", "", "", "F1",
+                TimetableData.Kind.PRACTICAL);
+        CustomTimetableStore.Entry second = new CustomTimetableStore.Entry(
+                "b", "Monday", "09:45", "10:45", "Physics", "", "", "", "F1",
+                TimetableData.Kind.PRACTICAL);
+        assertTrue(CustomTimetableStore.validateSchedule(
+                java.util.Arrays.asList(first, second)).contains("overlapping"));
+    }
+
+    @Test public void allowsParallelSessionsForDifferentGroups() {
+        CustomTimetableStore.Entry first = new CustomTimetableStore.Entry(
+                "a", "Monday", "09:00", "10:00", "Programming", "", "", "Lab 1", "F1",
+                TimetableData.Kind.PRACTICAL);
+        CustomTimetableStore.Entry second = new CustomTimetableStore.Entry(
+                "b", "Monday", "09:00", "10:00", "Physics", "", "", "Lab 2", "F2",
+                TimetableData.Kind.PRACTICAL);
+        assertTrue(CustomTimetableStore.validateSchedule(
+                java.util.Arrays.asList(first, second)).isEmpty());
+    }
+
+    @Test public void commonSessionCannotOverlapAGroupSpecificSession() {
+        CustomTimetableStore.Entry common = new CustomTimetableStore.Entry(
+                "a", "Tuesday", "09:00", "10:00", "Mathematics", "", "", "", "",
+                TimetableData.Kind.CLASS);
+        CustomTimetableStore.Entry group = new CustomTimetableStore.Entry(
+                "b", "Tuesday", "09:30", "10:30", "Programming Lab", "", "", "", "F1",
+                TimetableData.Kind.PRACTICAL);
+        assertFalse(CustomTimetableStore.validateSchedule(
+                java.util.Arrays.asList(common, group)).isEmpty());
+    }
+
 }
