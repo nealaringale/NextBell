@@ -4060,7 +4060,7 @@ public class MainActivity extends ComponentActivity {
         aiScanTitle.setTypeface(Typeface.DEFAULT_BOLD);
         aiScanCard.addView(aiScanTitle);
         TextView aiScanDescription = text(
-                "Import a PDF, photo or timetable file. Review and edit the detected classes, then activate the schedule for your week, reminders and widget.",
+                "Scan with the camera for automatic page correction and multipage capture, or import a PDF, photo, CSV or TXT. Review every detected class before activation.",
                 10, MUTED);
         aiScanDescription.setPadding(0, dp(5), 0, dp(11));
         aiScanCard.addView(aiScanDescription);
