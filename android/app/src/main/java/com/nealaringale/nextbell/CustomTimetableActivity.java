@@ -330,8 +330,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     android.R.layout.simple_spinner_item, options);
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             groupSpinner.setAdapter(adapter);
-            // Never reuse a prior student's selection for a newly imported timetable.
-            groupSpinner.setSelection(0);
+            // Preserve only the current draft's explicit selection when the review redraws.
+            int selectedIndex = 0;
+            for (int option = 0; option < options.size(); option++) {
+                if (options.get(option).equalsIgnoreCase(draftSelectedGroup)) {
+                    selectedIndex = option;
+                    break;
+                }
+            }
+            groupSpinner.setSelection(selectedIndex);
             addTo(review, groupSpinner);
         }
 
@@ -434,6 +441,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             draftInsights.clear();
             draftGroupRules = new JSONArray();
             draftSelectedGroup = "ALL";
+            draftRotationAnchorMonday = "";
             buildScreen();
         });
         addTo(review, discard);
@@ -778,6 +786,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             draftProgramme = CustomTimetableStore.programme(preferences);
             draftTerm = CustomTimetableStore.term(preferences);
             draftTimezone = CustomTimetableStore.zone(preferences).getId();
+            draftRotationAnchorMonday = "";
             draftSource = displayName(uri);
             scanSourceDescription = draftSource;
             scannedPageCount = 0;
