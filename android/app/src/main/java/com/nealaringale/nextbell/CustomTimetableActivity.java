@@ -510,8 +510,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 draftTerm, timezone, allGroups);
         CustomTimetableStore.setGroupRules(preferences, draftGroupRules);
         CustomTimetableStore.setSelectedGroup(preferences, draftSelectedGroup);
-        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM)
-                .remove("roll_number").remove("division").apply();
+        // Keep the existing student identity and profile intact. The custom timetable
+// replaces only the schedule source, not the user profile details.
+        preferences.edit().putString("college_id", CollegeCatalog.CUSTOM).apply();
         NotificationScheduler.scheduleUpcoming(this);
         NextClassWidgetProvider.refreshAll(this);
         LiveStatusReceiver.updateNow(this);
