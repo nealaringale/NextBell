@@ -17,10 +17,11 @@ public final class CustomTimetableImportParser {
     );
 
     public static final class ParsedEntry {
-        public final String day, start, end, subject, teacher, room, group, kind;
+        public final String day, start, end, subject, teacher, room, group, kind, recurrence;
 
         ParsedEntry(String day, String start, String end, String subject,
-                    String teacher, String room, String group, String kind) {
+                    String teacher, String room, String group, String kind,
+                    String recurrence) {
             this.day = day;
             this.start = CustomTimetableStore.normalizeTime(start);
             this.end = CustomTimetableStore.normalizeTime(end);
@@ -29,6 +30,7 @@ public final class CustomTimetableImportParser {
             this.room = clean(room);
             this.group = clean(group);
             this.kind = clean(kind);
+            this.recurrence = clean(recurrence).isEmpty() ? "WEEKLY" : clean(recurrence);
         }
     }
 
@@ -47,7 +49,7 @@ public final class CustomTimetableImportParser {
 
     private static void parseDelimited(String[] lines, List<ParsedEntry> result) {
         int day = 0, start = 1, end = 2, subject = 3;
-        int teacher = 4, room = 5, group = 6, kind = 7;
+        int teacher = 4, room = 5, group = 6, kind = 7, recurrence = 8;
         int firstDataRow = 0;
 
         if (lines.length > 0) {
@@ -78,6 +80,8 @@ public final class CustomTimetableImportParser {
                     else if (key.contains("room") || key.contains("venue")) room = i;
                     else if (key.contains("group") || key.contains("batch") || key.contains("division")) group = i;
                     else if (key.contains("type") || key.contains("kind")) kind = i;
+                    else if (key.contains("recurrence") || key.contains("frequency")
+                            || key.equals("weekpattern") || key.equals("week")) recurrence = i;
                 }
                 firstDataRow = 1;
             }
@@ -94,7 +98,8 @@ public final class CustomTimetableImportParser {
             String course = cell(cells, subject);
             if (normalizedDay.isEmpty() || course.isEmpty() || !validRange(from, until)) continue;
             result.add(new ParsedEntry(normalizedDay, from, until, course,
-                    cell(cells, teacher), cell(cells, room), cell(cells, group), cell(cells, kind)));
+                    cell(cells, teacher), cell(cells, room), cell(cells, group),
+                    cell(cells, kind), cell(cells, recurrence)));
         }
     }
 
@@ -110,7 +115,7 @@ public final class CustomTimetableImportParser {
                     match.group(2), match.group(3), course,
                     parts.length > 1 ? parts[1] : "",
                     parts.length > 2 ? parts[2] : "",
-                    parts.length > 3 ? parts[3] : "", ""));
+                    parts.length > 3 ? parts[3] : "", "", "WEEKLY"));
         }
     }
 
