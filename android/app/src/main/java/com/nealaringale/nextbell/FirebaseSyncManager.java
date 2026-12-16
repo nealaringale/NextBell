@@ -358,6 +358,9 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         if ("name".equals(key) || "roll_number".equals(key)
                 || "division".equals(key) || "college_id".equals(key)) {
             writeSingleton("profile", localProfile());
+        } else if (CustomTimetableStore.PREF_KEY.equals(key)
+                || CustomTimetableStore.GROUP_KEY.equals(key)) {
+            writeSingleton("settings", localSettings());
         } else if ("theme".equals(key) || "attendance_target_percent".equals(key)
                 || "expense_daily_limit".equals(key)
                 || "expense_weekly_allowance".equals(key)
@@ -504,6 +507,17 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 editor.putBoolean("expense_alert_enabled",
                         settings.optBoolean("dailyAlertsEnabled", true));
             }
+            if (settings.has("customTimetable")) {
+                String customJson = settings.optString("customTimetable", "{}");
+                try {
+                    new JSONObject(customJson);
+                    editor.putString(CustomTimetableStore.PREF_KEY, customJson);
+                } catch (Exception ignored) { }
+            }
+            if (settings.has("customTimetableGroup")) {
+                editor.putString(CustomTimetableStore.GROUP_KEY,
+                        settings.optString("customTimetableGroup", "ALL"));
+            }
             JSONObject budgets = settings.optJSONObject("monthlyBudgets");
             if (budgets != null) {
                 Iterator<String> budgetKeys = budgets.keys();
@@ -529,6 +543,8 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             extras.remove("attendanceTarget");
             extras.remove("dailyLimitPaise");
             extras.remove("weeklyAllowancePaise");
+            extras.remove("customTimetable");
+            extras.remove("customTimetableGroup");
             editor.putString("firebase_settings_extras_v1", extras.toString());
             editor.commit();
         } finally {
@@ -568,6 +584,8 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
             value.put("weeklyAllowancePaise", preferences.getLong("expense_weekly_allowance", 0L));
             value.put("dailyAlertThresholdPaise", preferences.getLong("expense_alert_threshold", 5000L));
             value.put("dailyAlertsEnabled", preferences.getBoolean("expense_alert_enabled", true));
+            value.put("customTimetable", preferences.getString(CustomTimetableStore.PREF_KEY, "{}"));
+            value.put("customTimetableGroup", preferences.getString(CustomTimetableStore.GROUP_KEY, "ALL"));
 
             JSONObject monthlyBudgets = new JSONObject();
             for (Map.Entry<String, ?> entry : preferences.getAll().entrySet()) {
