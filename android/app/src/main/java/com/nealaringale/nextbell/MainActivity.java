@@ -4052,7 +4052,7 @@ public class MainActivity extends ComponentActivity {
         aiScanTitle.setTypeface(Typeface.DEFAULT_BOLD);
         aiScanCard.addView(aiScanTitle);
         TextView aiScanDescription = text(
-                "Upload the original timetable PDF or a clear photo. Gemini reads the table and prepares a structured preview.",
+                "Import a PDF, photo or timetable file. Review and edit the detected classes, then activate the schedule for your week, reminders and widget.",
                 10, MUTED);
         aiScanDescription.setPadding(0, dp(5), 0, dp(11));
         aiScanCard.addView(aiScanDescription);
@@ -4060,7 +4060,7 @@ public class MainActivity extends ComponentActivity {
         aiScanCard.addView(aiScanButton, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
         aiScanButton.setOnClickListener(v -> {
             tap(v);
-            startActivity(new Intent(this, GeminiTimetableScanActivity.class));
+            startActivity(new Intent(this, CustomTimetableActivity.class));
         });
         page.addView(aiScanCard, sectionParams(0, 20));
 
