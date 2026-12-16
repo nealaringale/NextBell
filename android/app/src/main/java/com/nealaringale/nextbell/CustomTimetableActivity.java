@@ -1097,13 +1097,24 @@ public final class CustomTimetableActivity extends ComponentActivity {
     }
 
     private TextView action(String value, boolean primary) {
-        TextView view = label(value, 13, primary ? ACCENT_TEXT : TEXT, true);
+        TextView view = label(value, 12, primary ? ACCENT_TEXT : TEXT, true);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(14), dp(13), dp(14), dp(13));
-        view.setBackgroundColor(primary ? ACCENT : CARD_ALT);
+        view.setLetterSpacing(0.04f);
+        view.setPadding(dp(14), dp(14), dp(14), dp(14));
+        view.setBackground(roundBackground(primary ? ACCENT : CARD_ALT,
+                primary ? ACCENT : BORDER, 15));
         view.setClickable(true);
         view.setFocusable(true);
+        view.setElevation(dp(primary ? 2 : 0));
         return view;
+    }
+
+    private GradientDrawable roundBackground(int fill, int stroke, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) drawable.setStroke(dp(1), stroke);
+        return drawable;
     }
 
     private void section(String value) {
@@ -1115,8 +1126,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(14), dp(13), dp(14), dp(13));
-        view.setBackgroundColor(CARD);
+        view.setPadding(dp(16), dp(15), dp(16), dp(15));
+        view.setBackground(roundBackground(CARD, BORDER, 20));
+        view.setElevation(dp(2));
         return view;
     }
 
