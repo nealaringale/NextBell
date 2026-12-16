@@ -65,7 +65,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private int ACCENT, ACCENT_BG, ACCENT_TEXT, BORDER, WARNING, DANGER;
 
     private static final int[][] TIMETABLE_THEMES = {
-            {0xFF080B11, 0xFF11161F, 0xFF1A222E, 0xFF374456, 0xFFF5F8FC, 0xFF9DAABD, 0xFF8BF0BE, 0xFF184234, 0xFF70D2E6},
+            {0xFF080B11, 0xFF11161F, 0xFF1A222E, 0xFF374456, TEXT, MUTED, ACCENT, 0xFF184234, 0xFF70D2E6},
             {0xFF080F1C, 0xFF101B2E, 0xFF192942, 0xFF314665, 0xFFF2F7FF, 0xFF9FB1CC, 0xFF7ECDFF, 0xFF173B5F, 0xFFA9A8FF},
             {0xFF180F17, 0xFF231722, 0xFF32212F, 0xFF4E3649, 0xFFFCF4F9, 0xFFBCA0B5, 0xFFF297C2, 0xFF4F2B42, 0xFFF8C287},
             {0xFF0A1310, 0xFF14201B, 0xFF1E2F27, 0xFF364D41, 0xFFF2F8F3, 0xFFA3B8AB, 0xFF8EDCAE, 0xFF1E4634, 0xFFAFD3C1},
@@ -137,9 +137,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
         ACCENT_BG = palette[7];
         SUBTLE = blend(MUTED, BACKGROUND, 0.36f);
         boolean light = appliedThemeIndex == 5;
-        ACCENT_TEXT = light ? Color.WHITE : 0xFF09131E;
-        WARNING = light ? 0xFF9A5B0B : 0xFFFFC47A;
-        DANGER = light ? 0xFFB23A43 : 0xFFFF9B91;
+        ACCENT_TEXT = light ? Color.WHITE : ACCENT_TEXT;
+        WARNING = light ? 0xFF9A5B0B : WARNING;
+        DANGER = light ? 0xFFB23A43 : DANGER;
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -160,56 +160,67 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF0B111B);
+        scroll.setBackgroundColor(BACKGROUND);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(18), dp(20), dp(28));
         scroll.addView(content);
         setContentView(scroll);
 
-        TextView back = label("‹  Back", 13, 0xFFADB9C9, true);
+        TextView back = label("‹  Back", 13, MUTED, true);
         back.setPadding(0, dp(8), 0, dp(8));
         back.setOnClickListener(v -> finish());
         content.addView(back);
 
-        TextView title = label("Your timetable.", 29, 0xFFF5F8FC, true);
+        TextView title = label("Build your timetable.", 28, TEXT, true);
         title.setPadding(0, dp(12), 0, dp(4));
         content.addView(title);
         TextView subtitle = label(
-                "One upload. NextBell reads the timetable, connects the course legend, finds the class times and prepares your week.",
-                12, 0xFF9DAABD, false);
+                "Scan or import your timetable. NextBell reads the layout, checks the classes and builds a schedule you can correct before activating.",
+                12, MUTED, false);
         subtitle.setPadding(0, 0, 0, dp(18));
         content.addView(subtitle);
 
         LinearLayout uploadCard = card();
-        TextView eyebrow = label("AI TIMETABLE IMPORT", 10, 0xFF8BF0BE, true);
+        TextView eyebrow = label("AI TIMETABLE IMPORT", 10, ACCENT, true);
         addTo(uploadCard, eyebrow);
         TextView explanation = label(
                 "Upload the original PDF or a clear photo. You don't need to enter your college, semester, subjects or timings manually.",
-                12, 0xFFD2DCE8, false);
+                12, TEXT, false);
         explanation.setPadding(0, dp(7), 0, dp(12));
         addTo(uploadCard, explanation);
-        TextView upload = action("Choose timetable  ↑", true);
-        upload.setOnClickListener(v -> pickFile());
-        addTo(uploadCard, upload);
+        scanButton = action("SCAN WITH CAMERA", true);
+        scanButton.setOnClickListener(v -> startDocumentScanner());
+        addTo(uploadCard, scanButton);
+
+        pickButton = action("CHOOSE PDF, PHOTO OR CSV", false);
+        pickButton.setOnClickListener(v -> pickFile());
+        addTo(uploadCard, pickButton);
+
+        TextView scanTip = label(
+                "Auto crop · perspective correction · multipage scan · OCR + Gemini",
+                9, MUTED, false);
+        scanTip.setPadding(0, dp(5), 0, dp(7));
+        addTo(uploadCard, scanTip);
+
         progress = new ProgressBar(this);
         progress.setIndeterminate(true);
         progress.setVisibility(View.GONE);
         addTo(uploadCard, progress);
-        importStatus = label("", 11, 0xFF9DAABD, false);
+        importStatus = label("", 11, MUTED, false);
         importStatus.setPadding(0, dp(6), 0, 0);
         addTo(uploadCard, importStatus);
         content.addView(uploadCard, sectionParams(0, 12));
 
-        TextView formats = label("PDF  ·  JPG  ·  PNG  ·  WEBP  ·  CSV  ·  TXT", 9,
-                0xFF77879A, true);
+        TextView formats = label("PDF  ·  JPG  ·  PNG  ·  WEBP  ·  CSV  ·  TXT  ·  TSV", 9,
+                SUBTLE, true);
         formats.setPadding(dp(3), 0, 0, dp(15));
         content.addView(formats);
 
         if (!draftEntries.isEmpty()) renderReview();
         else renderActiveTimetable();
 
-        TextView manual = label("+ Add a class manually", 11, 0xFF9DAABD, true);
+        TextView manual = label("+ Add a class manually", 11, MUTED, true);
         manual.setGravity(Gravity.CENTER);
         manual.setPadding(0, dp(17), 0, dp(14));
         manual.setOnClickListener(v -> {
@@ -223,7 +234,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         section("REVIEW YOUR NEW TIMETABLE");
         LinearLayout review = card();
         TextView count = label(draftEntries.size() + " class slots detected", 18,
-                0xFFF5F8FC, true);
+                TEXT, true);
         addTo(review, count);
 
         int dayCount = countDays(draftEntries);
@@ -231,19 +242,19 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 safe(draftInstitution, "College not identified")
                         + "  ·  " + dayCount + " days"
                         + (draftTerm.isEmpty() ? "" : "  ·  " + draftTerm),
-                10, 0xFF9DAABD, false);
+                10, MUTED, false);
         meta.setPadding(0, dp(5), 0, dp(10));
         addTo(review, meta);
 
         if (draftGroupRules.length() > 0) {
-            TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, 0xFF8BF0BE, true);
+            TextView identifierTitle = label("YOUR ROLL NUMBER / PRN", 10, ACCENT, true);
             identifierTitle.setPadding(0, dp(8), 0, dp(4));
             addTo(review, identifierTitle);
             identifierInput = field("Enter your roll number or PRN");
             addTo(review, identifierInput);
             groupMatchStatus = label(
                     "NextBell will match this with the ranges printed in your timetable.",
-                    10, 0xFF9DAABD, false);
+                    10, MUTED, false);
             groupMatchStatus.setPadding(0, dp(3), 0, dp(6));
             addTo(review, groupMatchStatus);
             identifierInput.addTextChangedListener(new TextWatcher() {
@@ -258,7 +269,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         if (!draftGroups.isEmpty()) {
             TextView groupTitle = label(
                     draftGroupRules.length() > 0 ? "OR CHOOSE YOUR GROUP MANUALLY" : "WHICH GROUP ARE YOU IN?",
-                    10, 0xFF8BF0BE, true);
+                    10, ACCENT, true);
             groupTitle.setPadding(0, dp(8), 0, dp(4));
             addTo(review, groupTitle);
             groupSpinner = new Spinner(this);
@@ -274,7 +285,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             addTo(review, groupSpinner);
         }
 
-        TextView listTitle = label("CLASSES FOUND", 10, 0xFF8BF0BE, true);
+        TextView listTitle = label("CLASSES FOUND", 10, ACCENT, true);
         listTitle.setPadding(0, dp(13), 0, dp(6));
         addTo(review, listTitle);
         for (String day : CustomTimetableStore.DAYS) {
@@ -284,7 +295,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
             }
             if (dayEntries.isEmpty()) continue;
             TextView dayTitle = label(day.toUpperCase(Locale.ENGLISH), 9,
-                    0xFF8BF0BE, true);
+                    ACCENT, true);
             dayTitle.setPadding(0, dp(8), 0, dp(3));
             addTo(review, dayTitle);
             for (CustomTimetableStore.Entry entry : dayEntries) {
@@ -297,16 +308,16 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 }
                 LinearLayout entryRow = new LinearLayout(this);
                 entryRow.setGravity(Gravity.CENTER_VERTICAL);
-                TextView row = label(line, 10, 0xFFD2DCE8, false);
+                TextView row = label(line, 10, TEXT, false);
                 row.setPadding(dp(2), dp(5), dp(4), dp(5));
                 entryRow.addView(row, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView edit = label("EDIT", 9, 0xFF8BF0BE, true);
+                TextView edit = label("EDIT", 9, ACCENT, true);
                 edit.setGravity(Gravity.CENTER);
                 edit.setPadding(dp(8), dp(7), dp(4), dp(7));
                 edit.setOnClickListener(v -> showDraftEntryDialog(draftEntries.indexOf(entry)));
                 entryRow.addView(edit);
 
-                TextView remove = label("REMOVE", 9, 0xFFFF9B91, true);
+                TextView remove = label("REMOVE", 9, DANGER, true);
                 remove.setGravity(Gravity.CENTER);
                 remove.setPadding(dp(8), dp(7), dp(2), dp(7));
                 remove.setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -335,7 +346,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
         TextView info = label(
                 "Check the classes and group before activating. Unknown rooms or teachers stay blank instead of being guessed.",
-                10, 0xFF9DAABD, false);
+                10, MUTED, false);
         info.setPadding(0, dp(12), 0, dp(10));
         addTo(review, info);
 
@@ -343,7 +354,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         activate.setOnClickListener(v -> activateDraft());
         addTo(review, activate);
         TextView discard = label("Discard and upload another file", 10,
-                0xFF9DAABD, true);
+                MUTED, true);
         discard.setGravity(Gravity.CENTER);
         discard.setPadding(0, dp(12), 0, dp(4));
         discard.setOnClickListener(v -> {
@@ -361,7 +372,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         List<CustomTimetableStore.Entry> entries = CustomTimetableStore.entries(preferences);
         if (entries.isEmpty()) {
             TextView hint = label("Your weekly schedule will appear here after the first import.",
-                    10, 0xFF718196, false);
+                    10, SUBTLE, false);
             content.addView(hint);
             return;
         }
@@ -371,9 +382,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
         section(active ? "ACTIVE IMPORTED TIMETABLE" : "SAVED IMPORTED TIMETABLE");
         LinearLayout current = card();
         addTo(current, label(CustomTimetableStore.institution(preferences), 16,
-                0xFFF5F8FC, true));
+                TEXT, true));
         addTo(current, label(entries.size() + " saved class slots  ·  "
-                + CustomTimetableStore.groupLabel(preferences), 10, 0xFF9DAABD, false));
+                + CustomTimetableStore.groupLabel(preferences), 10, MUTED, false));
 
         if (active) {
             TextView restore = action("USE MY COLLEGE TIMETABLE", false);
@@ -396,17 +407,17 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 if (!day.equals(entry.day)) continue;
                 LinearLayout row = card();
                 addTo(row, label(entry.start + "–" + entry.end + "   " + entry.subject,
-                        12, 0xFFF5F8FC, true));
+                        12, TEXT, true));
                 String details = detail(entry);
-                if (!details.isEmpty()) addTo(row, label(details, 9, 0xFF9DAABD, false));
+                if (!details.isEmpty()) addTo(row, label(details, 9, MUTED, false));
                 LinearLayout actions = new LinearLayout(this);
                 actions.setOrientation(LinearLayout.HORIZONTAL);
                 actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-                TextView edit = label("EDIT", 9, 0xFF8BF0BE, true);
+                TextView edit = label("EDIT", 9, ACCENT, true);
                 edit.setPadding(dp(8), dp(7), dp(8), dp(7));
                 edit.setOnClickListener(v -> showManualEntry(entry));
                 actions.addView(edit);
-                TextView remove = label("DELETE", 9, 0xFFFF9B91, true);
+                TextView remove = label("DELETE", 9, DANGER, true);
                 remove.setPadding(dp(8), dp(7), 0, dp(7));
                 remove.setOnClickListener(v -> new AlertDialog.Builder(this)
                         .setTitle("Delete this timetable class?")
@@ -628,7 +639,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 groupMatchStatus.setText(identifier == null || identifier.trim().isEmpty()
                         ? "Enter your roll number or PRN to detect your group."
                         : "No printed range matched. You can select your group manually below.");
-                groupMatchStatus.setTextColor(0xFFFFC47A);
+                groupMatchStatus.setTextColor(WARNING);
             }
             return;
         }
@@ -644,7 +655,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftSelectedGroup = matched;
         if (groupMatchStatus != null) {
             groupMatchStatus.setText("Matched automatically: " + matched);
-            groupMatchStatus.setTextColor(0xFF8BF0BE);
+            groupMatchStatus.setTextColor(ACCENT);
         }
     }
 
@@ -764,11 +775,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
             recurrence.setSelection(0);
         }
 
-        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
+        addTo(form, label("DAY", 10, MUTED, true));
         addTo(form, day);
-        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
+        addTo(form, label("CLASS TYPE", 10, MUTED, true));
         addTo(form, kind);
-        addTo(form, label("RECURRENCE", 10, 0xFF9DAABD, true));
+        addTo(form, label("RECURRENCE", 10, MUTED, true));
         addTo(form, recurrence);
         addTo(form, subject);
         addTo(form, code);
@@ -889,11 +900,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
             recurrence.setSelection(0);
         }
 
-        addTo(form, label("DAY", 10, 0xFF9DAABD, true));
+        addTo(form, label("DAY", 10, MUTED, true));
         addTo(form, day);
-        addTo(form, label("CLASS TYPE", 10, 0xFF9DAABD, true));
+        addTo(form, label("CLASS TYPE", 10, MUTED, true));
         addTo(form, kind);
-        addTo(form, label("RECURRENCE", 10, 0xFF9DAABD, true));
+        addTo(form, label("RECURRENCE", 10, MUTED, true));
         addTo(form, recurrence);
         addTo(form, subject);
         addTo(form, code);
@@ -1001,7 +1012,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void showStatus(String message) {
         if (importStatus != null) {
             importStatus.setText(message);
-            importStatus.setTextColor(0xFFFFC47A);
+            importStatus.setTextColor(WARNING);
         } else {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         }
@@ -1086,17 +1097,17 @@ public final class CustomTimetableActivity extends ComponentActivity {
     }
 
     private TextView action(String value, boolean primary) {
-        TextView view = label(value, 13, primary ? 0xFF09131E : 0xFFF5F8FC, true);
+        TextView view = label(value, 13, primary ? ACCENT_TEXT : TEXT, true);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(14), dp(13), dp(14), dp(13));
-        view.setBackgroundColor(primary ? 0xFF8BF0BE : 0xFF1A2635);
+        view.setBackgroundColor(primary ? ACCENT : CARD_ALT);
         view.setClickable(true);
         view.setFocusable(true);
         return view;
     }
 
     private void section(String value) {
-        TextView heading = label(value, 10, 0xFF8BF0BE, true);
+        TextView heading = label(value, 10, ACCENT, true);
         heading.setPadding(0, dp(17), 0, dp(8));
         content.addView(heading);
     }
@@ -1105,7 +1116,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
         view.setPadding(dp(14), dp(13), dp(14), dp(13));
-        view.setBackgroundColor(0xFF111A27);
+        view.setBackgroundColor(CARD);
         return view;
     }
 
