@@ -360,6 +360,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         discard.setOnClickListener(v -> {
             draftEntries.clear();
             draftGroups.clear();
+            draftInsights.clear();
             draftGroupRules = new JSONArray();
             draftSelectedGroup = "ALL";
             buildScreen();
@@ -595,6 +596,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void buildDraft(JSONObject result) {
         draftEntries.clear();
         draftGroups.clear();
+        draftInsights.clear();
         draftSelectedGroup = "ALL";
         draftGroupRules = result.optJSONArray("groupRules") == null
                 ? new JSONArray() : result.optJSONArray("groupRules");
@@ -602,7 +604,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftProgramme = result.optString("programme", "");
         draftTerm = result.optString("term", "");
         draftTimezone = result.optString("timezone", "");
-        draftSource = result.optString("source", "");
+        draftSource = scanSourceDescription.isEmpty()
+                ? result.optString("source", "") : scanSourceDescription;
 
         JSONArray groups = result.optJSONArray("groups");
         if (groups != null) for (int i = 0; i < groups.length(); i++) {
@@ -638,6 +641,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     && !containsDuplicateEntry(entry)) {
                 draftEntries.add(entry);
                 addGroup(draftGroups, entry.group);
+                draftInsights.put(entry.id, new ScanInsight(
+                        row.optString("confidence", "MEDIUM"),
+                        row.optString("notes", "")));
             }
         }
         draftEntries.sort((a, b) -> {
@@ -691,12 +697,17 @@ public final class CustomTimetableActivity extends ComponentActivity {
                         && !containsDuplicateEntry(entry)) {
                     draftEntries.add(entry);
                     addGroup(draftGroups, entry.group);
+                    draftInsights.put(entry.id, new ScanInsight(
+                            "MEDIUM", "Parsed from CSV/TXT. Check the source row."));
                 }
             }
             draftInstitution = CustomTimetableStore.institution(preferences);
             draftProgramme = CustomTimetableStore.programme(preferences);
             draftTerm = CustomTimetableStore.term(preferences);
             draftTimezone = CustomTimetableStore.zone(preferences).getId();
+            draftSource = displayName(uri);
+            scanSourceDescription = draftSource;
+            scannedPageCount = 0;
             if (draftEntries.isEmpty()) {
                 showStatus("This CSV/TXT doesn't contain rows with day, start, end and subject columns.");
                 return;
