@@ -47,6 +47,8 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         String collegeId = CollegeCatalog.normalize(
                 preferences.getString("college_id", CollegeCatalog.NMIET));
         String practicalGroup = preferences.getString("practical_group", "");
+        ZoneId activeZone = CollegeCatalog.CUSTOM.equals(collegeId)
+                ? CustomTimetableStore.zone(preferences) : activeZone;
         String name = preferences.getString("name", "").trim();
 
         Intent open = new Intent(context, MainActivity.class)
@@ -55,7 +57,7 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         views.setOnClickPendingIntent(R.id.widget_next_class_root, launch);
 
-        if (roll < 1 || name.isEmpty()) {
+        if ((roll < 1 && !CollegeCatalog.CUSTOM.equals(collegeId)) || name.isEmpty()) {
             views.setTextViewText(R.id.widget_eyebrow, "NEXTBELL · STUDENT DAY");
             views.setTextViewText(R.id.widget_subject, "Set up your timetable");
             views.setTextViewText(R.id.widget_meta, "Tap to add your student profile");
@@ -67,8 +69,8 @@ public final class NextClassWidgetProvider extends AppWidgetProvider {
         TimetableData.ClassItem current = null;
         TimetableData.ClassItem next = null;
         LocalDate nextDate = null;
-        LocalDate today = LocalDate.now(ZONE);
-        LocalTime now = LocalTime.now(ZONE);
+        LocalDate today = LocalDate.now(activeZone);
+        LocalTime now = LocalTime.now(activeZone);
         for (int offset = 0; offset < 15 && next == null; offset++) {
             LocalDate date = today.plusDays(offset);
             String day = date.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
