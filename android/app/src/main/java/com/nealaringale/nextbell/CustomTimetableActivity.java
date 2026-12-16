@@ -450,6 +450,66 @@ public final class CustomTimetableActivity extends ComponentActivity {
         }
     }
 
+    private void startDocumentScanner() {
+        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(true)
+                .setPageLimit(8)
+                .setResultFormats(
+                        GmsDocumentScannerOptions.RESULT_FORMAT_PDF,
+                        GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                .build();
+
+        GmsDocumentScanner scanner = GmsDocumentScanning.getClient(options);
+        setLoading(true, "Opening the document scanner…");
+        scanner.getStartScanIntent(this)
+                .addOnSuccessListener(intentSender -> {
+                    setLoading(false, "Capture each timetable page, then check the crop.");
+                    documentScannerLauncher.launch(
+                            new IntentSenderRequest.Builder(intentSender).build());
+                })
+                .addOnFailureListener(error -> {
+                    setLoading(false, "");
+                    showStatus("The scanner could not start on this device. You can still import the original PDF or photo.");
+                    Toast.makeText(this, "Document scanner unavailable: "
+                            + error.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
+                });
+    }
+
+    private void handleDocumentScanResult(int resultCode, Intent data) {
+        setLoading(false, "");
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            showStatus("Camera scan cancelled. Your active timetable is unchanged.");
+            return;
+        }
+
+        GmsDocumentScanningResult scanResult =
+                GmsDocumentScanningResult.fromActivityResultIntent(data);
+        if (scanResult == null || scanResult.getPdf() == null
+                || scanResult.getPdf().getUri() == null) {
+            showStatus("The scanner did not return a readable PDF. Try again or choose the original file.");
+            return;
+        }
+
+        GmsDocumentScanningResult.Pdf pdf = scanResult.getPdf();
+        List<Uri> pageUris = new ArrayList<>();
+        List<GmsDocumentScanningResult.Page> pages = scanResult.getPages();
+        if (pages != null) {
+            for (GmsDocumentScanningResult.Page page : pages) {
+                if (page != null && page.getImageUri() != null) {
+                    pageUris.add(page.getImageUri());
+                }
+            }
+        }
+
+        int pageCount = pdf.getPageCount() > 0 ? pdf.getPageCount() : pageUris.size();
+        pageCount = Math.max(1, pageCount);
+        String summary = "Camera scan · " + pageCount
+                + (pageCount == 1 ? " page" : " pages")
+                + " · corrected and cleaned";
+        importWithAi(pdf.getUri(), "application/pdf", pageUris, summary, pageCount);
+    }
+
     private void pickFile() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -491,25 +551,44 @@ public final class CustomTimetableActivity extends ComponentActivity {
     }
 
     private void importWithAi(Uri uri, String mime) {
-        setLoading(true, "Reading the table, connecting its legend and rebuilding your week…");
-        TimetableAiExtractor.extract(this, uri, mime, new TimetableAiExtractor.Callback() {
-            @Override public void onSuccess(JSONObject result) {
-                setLoading(false, "");
-                try {
-                    buildDraft(result);
-                    if (draftEntries.isEmpty()) {
-                        showStatus("No complete classes were found. Try the original PDF or a sharper image.");
-                        return;
+        List<Uri> ocrPages = mime != null && mime.startsWith("image/")
+                ? Collections.singletonList(uri) : Collections.emptyList();
+        importWithAi(uri, mime, ocrPages, displayName(uri), ocrPages.size());
+    }
+
+    private void importWithAi(Uri uri, String mime, List<Uri> ocrPages,
+                              String sourceSummary, int pageCount) {
+        scanSourceDescription = sourceSummary == null ? "Imported timetable" : sourceSummary;
+        scannedPageCount = Math.max(0, pageCount);
+        setLoading(true, "Checking page text and table positions on this device…");
+
+        // ML Kit reads text and approximate cell positions locally. Gemini still receives
+        // the original full PDF/image and must visually verify every OCR hint.
+        TimetableOcrPreflight.extract(this, ocrPages, (ocrHints, pagesRead) -> {
+            String ocrStatus = pagesRead > 0
+                    ? pagesRead + " page(s) pre-read on device. Gemini is checking the original layout…"
+                    : "Reading the original timetable and reconstructing its grid with Gemini…";
+            setLoading(true, ocrStatus);
+            TimetableAiExtractor.extract(this, uri, mime, ocrHints,
+                    new TimetableAiExtractor.Callback() {
+                @Override public void onSuccess(JSONObject result) {
+                    setLoading(false, "");
+                    try {
+                        buildDraft(result);
+                        if (draftEntries.isEmpty()) {
+                            showStatus("No complete classes were found. Try the original PDF or a sharper scan.");
+                            return;
+                        }
+                        buildScreen();
+                    } catch (Exception error) {
+                        showStatus("I couldn't validate the timetable. Try a clearer image or PDF.");
                     }
-                    buildScreen();
-                } catch (Exception error) {
-                    showStatus("I couldn't validate the timetable. Try a clearer image or PDF.");
                 }
-            }
-            @Override public void onError(String message) {
-                setLoading(false, "");
-                showStatus(message);
-            }
+                @Override public void onError(String message) {
+                    setLoading(false, "");
+                    showStatus(message);
+                }
+            });
         });
     }
 
