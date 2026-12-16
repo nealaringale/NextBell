@@ -735,6 +735,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     CustomTimetableImportParser.parse(new String(output.toByteArray(), StandardCharsets.UTF_8));
             draftEntries.clear();
             draftGroups.clear();
+            draftInsights.clear();
             draftGroupRules = new JSONArray();
             for (CustomTimetableImportParser.ParsedEntry item : parsed) {
                 CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
@@ -861,6 +862,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         LiveStatusReceiver.updateNow(this);
         draftEntries.clear();
         draftGroups.clear();
+        draftInsights.clear();
         draftGroupRules = new JSONArray();
         draftSelectedGroup = "ALL";
         Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
@@ -991,6 +993,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
                         Toast.makeText(this, scheduleError, Toast.LENGTH_LONG).show();
                         return;
                     }
+                    draftInsights.put(edited.id,
+                            new ScanInsight("HIGH", "Edited and reviewed manually."));
                     dialog.dismiss();
                     buildScreen();
                 }));
