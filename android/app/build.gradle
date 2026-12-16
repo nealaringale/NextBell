@@ -105,6 +105,11 @@ dependencies {
     // Gemini document and image understanding through Firebase AI Logic.
     implementation "com.google.firebase:firebase-ai"
 
+    // Polished on-device multi-page capture with perspective correction and cleanup.
+    implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"
+    // Secondary OCR pass supplies text and cell-position hints to Gemini.
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.2"
+
     // Protect AI requests against unauthorized clients.
     implementation "com.google.firebase:firebase-appcheck-debug"
     implementation "com.google.firebase:firebase-appcheck-playintegrity"
