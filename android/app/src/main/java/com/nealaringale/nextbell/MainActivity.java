@@ -1891,7 +1891,6 @@ public class MainActivity extends ComponentActivity {
         });
         toolsCard.addView(recurringRow, moneyControlRowParams(true));
 
-        page.addView(toolsCard, sectionParams(0, 14));
 
         LinearLayout summary = cardColumn();
         summary.setPadding(dp(18), dp(17), dp(18), dp(17));
@@ -1992,6 +1991,9 @@ public class MainActivity extends ComponentActivity {
         insightsCard.addView(row2);
 
         page.addView(insightsCard, sectionParams(0, 20));
+
+        // Keep the monthly spend and insights visible before the secondary budget controls.
+        page.addView(toolsCard, sectionParams(0, 14));
 
         page.addView(sectionLabel("BREAKDOWN"), sectionParams(0, 8));
 
