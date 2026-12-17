@@ -1,6 +1,11 @@
 package com.nealaringale.nextbell;
 
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -21,55 +26,143 @@ import java.util.Locale;
 /** Standalone Gemini scan and review screen. It never changes the active timetable. */
 public final class GeminiTimetableScanActivity extends ComponentActivity {
     private static final int REQUEST_PICK_TIMETABLE = 7412;
-    private static final int BACKGROUND = 0xFF0B111B;
-    private static final int CARD = 0xFF141E2B;
-    private static final int TEXT = 0xFFF4F7FB;
-    private static final int MUTED = 0xFF9BAABD;
-    private static final int ACCENT = 0xFF8BF0BE;
-    private static final int WARNING = 0xFFFFC47A;
+    private int BACKGROUND, CARD, CARD_ALT, BORDER, TEXT, MUTED, ACCENT, ACCENT_BG, WARNING;
 
     private TextView status;
     private TextView result;
     private ProgressBar progress;
     private TextView scanButton;
+    private int themeIndex;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        themeIndex = Math.max(0, Math.min(7,
+                getSharedPreferences("nextbell_profile", MODE_PRIVATE).getInt("theme", 0)));
+        applyTheme();
         buildScreen();
+    }
+
+    private boolean isSystemNightMode() {
+        return (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int[] fallbackPalette() {
+        int[][] palettes = {
+                {0xFF0B1018,0xFF131B27,0xFF1B2635,0xFF2B3A4B,0xFFF4F7FB,0xFFA6B3C3,0xFF91E2BB,0xFF1C3E31,0xFF85BEDC},
+                {0xFF091421,0xFF112335,0xFF1A3045,0xFF2B465F,0xFFF3F8FD,0xFFA9BED1,0xFF6FD3E7,0xFF143E4C,0xFFA6B3FF},
+                {0xFF19111A,0xFF271B29,0xFF352538,0xFF4E3651,0xFFFAF4FA,0xFFC3AEC4,0xFFEEA3CC,0xFF4C2B45,0xFFEFC599},
+                {0xFF0D1611,0xFF16231B,0xFF1F3025,0xFF304838,0xFFF4F8F2,0xFFB0C2B3,0xFF97D7A5,0xFF22432C,0xFFC6DAAE},
+                {0xFF18140E,0xFF262017,0xFF352C1E,0xFF4D402A,0xFFFAF6EC,0xFFC5B597,0xFFF1BE67,0xFF4E3A1C,0xFFE2916F},
+                {0xFFF7F6F1,0xFFFFFEFA,0xFFEFEDE5,0xFFDCD9CF,0xFF23282F,0xFF69707A,0xFF3D57A5,0xFFE2E8F9,0xFF3A8477},
+                {0xFF141322,0xFF1F1D31,0xFF2C2943,0xFF443E63,0xFFF7F5FF,0xFFB9B4D3,0xFFB7A6FF,0xFF3F3567,0xFF8BD8DC},
+                {0xFF0B1018,0xFF131B27,0xFF1B2635,0xFF2B3A4B,0xFFF4F7FB,0xFFA6B3C3,0xFF91E2BB,0xFF1C3E31,0xFF85BEDC}
+        };
+        int index = themeIndex == 7 ? (isSystemNightMode() ? 0 : 5) : themeIndex;
+        return palettes[index];
+    }
+
+    private int systemColor(String name, int fallback) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
+        int id = getResources().getIdentifier(name, "color", "android");
+        if (id == 0) return fallback;
+        try {
+            return getResources().getColor(id, getTheme());
+        } catch (Resources.NotFoundException ignored) {
+            return fallback;
+        }
+    }
+
+    private int[] resolvePalette() {
+        int[] fallback = fallbackPalette();
+        if (themeIndex != 7 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
+        if (!isSystemNightMode()) {
+            return new int[] {
+                    systemColor("system_neutral1_50",fallback[0]),
+                    systemColor("system_neutral1_100",fallback[1]),
+                    systemColor("system_neutral2_100",fallback[2]),
+                    systemColor("system_neutral2_200",fallback[3]),
+                    systemColor("system_neutral1_900",fallback[4]),
+                    systemColor("system_neutral2_700",fallback[5]),
+                    systemColor("system_accent1_600",fallback[6]),
+                    systemColor("system_accent1_100",fallback[7]),
+                    systemColor("system_accent2_600",fallback[8])
+            };
+        }
+        return new int[] {
+                systemColor("system_neutral1_900",fallback[0]),
+                systemColor("system_neutral1_800",fallback[1]),
+                systemColor("system_neutral2_800",fallback[2]),
+                systemColor("system_neutral2_700",fallback[3]),
+                systemColor("system_neutral1_100",fallback[4]),
+                systemColor("system_neutral2_300",fallback[5]),
+                systemColor("system_accent1_200",fallback[6]),
+                systemColor("system_accent1_800",fallback[7]),
+                systemColor("system_accent2_200",fallback[8])
+        };
+    }
+
+    private void applyTheme() {
+        int[] p = resolvePalette();
+        BACKGROUND=p[0]; CARD=p[1]; CARD_ALT=p[2]; BORDER=p[3];
+        TEXT=p[4]; MUTED=p[5]; ACCENT=p[6]; ACCENT_BG=p[7];
+        boolean light = themeIndex == 5 || (themeIndex == 7 && !isSystemNightMode());
+        WARNING = light ? 0xFF8A4B08 : 0xFFFFC47A;
+        getWindow().setStatusBarColor(BACKGROUND);
+        getWindow().setNavigationBarColor(BACKGROUND);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            getWindow().getDecorView().setSystemUiVisibility(light
+                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    : 0);
+        }
     }
 
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(20), dp(20), dp(28));
+        content.setPadding(dp(20), dp(18), dp(20), dp(30));
         scroll.addView(content);
         setContentView(scroll);
 
-        TextView back = label("‹  BACK", 12, MUTED, true);
-        back.setPadding(0, 0, 0, dp(18));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 28, TEXT, false);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(round(BACKGROUND, BORDER, 999));
+        header.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
         back.setOnClickListener(v -> finish());
-        content.addView(back);
+        TextView eyebrow = label("  TIMETABLE PREVIEW", 10, ACCENT, true);
+        eyebrow.setLetterSpacing(0.10f);
+        header.addView(eyebrow);
+        content.addView(header);
 
-        content.addView(label("Scan your timetable.", 27, TEXT, true));
+        TextView title = label("Check your timetable.", 28, TEXT, true);
+        title.setPadding(0, dp(25), 0, dp(6));
+        content.addView(title);
         TextView subtitle = label(
-                "Choose the original PDF or a clear timetable photo. Gemini will reconstruct the class grid and prepare a review.",
+                "Choose the original PDF or a clear photo. Gemini reconstructs the timetable grid and prepares a preview.",
                 12, MUTED, false);
-        subtitle.setPadding(0, dp(8), 0, dp(18));
+        subtitle.setPadding(0, 0, 0, dp(18));
+        subtitle.setLineSpacing(dp(3), 1f);
         content.addView(subtitle);
 
         LinearLayout uploadCard = card();
-        add(uploadCard, label("GEMINI AI SCANNING", 10, ACCENT, true));
+        TextView section = label("GEMINI AI SCANNING", 10, ACCENT, true);
+        section.setLetterSpacing(0.09f);
+        add(uploadCard, section);
         TextView explanation = label(
-                "Supports PDF, JPG, PNG and WEBP. Keep the whole timetable page visible and upload the highest-quality original available.",
+                "Supports PDF, JPG, PNG and WEBP. Keep the whole timetable page visible and choose the highest-quality original.",
                 11, MUTED, false);
         explanation.setPadding(0, dp(8), 0, dp(14));
+        explanation.setLineSpacing(dp(3), 1f);
         add(uploadCard, explanation);
 
-        scanButton = action("CHOOSE PDF OR PHOTO");
+        scanButton = action("Choose PDF or photo");
         scanButton.setOnClickListener(v -> pickFile());
         add(uploadCard, scanButton);
 
@@ -78,23 +171,24 @@ public final class GeminiTimetableScanActivity extends ComponentActivity {
         progress.setVisibility(View.GONE);
         add(uploadCard, progress);
 
-        status = label("Your current timetable will not be changed by this scan.", 10, MUTED, false);
+        status = label("Your active timetable stays unchanged until you choose to replace it.", 10, MUTED, false);
         status.setPadding(0, dp(10), 0, 0);
         add(uploadCard, status);
         content.addView(uploadCard, sectionParams(0, 16));
 
         result = label("", 11, TEXT, false);
         result.setGravity(Gravity.TOP | Gravity.START);
-        result.setPadding(dp(14), dp(14), dp(14), dp(14));
-        result.setBackgroundColor(CARD);
+        result.setPadding(dp(15), dp(15), dp(15), dp(15));
+        result.setBackground(round(CARD, BORDER, 20));
         result.setTextIsSelectable(true);
         result.setVisibility(View.GONE);
         content.addView(result, sectionParams(0, 12));
 
         TextView safety = label(
-                "Review every detected subject, time, batch, room and faculty. Low-quality scans can be misread. This screen is a preview only and does not activate or replace your weekly timetable.",
+                "Review every detected subject, time, batch, room and faculty. Low-quality scans can be misread. This is a preview only; it never silently activates or replaces your timetable.",
                 10, WARNING, false);
-        safety.setPadding(0, dp(8), 0, 0);
+        safety.setLineSpacing(dp(3), 1f);
+        safety.setPadding(dp(3), dp(8), dp(3), 0);
         content.addView(safety);
     }
 
@@ -251,8 +345,9 @@ public final class GeminiTimetableScanActivity extends ComponentActivity {
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(15), dp(15), dp(15), dp(15));
-        view.setBackgroundColor(CARD);
+        view.setPadding(dp(17), dp(16), dp(17), dp(16));
+        view.setBackground(round(CARD, BORDER, 22));
+        view.setElevation(dp(2));
         return view;
     }
 
@@ -279,13 +374,24 @@ public final class GeminiTimetableScanActivity extends ComponentActivity {
     }
 
     private TextView action(String value) {
-        TextView view = label(value, 12, 0xFF0A151E, true);
+        boolean light = themeIndex == 5 || (themeIndex == 7 && !isSystemNightMode());
+        TextView view = label(value, 12, light ? Color.WHITE : 0xFF102019, true);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(12), dp(14), dp(12), dp(14));
-        view.setBackgroundColor(ACCENT);
+        view.setLetterSpacing(0.02f);
+        view.setPadding(dp(12), dp(13), dp(12), dp(13));
+        view.setMinHeight(dp(48));
+        view.setBackground(round(ACCENT, ACCENT, 16));
         view.setClickable(true);
         view.setFocusable(true);
         return view;
+    }
+
+    private GradientDrawable round(int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        shape.setStroke(dp(1), stroke);
+        return shape;
     }
 
     private int dp(int value) {
