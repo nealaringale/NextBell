@@ -1059,12 +1059,12 @@ public class MainActivity extends ComponentActivity {
     private void buildWeekScreen() {
         LinearLayout page = scrollPage();
 
-        TextView eyebrow = sectionLabel("TIMETABLE");
+        TextView eyebrow = sectionLabel("YOUR SCHEDULE");
         eyebrow.setTextColor(ACCENT);
         page.addView(eyebrow);
 
         TextView title = text("Your week", themeHeadingSize(), TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         title.setPadding(0, dp(5), 0, 0);
         page.addView(title);
 
@@ -1087,22 +1087,32 @@ public class MainActivity extends ComponentActivity {
 
         scroller.addView(dayRow);
         LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(-1, dp(56));
-        scrollerParams.setMargins(0, 0, 0, dp(20));
+        scrollerParams.setMargins(0, 0, 0, dp(18));
         page.addView(scroller, scrollerParams);
 
         LinearLayout selectedHeader = new LinearLayout(this);
         selectedHeader.setGravity(Gravity.CENTER_VERTICAL);
 
-        weekDayTitle = text(weekSelectedDay.toUpperCase(), 13, TEXT);
+        weekDayTitle = text(weekSelectedDay.toUpperCase(Locale.ENGLISH), 13, TEXT);
         weekDayTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        weekDayTitle.setLetterSpacing(0.09f);
+        weekDayTitle.setLetterSpacing(0.06f);
         selectedHeader.addView(weekDayTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView hours = text("08:20  →  15:30", 9, MUTED);
+        List<TimetableData.ClassItem> selectedEntries = CollegeScheduleData.forDay(
+                getCollegeId(), getDivision(), getRollNumber(), getBatch(),
+                weekSelectedDay, LocalDate.now(zone));
+        String range = "NO CLASSES";
+        if (!selectedEntries.isEmpty()) {
+            String first = selectedEntries.get(0).start;
+            String last = selectedEntries.get(selectedEntries.size() - 1).end;
+            range = formatTime(first) + " – " + formatTime(last);
+        }
+        TextView hours = text(range, 9, MUTED);
+        hours.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         selectedHeader.addView(hours);
         page.addView(selectedHeader);
 
-        TextView helper = text("Tap a day above to browse the full schedule.", 10, MUTED);
+        TextView helper = text("Select a day to see class times, rooms and faculty.", 10, MUTED);
         helper.setPadding(0, dp(4), 0, dp(12));
         page.addView(helper);
 
@@ -5079,15 +5089,15 @@ public class MainActivity extends ComponentActivity {
             if (chip == null) continue;
 
             boolean selected = day.equals(weekSelectedDay);
-            chip.setTextColor(selected ? BG : TEXT);
+            chip.setTextColor(selected ? ACCENT : TEXT);
             chip.setTypeface(
                     Typeface.create("sans-serif-medium",
                             selected ? Typeface.BOLD : Typeface.NORMAL)
             );
             chip.setBackground(ripple(
                     selected ? ACCENT_BG : SURFACE,
-                    blend(ACCENT_BG, BG, 0.30f),
-                    selected ? ACCENT : Color.TRANSPARENT,
+                    blend(ACCENT_BG, BG, 0.22f),
+                    selected ? ACCENT : BORDER,
                     SMALL_RADIUS
             ));
 
@@ -5095,7 +5105,7 @@ public class MainActivity extends ComponentActivity {
                 weekSelectedDay = day;
                 updateWeekDayChips(row);
                 if (weekDayTitle != null) {
-                    weekDayTitle.setText(weekSelectedDay.toUpperCase());
+                    weekDayTitle.setText(weekSelectedDay.toUpperCase(Locale.ENGLISH));
                 }
                 refreshWeekSchedule();
             });
@@ -5150,43 +5160,43 @@ public class MainActivity extends ComponentActivity {
                 999
         ));
         LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
-                dp(isCurrent ? 10 : 7),
-                dp(isCurrent ? 10 : 7)
-        );
+                dp(isCurrent ? 10 : 7), dp(isCurrent ? 10 : 7));
         dotParams.setMargins(0, dp(7), 0, dp(6));
         timeline.addView(dot, dotParams);
 
         View line = new View(this);
         line.setBackground(round(BORDER, Color.TRANSPARENT, 999));
-        timeline.addView(line, new LinearLayout.LayoutParams(dp(2), dp(44)));
+        timeline.addView(line, new LinearLayout.LayoutParams(dp(2), dp(42)));
 
         LinearLayout.LayoutParams timelineParams =
-                new LinearLayout.LayoutParams(dp(64), -1);
-        timelineParams.setMargins(0, 0, dp(8), 0);
+                new LinearLayout.LayoutParams(dp(62), -1);
+        timelineParams.setMargins(0, 0, dp(7), 0);
         outer.addView(timeline, timelineParams);
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(13), dp(12), dp(11), dp(12));
-        card.setBackground(gradientRound(
+        card.setPadding(dp(14), dp(13), dp(12), dp(13));
+        card.setBackground(round(
                 isCurrent ? ACCENT_BG : SURFACE,
-                isCurrent ? blend(ACCENT_BG, SURFACE, 0.60f) : SURFACE_2,
-                isCurrent ? ACCENT : Color.TRANSPARENT,
-                CARD_RADIUS,
-                GradientDrawable.Orientation.LEFT_RIGHT
+                isCurrent ? ACCENT : BORDER,
+                17
         ));
-        card.setElevation(isCurrent ? dp(CARD_ELEVATION + 1) : dp(Math.max(1, CARD_ELEVATION - 2)));
+        card.setElevation(isCurrent ? dp(2) : 0);
 
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
 
-        TextView subject = text(item.subject, 13, isDone ? MUTED : TEXT);
-        subject.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView subject = text(item.subject, 14, isDone ? MUTED : TEXT);
+        subject.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         subject.setMaxLines(2);
         main.addView(subject);
 
-        TextView details = text(detailsFor(item), 9, MUTED);
+        String detailValue = detailsFor(item);
+        TextView details = text(
+                detailValue.isEmpty() ? "Class session" : detailValue,
+                9, MUTED
+        );
         details.setMaxLines(2);
         details.setPadding(0, dp(4), 0, 0);
         main.addView(details);
@@ -5196,7 +5206,7 @@ public class MainActivity extends ComponentActivity {
         if (!roomNumber(item).isEmpty() || !wing(item).isEmpty()) {
             LinearLayout location = new LinearLayout(this);
             location.setOrientation(LinearLayout.VERTICAL);
-            location.setGravity(Gravity.END);
+            location.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
             TextView room = text(roomNumber(item).isEmpty() ? "—" : roomNumber(item), 12, TEXT);
             room.setGravity(Gravity.END);
@@ -5205,10 +5215,10 @@ public class MainActivity extends ComponentActivity {
 
             TextView wing = text(wing(item).isEmpty() ? "Wing —" : wing(item), 8, ACCENT);
             wing.setGravity(Gravity.END);
-            wing.setPadding(0, dp(2), 0, 0);
+            wing.setPadding(0, dp(3), 0, 0);
             location.addView(wing);
 
-            LinearLayout.LayoutParams locParams = new LinearLayout.LayoutParams(dp(66), -2);
+            LinearLayout.LayoutParams locParams = new LinearLayout.LayoutParams(dp(62), -2);
             locParams.setMargins(dp(6), 0, 0, 0);
             card.addView(location, locParams);
         }
@@ -5217,9 +5227,10 @@ public class MainActivity extends ComponentActivity {
             TextView now = text("NOW", 8, BG);
             now.setGravity(Gravity.CENTER);
             now.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-            now.setPadding(dp(6), dp(5), dp(6), dp(5));
+            now.setPadding(dp(7), dp(5), dp(7), dp(5));
             now.setBackground(round(ACCENT, Color.TRANSPARENT, 999));
-            LinearLayout.LayoutParams nowParams = new LinearLayout.LayoutParams(-2, dp(24));
+            LinearLayout.LayoutParams nowParams =
+                    new LinearLayout.LayoutParams(-2, dp(24));
             nowParams.setMargins(dp(7), 0, 0, 0);
             card.addView(now, nowParams);
         }
@@ -5228,7 +5239,7 @@ public class MainActivity extends ComponentActivity {
         cardParams.setMargins(0, 0, 0, dp(9));
         outer.addView(card, cardParams);
 
-        outer.setAlpha(isDone ? 0.50f : 1f);
+        outer.setAlpha(isDone ? 0.54f : 1f);
         return outer;
     }
 
