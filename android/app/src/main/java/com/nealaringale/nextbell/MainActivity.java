@@ -165,30 +165,35 @@ public class MainActivity extends ComponentActivity {
     private String lastHeroState = "";
 
     private static final String[] THEME_NAMES = {
-            "Midnight", "Tide", "Petal", "Grove", "Amber", "Porcelain"
+            "Obsidian", "Glacier", "Rosewood", "Evergreen", "Ember", "Paper", "Lavender", "System"
     };
 
     private static final String[] THEME_TAGS = {
-            "AFTER DARK", "COOL LIGHT", "SOFT ROSE", "BOTANICAL", "WARM LIGHT", "PAPER"
+            "DARK", "COOL", "WARM", "BOTANICAL", "GOLDEN", "LIGHT", "DUSK", "AUTO"
     };
 
     private static final String[] THEME_DESCRIPTIONS = {
-            "Ink surfaces, cool glass and a mint signal color",
-            "Deep blue glass with a clear, icy accent",
-            "Muted rose surfaces with warm, quiet contrast",
-            "Forest glass with a fresh botanical accent",
-            "Warm charcoal with a restrained amber highlight",
-            "A bright, paper-like surface with ink and indigo"
+            "Quiet graphite surfaces with a clear mint accent",
+            "Deep blue with crisp ice-blue highlights",
+            "Warm plum with a restrained rose accent",
+            "Forest green with soft botanical contrast",
+            "Charcoal with a focused amber signal",
+            "Warm paper surfaces with ink and indigo",
+            "Deep violet with a calm lavender highlight",
+            "Follows your phone's light or dark appearance"
     };
 
-    // BG, SURFACE, SURFACE_2, BORDER, TEXT, MUTED, ACCENT, ACCENT_BG, ACCENT_2
+    // Design tokens: background, surface, raised surface, border, text, muted,
+    // primary accent, accent container, secondary accent.
     private static final int[][] THEMES = {
-            {Color.rgb(8, 11, 17), Color.rgb(17, 22, 31), Color.rgb(26, 34, 46), Color.rgb(55, 68, 86), Color.rgb(245, 248, 252), Color.rgb(157, 170, 189), Color.rgb(139, 240, 190), Color.rgb(24, 66, 52), Color.rgb(112, 210, 230)},
-            {Color.rgb(8, 15, 28), Color.rgb(16, 27, 46), Color.rgb(25, 41, 66), Color.rgb(49, 70, 101), Color.rgb(242, 247, 255), Color.rgb(159, 177, 204), Color.rgb(126, 205, 255), Color.rgb(23, 59, 95), Color.rgb(169, 168, 255)},
-            {Color.rgb(24, 15, 23), Color.rgb(35, 23, 34), Color.rgb(50, 33, 47), Color.rgb(78, 54, 73), Color.rgb(252, 244, 249), Color.rgb(188, 160, 181), Color.rgb(242, 151, 194), Color.rgb(79, 43, 66), Color.rgb(248, 194, 135)},
-            {Color.rgb(10, 19, 16), Color.rgb(20, 32, 27), Color.rgb(30, 47, 39), Color.rgb(54, 77, 65), Color.rgb(242, 248, 243), Color.rgb(163, 184, 171), Color.rgb(142, 220, 174), Color.rgb(30, 70, 52), Color.rgb(175, 211, 193)},
-            {Color.rgb(22, 18, 13), Color.rgb(34, 28, 20), Color.rgb(49, 40, 28), Color.rgb(79, 64, 43), Color.rgb(250, 246, 237), Color.rgb(190, 176, 148), Color.rgb(238, 183, 91), Color.rgb(77, 57, 28), Color.rgb(232, 142, 105)},
-            {Color.rgb(242, 244, 248), Color.rgb(255, 255, 255), Color.rgb(233, 237, 244), Color.rgb(207, 215, 228), Color.rgb(29, 38, 54), Color.rgb(101, 113, 132), Color.rgb(77, 103, 204), Color.rgb(225, 232, 252), Color.rgb(36, 151, 143)}
+            {Color.rgb(11, 16, 24), Color.rgb(19, 27, 39), Color.rgb(27, 38, 53), Color.rgb(43, 58, 75), Color.rgb(244, 247, 251), Color.rgb(166, 179, 195), Color.rgb(145, 226, 187), Color.rgb(28, 62, 49), Color.rgb(133, 190, 220)},
+            {Color.rgb(9, 20, 33), Color.rgb(17, 35, 53), Color.rgb(26, 48, 69), Color.rgb(43, 70, 95), Color.rgb(243, 248, 253), Color.rgb(169, 190, 209), Color.rgb(111, 211, 231), Color.rgb(20, 62, 76), Color.rgb(166, 179, 255)},
+            {Color.rgb(25, 17, 26), Color.rgb(39, 27, 41), Color.rgb(53, 37, 56), Color.rgb(78, 54, 81), Color.rgb(250, 244, 250), Color.rgb(195, 174, 196), Color.rgb(238, 163, 204), Color.rgb(76, 43, 69), Color.rgb(239, 197, 153)},
+            {Color.rgb(13, 22, 17), Color.rgb(22, 35, 27), Color.rgb(31, 48, 37), Color.rgb(48, 72, 56), Color.rgb(244, 248, 242), Color.rgb(176, 194, 179), Color.rgb(151, 215, 165), Color.rgb(34, 67, 44), Color.rgb(198, 218, 174)},
+            {Color.rgb(24, 20, 14), Color.rgb(38, 32, 23), Color.rgb(53, 44, 30), Color.rgb(77, 64, 42), Color.rgb(250, 246, 236), Color.rgb(197, 181, 151), Color.rgb(241, 190, 103), Color.rgb(78, 58, 28), Color.rgb(226, 145, 111)},
+            {Color.rgb(247, 246, 241), Color.rgb(255, 254, 250), Color.rgb(239, 237, 229), Color.rgb(220, 217, 207), Color.rgb(35, 40, 47), Color.rgb(105, 112, 122), Color.rgb(61, 87, 165), Color.rgb(226, 232, 249), Color.rgb(58, 132, 119)},
+            {Color.rgb(20, 19, 34), Color.rgb(31, 29, 49), Color.rgb(44, 41, 67), Color.rgb(68, 62, 99), Color.rgb(247, 245, 255), Color.rgb(185, 180, 211), Color.rgb(183, 166, 255), Color.rgb(63, 53, 103), Color.rgb(139, 216, 220)},
+            {Color.rgb(11, 16, 24), Color.rgb(19, 27, 39), Color.rgb(27, 38, 53), Color.rgb(43, 58, 75), Color.rgb(244, 247, 251), Color.rgb(166, 179, 195), Color.rgb(145, 226, 187), Color.rgb(28, 62, 49), Color.rgb(133, 190, 220)}
     };
 
     private int BG;
@@ -402,61 +407,41 @@ public class MainActivity extends ComponentActivity {
         editor.apply();
     }
 
+    private boolean isSystemNightMode() {
+        int mode = getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private boolean isLightTheme() {
+        return themeIndex == 5 || (themeIndex == 7 && !isSystemNightMode());
+    }
+
+    private int systemPreviewPaletteIndex() {
+        return isSystemNightMode() ? 0 : 5;
+    }
+
     private void applyTheme() {
-        int[] palette = THEMES[themeIndex];
+        int paletteIndex = themeIndex == 7 ? systemPreviewPaletteIndex() : themeIndex;
+        int[] palette = THEMES[paletteIndex];
         BG = palette[0];
         SURFACE = palette[1];
         SURFACE_2 = palette[2];
         BORDER = palette[3];
         TEXT = palette[4];
         MUTED = palette[5];
-        SUBTLE = blend(MUTED, BG, 0.55f);
+        SUBTLE = blend(MUTED, BG, 0.48f);
         ACCENT = palette[6];
         ACCENT_BG = palette[7];
         ACCENT_2 = palette[8];
 
-        switch (themeIndex) {
-            case 1: // Ocean — flowing, slightly tighter geometry.
-                CARD_RADIUS = 21;
-                BUTTON_RADIUS = 18;
-                SMALL_RADIUS = 15;
-                NAV_RADIUS = 24;
-                CARD_ELEVATION = 5;
-                CONTROL_HEIGHT = 48;
-                break;
-            case 2: // Sakura — editorial, calmer and less rounded.
-                CARD_RADIUS = 16;
-                BUTTON_RADIUS = 12;
-                SMALL_RADIUS = 11;
-                NAV_RADIUS = 18;
-                CARD_ELEVATION = 3;
-                CONTROL_HEIGHT = 46;
-                break;
-            case 3: // Forest — organic, roomy, soft geometry.
-                CARD_RADIUS = 27;
-                BUTTON_RADIUS = 20;
-                SMALL_RADIUS = 17;
-                NAV_RADIUS = 30;
-                CARD_ELEVATION = 5;
-                CONTROL_HEIGHT = 50;
-                break;
-            case 4: // Solar — studio, defined edges, flatter surfaces.
-                CARD_RADIUS = 15;
-                BUTTON_RADIUS = 10;
-                SMALL_RADIUS = 9;
-                NAV_RADIUS = 18;
-                CARD_ELEVATION = 2;
-                CONTROL_HEIGHT = 46;
-                break;
-            default: // Midnight — neo-glass.
-                CARD_RADIUS = 24;
-                BUTTON_RADIUS = 15;
-                SMALL_RADIUS = 13;
-                NAV_RADIUS = 28;
-                CARD_ELEVATION = 5;
-                CONTROL_HEIGHT = 48;
-                break;
-        }
+        // A single geometry scale across every palette keeps the app predictable.
+        CARD_RADIUS = 22;
+        BUTTON_RADIUS = 16;
+        SMALL_RADIUS = 13;
+        NAV_RADIUS = 25;
+        CARD_ELEVATION = 2;
+        CONTROL_HEIGHT = 48;
 
         Window window = getWindow();
         window.setStatusBarColor(BG);
@@ -471,7 +456,7 @@ public class MainActivity extends ComponentActivity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     : 0;
-            if (themeIndex == 5) {
+            if (isLightTheme()) {
                 systemUi |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                         | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             }
@@ -510,12 +495,12 @@ public class MainActivity extends ComponentActivity {
 
         contentHost = new FrameLayout(this);
         FrameLayout.LayoutParams contentParams = new FrameLayout.LayoutParams(-1, -1);
-        contentParams.bottomMargin = dp(94);
+        contentParams.bottomMargin = dp(88);
         root.addView(contentHost, contentParams);
 
         bottomNav = buildBottomNav();
-        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-1, dp(74), Gravity.BOTTOM);
-        navParams.setMargins(dp(15), 0, dp(15), dp(12));
+        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-1, dp(68), Gravity.BOTTOM);
+        navParams.setMargins(dp(12), 0, dp(12), dp(10));
         root.addView(bottomNav, navParams);
 
         setContentView(root);
@@ -561,21 +546,15 @@ public class MainActivity extends ComponentActivity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(8), dp(7), dp(8), dp(7));
-        nav.setBackground(glassGradient(
-                SURFACE_2,
-                blend(SURFACE_2, BG, 0.45f),
-                BORDER,
-                NAV_RADIUS,
-                GradientDrawable.Orientation.LEFT_RIGHT
-        ));
-        nav.setElevation(dp(9));
+        nav.setPadding(dp(6), dp(5), dp(6), dp(5));
+        nav.setBackground(round(SURFACE, BORDER, NAV_RADIUS));
+        nav.setElevation(dp(12));
 
-        nav.addView(navItem("home", "Home", R.drawable.ic_home), navWeight());
-        nav.addView(navItem("week", "Week", R.drawable.ic_calendar), navWeight());
-        nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
+        nav.addView(navItem("home", "Today", R.drawable.ic_home), navWeight());
+        nav.addView(navItem("week", "Schedule", R.drawable.ic_calendar), navWeight());
         nav.addView(navItem("study", "Study", R.drawable.ic_study), navWeight());
-        nav.addView(navItem("settings", "Settings", R.drawable.ic_settings), navWeight());
+        nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
+        nav.addView(navItem("settings", "You", R.drawable.ic_settings), navWeight());
         return nav;
     }
 
@@ -587,7 +566,8 @@ public class MainActivity extends ComponentActivity {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(6), dp(5), dp(6), dp(5));
+        item.setPadding(dp(3), dp(6), dp(3), dp(5));
+        item.setMinimumHeight(dp(56));
         item.setClickable(true);
         item.setFocusable(true);
         item.setContentDescription(label);
@@ -596,7 +576,7 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        item.addView(icon, new LinearLayout.LayoutParams(dp(21), dp(21)));
 
         TextView caption = text(label, 9, MUTED);
         caption.setGravity(Gravity.CENTER);
@@ -605,9 +585,7 @@ public class MainActivity extends ComponentActivity {
         item.addView(caption);
 
         installPressAnimation(item);
-        item.setOnClickListener(v -> {
-            navigate(id);
-        });
+        item.setOnClickListener(v -> navigate(id));
         return item;
     }
 
@@ -650,11 +628,11 @@ public class MainActivity extends ComponentActivity {
 
     private String labelForScreen(String id) {
         switch (id) {
-            case "week": return "Week";
+            case "week": return "Schedule";
             case "expenses": return "Money";
             case "study": return "Study";
-            case "settings": return "Settings";
-            default: return "Home";
+            case "settings": return "You";
+            default: return "Today";
         }
     }
 
@@ -881,28 +859,35 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout titleBlock = new LinearLayout(this);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(titleBlock, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView eyebrow = sectionLabel("YOUR DAY");
-        eyebrow.setTextColor(ACCENT);
-        titleBlock.addView(eyebrow);
-
-        TextView brand = text("NextBell", themeHeadingSize(), TEXT);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setPadding(0, dp(3), 0, 0);
-        titleBlock.addView(brand);
+        TextView dateEyebrow = sectionLabel(
+                ZonedDateTime.now(zone).format(DateTimeFormatter.ofPattern("EEEE · d MMM", Locale.ENGLISH))
+                        .toUpperCase(Locale.ENGLISH));
+        dateEyebrow.setTextColor(ACCENT);
+        titleBlock.addView(dateEyebrow);
 
         greetingText = text(
                 greetingForHour(ZonedDateTime.now(zone).getHour()) + ", " + getName(),
-                12,
-                MUTED
+                24,
+                TEXT
         );
-        greetingText.setPadding(0, dp(4), 0, 0);
+        greetingText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        greetingText.setPadding(0, dp(5), 0, 0);
+        greetingText.setMaxLines(1);
+        greetingText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBlock.addView(greetingText);
+
+        TextView collegeLine = text(CollegeCatalog.name(getCollegeId()), 10, MUTED);
+        collegeLine.setPadding(0, dp(4), 0, 0);
+        collegeLine.setMaxLines(1);
+        collegeLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleBlock.addView(collegeLine);
 
         LinearLayout clockBlock = new LinearLayout(this);
         clockBlock.setOrientation(LinearLayout.VERTICAL);
-        clockBlock.setGravity(Gravity.END);
+        clockBlock.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
         liveClock = text("--:--", 15, TEXT);
         liveClock.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -914,10 +899,10 @@ public class MainActivity extends ComponentActivity {
         liveDate.setPadding(0, dp(3), 0, 0);
         clockBlock.addView(liveDate);
 
-        TextView avatar = avatarText();
-        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        avatarParams.setMargins(dp(11), 0, 0, 0);
         top.addView(clockBlock);
+        TextView avatar = avatarText();
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        avatarParams.setMargins(dp(10), 0, 0, 0);
         top.addView(avatar, avatarParams);
         page.addView(top);
 
@@ -927,53 +912,55 @@ public class MainActivity extends ComponentActivity {
         profileBadge = text(getStudentGroupLabel(), 10, ACCENT);
         profileBadge.setGravity(Gravity.CENTER);
         profileBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        profileBadge.setPadding(dp(13), dp(7), dp(13), dp(7));
-        profileBadge.setBackground(ripple(ACCENT_BG, blend(ACCENT_BG, BG, 0.35f), Color.TRANSPARENT, 999));
+        profileBadge.setPadding(dp(12), dp(7), dp(12), dp(7));
+        profileBadge.setBackground(round(ACCENT_BG, Color.TRANSPARENT, 999));
         profileBadge.setClickable(true);
-        installPressAnimation(profileBadge);
-        profileBadge.setOnClickListener(v -> {
-            navigate("settings");
-        });
+        profileBadge.setFocusable(true);
+        profileBadge.setOnClickListener(v -> navigate("settings"));
         profileRow.addView(profileBadge);
 
-        TextView liveTag = text("●  LOCAL TIME", 8, SUBTLE);
-        liveTag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        liveTag.setLetterSpacing(0.08f);
-        liveTag.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams liveTagParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        profileRow.addView(liveTag, liveTagParams);
+        TextView localTag = text("●  LIVE SCHEDULE", 8, MUTED);
+        localTag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        localTag.setLetterSpacing(0.07f);
+        localTag.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams localTagParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        profileRow.addView(localTag, localTagParams);
 
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-1, -2);
-        profileParams.setMargins(0, dp(13), 0, dp(17));
+        profileParams.setMargins(0, dp(14), 0, dp(18));
         page.addView(profileRow, profileParams);
 
         homeHero = new LinearLayout(this);
         homeHero.setOrientation(LinearLayout.VERTICAL);
-        homeHero.setPadding(dp(19), dp(18), dp(19), dp(18));
+        homeHero.setPadding(dp(19), dp(19), dp(19), dp(18));
         homeHero.setElevation(dp(CARD_ELEVATION + 1));
-        homeHero.setBackground(glassGradient(SURFACE, SURFACE_2, BORDER, CARD_RADIUS,
-                GradientDrawable.Orientation.TL_BR));
+        homeHero.setBackground(gradientRound(
+                SURFACE, SURFACE_2, BORDER, CARD_RADIUS,
+                GradientDrawable.Orientation.TL_BR
+        ));
 
         LinearLayout heroTop = new LinearLayout(this);
         heroTop.setGravity(Gravity.CENTER_VERTICAL);
 
         heroPulseDot = new View(this);
         heroPulseDot.setBackground(round(ACCENT, Color.TRANSPARENT, 999));
-        heroTop.addView(heroPulseDot, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        heroTop.addView(heroPulseDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
 
-        heroLabel = sectionLabel("NEXT CLASS");
+        heroLabel = sectionLabel("UP NEXT");
         heroLabel.setTextColor(ACCENT);
         heroLabel.setPadding(dp(8), 0, 0, 0);
         heroTop.addView(heroLabel, new LinearLayout.LayoutParams(0, -2, 1f));
 
         heroTimeRange = text("—", 10, MUTED);
         heroTimeRange.setGravity(Gravity.END);
+        heroTimeRange.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         heroTop.addView(heroTimeRange);
         homeHero.addView(heroTop);
 
-        heroSubject = text("Loading…", 27, TEXT);
-        heroSubject.setTypeface(Typeface.DEFAULT_BOLD);
-        heroSubject.setPadding(0, dp(10), 0, 0);
+        heroSubject = text("Loading schedule…", 25, TEXT);
+        heroSubject.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        heroSubject.setPadding(0, dp(12), 0, 0);
+        heroSubject.setMaxLines(2);
         homeHero.addView(heroSubject);
 
         heroMeta = text("", 11, MUTED);
@@ -982,15 +969,15 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout locationRow = new LinearLayout(this);
         locationRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, dp(56));
-        locationParams.setMargins(0, dp(14), 0, 0);
+        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, dp(54));
+        locationParams.setMargins(0, dp(15), 0, 0);
 
         heroRoomText = metricText("ROOM", "—", TEXT);
-        heroRoomText.setBackground(round(SURFACE_2, Color.TRANSPARENT, 16));
+        heroRoomText.setBackground(round(SURFACE_2, Color.TRANSPARENT, SMALL_RADIUS));
         locationRow.addView(heroRoomText, new LinearLayout.LayoutParams(0, -1, 1f));
 
         heroWingText = metricText("WING", "—", ACCENT);
-        heroWingText.setBackground(round(ACCENT_BG, Color.TRANSPARENT, 16));
+        heroWingText.setBackground(round(ACCENT_BG, Color.TRANSPARENT, SMALL_RADIUS));
         LinearLayout.LayoutParams wingParams = new LinearLayout.LayoutParams(0, -1, 1f);
         wingParams.setMargins(dp(8), 0, 0, 0);
         locationRow.addView(heroWingText, wingParams);
@@ -998,54 +985,68 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout countdownRow = new LinearLayout(this);
         countdownRow.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
-        countdownRow.setPadding(0, dp(17), 0, 0);
+        countdownRow.setPadding(0, dp(16), 0, 0);
 
-        heroCountdown = text("--:--", 38, TEXT);
+        heroCountdown = text("—", 34, TEXT);
         heroCountdown.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         countdownRow.addView(heroCountdown, new LinearLayout.LayoutParams(0, -2, 1f));
 
         heroCountdownLabel = text("until it starts", 10, MUTED);
         heroCountdownLabel.setGravity(Gravity.END | Gravity.BOTTOM);
-        heroCountdownLabel.setPadding(0, 0, 0, dp(3));
+        heroCountdownLabel.setPadding(0, 0, 0, dp(4));
         countdownRow.addView(heroCountdownLabel);
         homeHero.addView(countdownRow);
 
         LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
-        heroParams.setMargins(0, 0, 0, dp(15));
+        heroParams.setMargins(0, 0, 0, dp(16));
         page.addView(homeHero, heroParams);
 
-        LinearLayout quickRow = new LinearLayout(this);
-        quickRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView todayButton = actionButton("TODAY", true);
-        quickRow.addView(todayButton, new LinearLayout.LayoutParams(dp(88), dp(40)));
+        TextView timetableAction = actionButton("TIMETABLE", true);
+        TextView attendanceAction = actionButton("ATTENDANCE", false);
+        TextView taskAction = actionButton("+ TASK", false);
 
-        TextView weekButton = actionButton("VIEW WEEK  →", false);
-        LinearLayout.LayoutParams weekParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        weekParams.setMargins(dp(9), 0, 0, 0);
-        quickRow.addView(weekButton, weekParams);
-        weekButton.setOnClickListener(v -> {
+        shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams attendanceParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        attendanceParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(attendanceAction, attendanceParams);
+        LinearLayout.LayoutParams taskParams = new LinearLayout.LayoutParams(0, dp(44), 0.78f);
+        taskParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(taskAction, taskParams);
+
+        timetableAction.setOnClickListener(v -> {
             tap(v);
             navigate("week");
         });
+        attendanceAction.setOnClickListener(v -> {
+            tap(v);
+            navigate("study");
+        });
+        taskAction.setOnClickListener(v -> {
+            tap(v);
+            showStudentItemEditor(StudentPlannerStore.TASK, null);
+        });
 
-        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2);
-        quickParams.setMargins(0, 0, 0, dp(19));
-        page.addView(quickRow, quickParams);
+        LinearLayout.LayoutParams shortcutParams = new LinearLayout.LayoutParams(-1, -2);
+        shortcutParams.setMargins(0, 0, 0, dp(23));
+        page.addView(shortcuts, shortcutParams);
 
         LinearLayout sectionHeader = new LinearLayout(this);
         sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
 
-        homeDayLabel = text("TODAY", 14, TEXT);
-        homeDayLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        homeDayLabel = text("TODAY'S FLOW", 14, TEXT);
+        homeDayLabel.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         sectionHeader.addView(homeDayLabel, new LinearLayout.LayoutParams(0, -2, 1f));
 
         homeSummary = text("", 9, MUTED);
+        homeSummary.setGravity(Gravity.END);
         sectionHeader.addView(homeSummary);
         page.addView(sectionHeader);
 
-        TextView helper = text("Classes and breaks, in order.", 10, MUTED);
-        helper.setPadding(0, dp(4), 0, dp(12));
+        TextView helper = text("Your classes and breaks, in chronological order.", 10, MUTED);
+        helper.setPadding(0, dp(5), 0, dp(13));
         page.addView(helper);
 
         homeSchedule = new LinearLayout(this);
@@ -4141,7 +4142,7 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout themeRow = new LinearLayout(this);
         for (int i = 0; i < THEME_NAMES.length; i++) {
-            themeRow.addView(themeCard(i), new LinearLayout.LayoutParams(dp(148), dp(128)));
+            themeRow.addView(themeCard(i), new LinearLayout.LayoutParams(dp(164), dp(151)));
             if (i < THEME_NAMES.length - 1) themeRow.addView(spacer(dp(10), 1));
         }
         themeScroller.addView(themeRow);
@@ -4438,22 +4439,17 @@ public class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setBackground(gradientRound(
-                BG,
-                blend(BG, ACCENT, themeIndex == 4 ? 0.035f : 0.055f),
-                Color.TRANSPARENT,
-                0,
-                themeGradientOrientation()
-        ));
+        scroll.setBackgroundColor(BG);
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipToPadding(false);
         int horizontalPadding = themeContentPadding();
         body.setPadding(
                 dp(horizontalPadding),
                 dp(themeTopPadding()),
                 dp(horizontalPadding),
-                dp(30)
+                dp(28)
         );
         scroll.addView(body);
 
@@ -4477,15 +4473,9 @@ public class MainActivity extends ComponentActivity {
     private LinearLayout cardColumn() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(17), dp(17), dp(17), dp(17));
-        card.setBackground(glassGradient(
-                SURFACE,
-                SURFACE_2,
-                BORDER,
-                CARD_RADIUS,
-                themeGradientOrientation()
-        ));
-        card.setElevation(dp(CARD_ELEVATION));
+        card.setPadding(dp(17), dp(16), dp(17), dp(16));
+        card.setBackground(round(SURFACE, BORDER, CARD_RADIUS));
+        card.setElevation(dp(Math.max(1, CARD_ELEVATION)));
         return card;
     }
 
@@ -4494,15 +4484,10 @@ public class MainActivity extends ComponentActivity {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setBaselineAligned(false);
-        card.setMinimumHeight(dp(72));
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
-        card.setBackground(ripple(
-                glassColor(SURFACE),
-                blend(glassColor(SURFACE), BG, 0.10f),
-                glassBorder(BORDER),
-                CARD_RADIUS
-        ));
-        card.setElevation(dp(Math.max(1, CARD_ELEVATION - 1)));
+        card.setMinimumHeight(dp(70));
+        card.setPadding(dp(13), dp(11), dp(13), dp(11));
+        card.setBackground(ripple(SURFACE, SURFACE_2, BORDER, CARD_RADIUS));
+        card.setElevation(dp(1));
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
@@ -4512,7 +4497,7 @@ public class MainActivity extends ComponentActivity {
         icon.setContentDescription("Setting");
         icon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, SMALL_RADIUS));
         LinearLayout.LayoutParams iconParams =
-                new LinearLayout.LayoutParams(dp(46), dp(46));
+                new LinearLayout.LayoutParams(dp(44), dp(44));
         iconParams.gravity = Gravity.CENTER_VERTICAL;
         card.addView(icon, iconParams);
         installPressAnimation(card);
@@ -4527,82 +4512,66 @@ public class MainActivity extends ComponentActivity {
 
     private LinearLayout themeCard(int index) {
         boolean selected = index == themeIndex;
-        int[] palette = THEMES[index];
+        int[] palette = index == 7 ? THEMES[systemPreviewPaletteIndex()] : THEMES[index];
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.TOP);
-        card.setPadding(dp(11), dp(11), dp(11), dp(10));
+        card.setPadding(dp(12), dp(12), dp(12), dp(11));
         card.setBackground(ripple(
-                selected ? palette[7] : palette[1],
-                blend(palette[7], palette[0], 0.22f),
-                selected ? palette[6] : palette[3],
-                themeRadius(index)
+                selected ? ACCENT_BG : SURFACE,
+                blend(SURFACE_2, BG, 0.10f),
+                selected ? ACCENT : BORDER,
+                19
         ));
-        card.setElevation(selected ? dp(7) : dp(2));
+        card.setElevation(selected ? dp(3) : dp(1));
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentDescription(
-                "Theme " + THEME_NAMES[index] + " — " + THEME_DESCRIPTIONS[index] +
-                        (selected ? ", selected" : "")
+                "Theme " + THEME_NAMES[index] + " — " + THEME_DESCRIPTIONS[index]
+                        + (selected ? ", selected" : "")
         );
 
         LinearLayout preview = new LinearLayout(this);
-        preview.setOrientation(LinearLayout.VERTICAL);
-        preview.setPadding(dp(8), dp(8), dp(8), dp(8));
-        preview.setBackground(round(palette[0], Color.TRANSPARENT, Math.max(8, themeRadius(index) - 4)));
+        preview.setOrientation(LinearLayout.HORIZONTAL);
+        preview.setGravity(Gravity.CENTER_VERTICAL);
+        preview.setPadding(dp(9), dp(9), dp(9), dp(9));
+        preview.setBackground(round(palette[0], Color.TRANSPARENT, 13));
 
-        View accentBar = new View(this);
-        accentBar.setBackground(round(palette[6], Color.TRANSPARENT, 999));
-        preview.addView(accentBar, new LinearLayout.LayoutParams(dp(52), dp(6)));
-
-        LinearLayout previewRow = new LinearLayout(this);
-        previewRow.setGravity(Gravity.CENTER_VERTICAL);
-        View block1 = new View(this);
-        block1.setBackground(round(palette[1], Color.TRANSPARENT, themeControlRadius(index)));
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(24), 1f);
-        b1.setMargins(0, dp(7), dp(5), 0);
-        previewRow.addView(block1, b1);
-
-        View block2 = new View(this);
-        block2.setBackground(round(palette[6], Color.TRANSPARENT, 999));
-        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(dp(32), dp(10));
-        b2.setMargins(0, dp(7), 0, 0);
-        previewRow.addView(block2, b2);
-        preview.addView(previewRow);
-
-        View footerLine = new View(this);
-        footerLine.setBackground(round(palette[3], Color.TRANSPARENT, 999));
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(dp(70), dp(3));
-        footerParams.setMargins(0, dp(7), 0, 0);
-        preview.addView(footerLine, footerParams);
-
-        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(54)));
+        int[] swatchColors = {palette[1], palette[6], palette[8]};
+        for (int i = 0; i < swatchColors.length; i++) {
+            View swatch = new View(this);
+            swatch.setBackground(round(swatchColors[i], Color.TRANSPARENT, 7));
+            LinearLayout.LayoutParams swatchParams =
+                    new LinearLayout.LayoutParams(0, dp(24), 1f);
+            if (i > 0) swatchParams.setMargins(dp(5), 0, 0, 0);
+            preview.addView(swatch, swatchParams);
+        }
+        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(44)));
 
         TextView tag = text(THEME_TAGS[index], 8, palette[6]);
         tag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        tag.setLetterSpacing(0.13f);
-        tag.setPadding(0, dp(9), 0, 0);
+        tag.setLetterSpacing(0.10f);
+        tag.setPadding(0, dp(10), 0, 0);
         card.addView(tag);
 
-        TextView title = text(THEME_NAMES[index], 13, palette[4]);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title = text(THEME_NAMES[index], 13, TEXT);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         title.setPadding(0, dp(2), 0, 0);
         card.addView(title);
 
-        TextView description = text(THEME_DESCRIPTIONS[index], 8, palette[5]);
+        TextView description = text(THEME_DESCRIPTIONS[index], 9, MUTED);
         description.setMaxLines(2);
         description.setPadding(0, dp(3), 0, 0);
         card.addView(description);
 
         TextView selectedText = text(
-                selected ? "ACTIVE  ✓" : "TAP TO APPLY",
-                7,
-                selected ? palette[6] : palette[5]
+                selected ? "✓  SELECTED" : "TAP TO APPLY",
+                8,
+                selected ? ACCENT : MUTED
         );
         selectedText.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        selectedText.setLetterSpacing(0.08f);
-        selectedText.setPadding(0, dp(5), 0, 0);
+        selectedText.setLetterSpacing(0.05f);
+        selectedText.setPadding(0, dp(7), 0, 0);
         card.addView(selectedText);
 
         installPressAnimation(card);
@@ -4625,23 +4594,11 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int themeRadius(int index) {
-        switch (index) {
-            case 1: return 21;
-            case 2: return 16;
-            case 3: return 27;
-            case 4: return 15;
-            default: return 24;
-        }
+        return 19;
     }
 
     private int themeControlRadius(int index) {
-        switch (index) {
-            case 1: return 13;
-            case 2: return 8;
-            case 3: return 16;
-            case 4: return 7;
-            default: return 14;
-        }
+        return 12;
     }
 
     private void showEditProfile() {
@@ -5702,14 +5659,15 @@ public class MainActivity extends ComponentActivity {
         int fill = primary ? ACCENT : SURFACE_2;
         int textColor = primary ? BG : TEXT;
 
-        TextView button = text(label, 10, textColor);
+        TextView button = text(label, 11, textColor);
         button.setGravity(Gravity.CENTER);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        button.setLetterSpacing(0.05f);
+        button.setLetterSpacing(0.025f);
         button.setMinHeight(dp(CONTROL_HEIGHT));
+        button.setPadding(dp(10), 0, dp(10), 0);
         button.setBackground(ripple(
                 fill,
-                blend(fill, BG, 0.28f),
+                blend(fill, BG, 0.16f),
                 primary ? ACCENT : BORDER,
                 BUTTON_RADIUS
         ));
@@ -5720,9 +5678,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private TextView sectionLabel(String value) {
-        TextView t = text(value, 9, MUTED);
+        TextView t = text(value, 10, MUTED);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        t.setLetterSpacing(0.13f);
+        t.setLetterSpacing(0.09f);
         t.setPadding(0, 0, 0, 0);
         return t;
     }
@@ -6387,12 +6345,12 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int glassColor(int color) {
-        return Color.argb(themeIndex == 5 ? 246 : 226,
+        return Color.argb(isLightTheme() ? 250 : 246,
                 Color.red(color), Color.green(color), Color.blue(color));
     }
 
     private int glassBorder(int color) {
-        return Color.argb(themeIndex == 5 ? 145 : 125,
+        return Color.argb(isLightTheme() ? 190 : 155,
                 Color.red(color), Color.green(color), Color.blue(color));
     }
 
@@ -6432,33 +6390,15 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int themeHeadingSize() {
-        switch (themeIndex) {
-            case 1: return 30;
-            case 2: return 28;
-            case 3: return 30;
-            case 4: return 31;
-            default: return 29;
-        }
+        return 30;
     }
 
     private int themeContentPadding() {
-        switch (themeIndex) {
-            case 1: return 18;
-            case 2: return 22;
-            case 3: return 19;
-            case 4: return 21;
-            default: return 20;
-        }
+        return 20;
     }
 
     private int themeTopPadding() {
-        switch (themeIndex) {
-            case 1: return 20;
-            case 2: return 24;
-            case 3: return 17;
-            case 4: return 22;
-            default: return 18;
-        }
+        return 20;
     }
 
     private GradientDrawable.Orientation themeGradientOrientation() {
