@@ -40,6 +40,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.view.WindowInsets;
 import android.graphics.Insets;
 import android.content.Context;
+import android.content.res.Resources;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -180,7 +181,7 @@ public class MainActivity extends ComponentActivity {
             "Charcoal with a focused amber signal",
             "Warm paper surfaces with ink and indigo",
             "Deep violet with a calm lavender highlight",
-            "Follows your phone's light or dark appearance"
+            "Follows your phone's light/dark mode and Android wallpaper colours"
     };
 
     // Design tokens: background, surface, raised surface, border, text, muted,
@@ -421,9 +422,50 @@ public class MainActivity extends ComponentActivity {
         return isSystemNightMode() ? 0 : 5;
     }
 
+    private int systemPaletteColor(String name, int fallback) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
+        int resourceId = getResources().getIdentifier(name, "color", "android");
+        if (resourceId == 0) return fallback;
+        try {
+            return getResources().getColor(resourceId, getTheme());
+        } catch (Resources.NotFoundException ignored) {
+            return fallback;
+        }
+    }
+
+    private int[] resolveSystemPalette() {
+        int fallbackIndex = systemPreviewPaletteIndex();
+        int[] fallback = THEMES[fallbackIndex];
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
+
+        if (isLightTheme()) {
+            return new int[] {
+                    systemPaletteColor("system_neutral1_50", fallback[0]),
+                    systemPaletteColor("system_neutral1_100", fallback[1]),
+                    systemPaletteColor("system_neutral2_100", fallback[2]),
+                    systemPaletteColor("system_neutral2_200", fallback[3]),
+                    systemPaletteColor("system_neutral1_900", fallback[4]),
+                    systemPaletteColor("system_neutral2_700", fallback[5]),
+                    systemPaletteColor("system_accent1_600", fallback[6]),
+                    systemPaletteColor("system_accent1_100", fallback[7]),
+                    systemPaletteColor("system_accent2_600", fallback[8])
+            };
+        }
+        return new int[] {
+                systemPaletteColor("system_neutral1_900", fallback[0]),
+                systemPaletteColor("system_neutral1_800", fallback[1]),
+                systemPaletteColor("system_neutral2_800", fallback[2]),
+                systemPaletteColor("system_neutral2_700", fallback[3]),
+                systemPaletteColor("system_neutral1_100", fallback[4]),
+                systemPaletteColor("system_neutral2_300", fallback[5]),
+                systemPaletteColor("system_accent1_200", fallback[6]),
+                systemPaletteColor("system_accent1_800", fallback[7]),
+                systemPaletteColor("system_accent2_200", fallback[8])
+        };
+    }
+
     private void applyTheme() {
-        int paletteIndex = themeIndex == 7 ? systemPreviewPaletteIndex() : themeIndex;
-        int[] palette = THEMES[paletteIndex];
+        int[] palette = themeIndex == 7 ? resolveSystemPalette() : THEMES[themeIndex];
         BG = palette[0];
         SURFACE = palette[1];
         SURFACE_2 = palette[2];
@@ -435,7 +477,6 @@ public class MainActivity extends ComponentActivity {
         ACCENT_BG = palette[7];
         ACCENT_2 = palette[8];
 
-        // A single geometry scale across every palette keeps the app predictable.
         CARD_RADIUS = 22;
         BUTTON_RADIUS = 16;
         SMALL_RADIUS = 13;
