@@ -7,6 +7,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
@@ -66,12 +68,14 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private int ACCENT, ACCENT_BG, ACCENT_TEXT, BORDER, WARNING, DANGER;
 
     private static final int[][] TIMETABLE_THEMES = {
-            {0xFF080B11, 0xFF11161F, 0xFF1A222E, 0xFF374456, 0xFFF5F8FC, 0xFF9DAABD, 0xFF8BF0BE, 0xFF184234, 0xFF70D2E6},
-            {0xFF080F1C, 0xFF101B2E, 0xFF192942, 0xFF314665, 0xFFF2F7FF, 0xFF9FB1CC, 0xFF7ECDFF, 0xFF173B5F, 0xFFA9A8FF},
-            {0xFF180F17, 0xFF231722, 0xFF32212F, 0xFF4E3649, 0xFFFCF4F9, 0xFFBCA0B5, 0xFFF297C2, 0xFF4F2B42, 0xFFF8C287},
-            {0xFF0A1310, 0xFF14201B, 0xFF1E2F27, 0xFF364D41, 0xFFF2F8F3, 0xFFA3B8AB, 0xFF8EDCAE, 0xFF1E4634, 0xFFAFD3C1},
-            {0xFF16120D, 0xFF221C14, 0xFF31281C, 0xFF4F402B, 0xFFFAF6ED, 0xFFBEB094, 0xFFEEB75B, 0xFF4D391C, 0xFFE88E69},
-            {0xFFF2F4F8, 0xFFFFFFFF, 0xFFE9EDF4, 0xFFCFD7E4, 0xFF1D2636, 0xFF657184, 0xFF4D67CC, 0xFFE1E8FC, 0xFF24978F}
+            {0xFF0B1018, 0xFF131B27, 0xFF1B2635, 0xFF2B3A4B, 0xFFF4F7FB, 0xFFA6B3C3, 0xFF91E2BB, 0xFF1C3E31, 0xFF85BEDC},
+            {0xFF091421, 0xFF112335, 0xFF1A3045, 0xFF2B465F, 0xFFF3F8FD, 0xFFA9BED1, 0xFF6FD3E7, 0xFF143E4C, 0xFFA6B3FF},
+            {0xFF19111A, 0xFF271B29, 0xFF352538, 0xFF4E3651, 0xFFFAF4FA, 0xFFC3AEC4, 0xFFEEA3CC, 0xFF4C2B45, 0xFFEFC599},
+            {0xFF0D1611, 0xFF16231B, 0xFF1F3025, 0xFF304838, 0xFFF4F8F2, 0xFFB0C2B3, 0xFF97D7A5, 0xFF22432C, 0xFFC6DAAE},
+            {0xFF18140E, 0xFF262017, 0xFF352C1E, 0xFF4D402A, 0xFFFAF6EC, 0xFFC5B597, 0xFFF1BE67, 0xFF4E3A1C, 0xFFE2916F},
+            {0xFFF7F6F1, 0xFFFFFEFA, 0xFFEFEDE5, 0xFFDCD9CF, 0xFF23282F, 0xFF69707A, 0xFF3D57A5, 0xFFE2E8F9, 0xFF3A8477},
+            {0xFF141322, 0xFF1F1D31, 0xFF2C2943, 0xFF443E63, 0xFFF7F5FF, 0xFFB9B4D3, 0xFFB7A6FF, 0xFF3F3567, 0xFF8BD8DC},
+            {0xFF0B1018, 0xFF131B27, 0xFF1B2635, 0xFF2B3A4B, 0xFFF4F7FB, 0xFFA6B3C3, 0xFF91E2BB, 0xFF1C3E31, 0xFF85BEDC}
     };
 
     private static final class ScanInsight {
@@ -126,9 +130,61 @@ public final class CustomTimetableActivity extends ComponentActivity {
         return Math.max(0, Math.min(TIMETABLE_THEMES.length - 1, value));
     }
 
+    private boolean systemNightMode() {
+        return (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private boolean isLightPalette() {
+        return appliedThemeIndex == 5 || (appliedThemeIndex == 7 && !systemNightMode());
+    }
+
+    private int systemColor(String name, int fallback) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return fallback;
+        int id = getResources().getIdentifier(name, "color", "android");
+        if (id == 0) return fallback;
+        try {
+            return getResources().getColor(id, getTheme());
+        } catch (Resources.NotFoundException ignored) {
+            return fallback;
+        }
+    }
+
+    private int[] resolveThemePalette() {
+        int fallbackIndex = appliedThemeIndex == 7 ? (systemNightMode() ? 0 : 5) : appliedThemeIndex;
+        int[] fallback = TIMETABLE_THEMES[fallbackIndex];
+        if (appliedThemeIndex != 7 || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
+            return fallback;
+        }
+        if (isLightPalette()) {
+            return new int[] {
+                    systemColor("system_neutral1_50", fallback[0]),
+                    systemColor("system_neutral1_100", fallback[1]),
+                    systemColor("system_neutral2_100", fallback[2]),
+                    systemColor("system_neutral2_200", fallback[3]),
+                    systemColor("system_neutral1_900", fallback[4]),
+                    systemColor("system_neutral2_700", fallback[5]),
+                    systemColor("system_accent1_600", fallback[6]),
+                    systemColor("system_accent1_100", fallback[7]),
+                    systemColor("system_accent2_600", fallback[8])
+            };
+        }
+        return new int[] {
+                systemColor("system_neutral1_900", fallback[0]),
+                systemColor("system_neutral1_800", fallback[1]),
+                systemColor("system_neutral2_800", fallback[2]),
+                systemColor("system_neutral2_700", fallback[3]),
+                systemColor("system_neutral1_100", fallback[4]),
+                systemColor("system_neutral2_300", fallback[5]),
+                systemColor("system_accent1_200", fallback[6]),
+                systemColor("system_accent1_800", fallback[7]),
+                systemColor("system_accent2_200", fallback[8])
+        };
+    }
+
     private void applySelectedTheme() {
         appliedThemeIndex = clampTheme(preferences.getInt("theme", 0));
-        int[] palette = TIMETABLE_THEMES[appliedThemeIndex];
+        int[] palette = resolveThemePalette();
         BACKGROUND = palette[0];
         CARD = palette[1];
         CARD_ALT = palette[2];
@@ -137,16 +193,15 @@ public final class CustomTimetableActivity extends ComponentActivity {
         MUTED = palette[5];
         ACCENT = palette[6];
         ACCENT_BG = palette[7];
-        SUBTLE = blend(MUTED, BACKGROUND, 0.36f);
-        boolean light = appliedThemeIndex == 5;
-        ACCENT_TEXT = light ? Color.WHITE : ACCENT_TEXT;
-        WARNING = light ? 0xFF9A5B0B : WARNING;
-        DANGER = light ? 0xFFB23A43 : DANGER;
+        SUBTLE = blend(MUTED, BACKGROUND, 0.42f);
+        ACCENT_TEXT = isLightPalette() ? Color.WHITE : 0xFF102019;
+        WARNING = isLightPalette() ? 0xFF8A4B08 : 0xFFFFC47A;
+        DANGER = isLightPalette() ? 0xFFB3261E : 0xFFFF8F87;
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            getWindow().getDecorView().setSystemUiVisibility(light
-                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            getWindow().getDecorView().setSystemUiVisibility(isLightPalette()
+                    ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                     : 0);
         }
     }
@@ -163,46 +218,62 @@ public final class CustomTimetableActivity extends ComponentActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(BACKGROUND);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(18), dp(20), dp(28));
+        content.setClipToPadding(false);
+        content.setPadding(dp(20), dp(18), dp(20), dp(32));
         scroll.addView(content);
         setContentView(scroll);
 
-        TextView back = label("‹  Back", 13, MUTED, true);
-        back.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("‹", 28, TEXT, false);
+        back.setGravity(Gravity.CENTER);
+        back.setBackground(roundBackground(CARD, BORDER, 999));
+        back.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
         back.setOnClickListener(v -> finish());
-        content.addView(back);
+        header.addView(back);
+        TextView headerLabel = label("  YOUR SCHEDULE", 10, ACCENT, true);
+        headerLabel.setLetterSpacing(0.10f);
+        header.addView(headerLabel);
+        content.addView(header);
 
-        TextView title = label("Build your timetable.", 28, TEXT, true);
-        title.setPadding(0, dp(12), 0, dp(4));
+        TextView title = label("Bring your timetable in.", 29, TEXT, true);
+        title.setPadding(0, dp(25), 0, dp(6));
         content.addView(title);
         TextView subtitle = label(
-                "Scan or import your timetable. NextBell reads the layout, checks the classes and builds a schedule you can correct before activating.",
+                "A clear scan becomes an editable weekly schedule. Review every class before NextBell uses it.",
                 12, MUTED, false);
-        subtitle.setPadding(0, 0, 0, dp(18));
+        subtitle.setLineSpacing(dp(3), 1f);
+        subtitle.setPadding(0, 0, 0, dp(20));
         content.addView(subtitle);
 
         LinearLayout uploadCard = card();
-        TextView eyebrow = label("AI TIMETABLE IMPORT", 10, ACCENT, true);
+        TextView eyebrow = label("SMART IMPORT", 10, ACCENT, true);
+        eyebrow.setLetterSpacing(0.10f);
         addTo(uploadCard, eyebrow);
         TextView explanation = label(
-                "Upload the original PDF or a clear photo. You don't need to enter your college, semester, subjects or timings manually.",
+                "Use the camera for a clean multipage scan, or choose the original timetable file.",
                 12, TEXT, false);
-        explanation.setPadding(0, dp(7), 0, dp(12));
+        explanation.setLineSpacing(dp(3), 1f);
+        explanation.setPadding(0, dp(7), 0, dp(14));
         addTo(uploadCard, explanation);
-        scanButton = action("SCAN WITH CAMERA", true);
+
+        scanButton = action("Scan with camera", true);
         scanButton.setOnClickListener(v -> startDocumentScanner());
         addTo(uploadCard, scanButton);
 
-        pickButton = action("CHOOSE PDF, PHOTO OR CSV", false);
+        pickButton = action("Choose a file", false);
         pickButton.setOnClickListener(v -> pickFile());
         addTo(uploadCard, pickButton);
 
         TextView scanTip = label(
-                "Auto crop · perspective correction · multipage scan · OCR + Gemini",
-                9, MUTED, false);
-        scanTip.setPadding(0, dp(5), 0, dp(7));
+                "AUTO CROP  ·  MULTIPAGE  ·  ON-DEVICE OCR  ·  GEMINI",
+                9, MUTED, true);
+        scanTip.setLetterSpacing(0.04f);
+        scanTip.setPadding(0, dp(8), 0, dp(5));
         addTo(uploadCard, scanTip);
 
         progress = new ProgressBar(this);
@@ -210,21 +281,24 @@ public final class CustomTimetableActivity extends ComponentActivity {
         progress.setVisibility(View.GONE);
         addTo(uploadCard, progress);
         importStatus = label("", 11, MUTED, false);
-        importStatus.setPadding(0, dp(6), 0, 0);
+        importStatus.setPadding(0, dp(7), 0, 0);
         addTo(uploadCard, importStatus);
-        content.addView(uploadCard, sectionParams(0, 12));
+        content.addView(uploadCard, sectionParams(0, 14));
 
-        TextView formats = label("PDF  ·  JPG  ·  PNG  ·  WEBP  ·  CSV  ·  TXT  ·  TSV", 9,
-                SUBTLE, true);
-        formats.setPadding(dp(3), 0, 0, dp(15));
-        content.addView(formats);
+        LinearLayout formatCard = card();
+        addTo(formatCard, label("SUPPORTED FILES", 9, ACCENT, true));
+        TextView formats = label("PDF   JPG   PNG   WEBP   CSV   TXT   TSV", 11, TEXT, true);
+        formats.setPadding(0, dp(6), 0, 0);
+        addTo(formatCard, formats);
+        content.addView(formatCard, sectionParams(0, 18));
 
         if (!draftEntries.isEmpty()) renderReview();
         else renderActiveTimetable();
 
-        TextView manual = label("+ Add a class manually", 11, MUTED, true);
+        TextView manual = label("+  Add a class manually", 11, ACCENT, true);
         manual.setGravity(Gravity.CENTER);
-        manual.setPadding(0, dp(17), 0, dp(14));
+        manual.setBackground(roundBackground(CARD, BORDER, 16));
+        manual.setPadding(0, dp(15), 0, dp(15));
         manual.setOnClickListener(v -> {
             if (draftEntries.isEmpty()) showManualEntry(null);
             else showDraftEntryDialog(-1);
@@ -1357,7 +1431,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         view.setHint(hint);
         view.setSingleLine(true);
         view.setTextSize(14);
-        view.setPadding(dp(12), dp(5), dp(12), dp(5));
+        view.setTextColor(TEXT);
+        view.setHintTextColor(MUTED);
+        view.setPadding(dp(13), dp(5), dp(13), dp(5));
+        view.setBackground(roundBackground(CARD_ALT, BORDER, 13));
         view.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
         return view;
     }
@@ -1375,13 +1452,16 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private TextView action(String value, boolean primary) {
         TextView view = label(value, 12, primary ? ACCENT_TEXT : TEXT, true);
         view.setGravity(Gravity.CENTER);
-        view.setLetterSpacing(0.04f);
-        view.setPadding(dp(14), dp(14), dp(14), dp(14));
-        view.setBackground(roundBackground(primary ? ACCENT : CARD_ALT,
-                primary ? ACCENT : BORDER, 15));
+        view.setLetterSpacing(0.015f);
+        view.setPadding(dp(14), dp(13), dp(14), dp(13));
+        view.setMinHeight(dp(48));
+        view.setBackground(roundBackground(
+                primary ? ACCENT : CARD_ALT,
+                primary ? ACCENT : BORDER,
+                16
+        ));
         view.setClickable(true);
         view.setFocusable(true);
-        view.setElevation(dp(primary ? 2 : 0));
         return view;
     }
 
@@ -1402,8 +1482,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private LinearLayout card() {
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setPadding(dp(16), dp(15), dp(16), dp(15));
-        view.setBackground(roundBackground(CARD, BORDER, 20));
+        view.setPadding(dp(17), dp(16), dp(17), dp(16));
+        view.setBackground(roundBackground(CARD, BORDER, 22));
         view.setElevation(dp(2));
         return view;
     }
