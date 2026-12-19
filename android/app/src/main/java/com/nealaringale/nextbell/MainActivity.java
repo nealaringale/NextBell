@@ -4,6 +4,8 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.Dialog;
@@ -29,13 +31,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.view.WindowInsets;
 import android.graphics.Insets;
@@ -147,6 +152,11 @@ public class MainActivity extends ComponentActivity {
     private int themeIndex;
     private boolean reducedMotion;
     private String selectedScreen = "home";
+    private boolean inOnboarding;
+    private int onboardingStep;
+    private String onboardingName = "";
+    private boolean onboardingCollegeExpanded;
+    private ActivityResultLauncher<Intent> onboardingTimetableLauncher;
     private Runnable refreshRunnable;
     private boolean openedNotificationSettings;
     private boolean paymentAlertReceiverRegistered;
@@ -221,6 +231,18 @@ public class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (inOnboarding) {
+                    if (onboardingStep == 1 && onboardingCollegeExpanded) {
+                        onboardingCollegeExpanded = false;
+                        showSetupTimetableStep(false);
+                    } else if (onboardingStep == 1) {
+                        onboardingStep = 0;
+                        showSetupNameStep(false);
+                    } else {
+                        finish();
+                    }
+                    return;
+                }
                 if (!"home".equals(selectedScreen)) {
                     navigate("home");
                 } else {
@@ -228,6 +250,19 @@ public class MainActivity extends ComponentActivity {
                 }
             }
         });
+
+        onboardingTimetableLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (!inOnboarding) return;
+                    if (CollegeCatalog.CUSTOM.equals(getCollegeId())
+                            && CustomTimetableStore.hasEntries(preferences)
+                            && !getName().isEmpty()) {
+                        completeOnboardingIntoApp();
+                    } else if (onboardingStep == 1) {
+                        showSetupTimetableStep(false);
+                    }
+                });
 
         preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         zone = CollegeCatalog.CUSTOM.equals(CollegeCatalog.normalize(
@@ -268,8 +303,13 @@ public class MainActivity extends ComponentActivity {
         applyTheme();
 
         if (!hasSavedProfile()) {
+            inOnboarding = true;
+            onboardingStep = 0;
+            onboardingName = getName();
+            onboardingCollegeExpanded = false;
             showSetupScreen();
         } else {
+            inOnboarding = false;
             selectedScreen = "home";
             weekSelectedDay = todayNameOrMonday();
             openApp();
@@ -345,7 +385,11 @@ public class MainActivity extends ComponentActivity {
     }
 
     private boolean hasSavedProfile() {
-        if (getName().isEmpty() || preferences.getInt(KEY_ROLL_NUMBER, -1) <= 0) return false;
+        if (getName().isEmpty()) return false;
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            return CustomTimetableStore.hasEntries(preferences);
+        }
+        if (preferences.getInt(KEY_ROLL_NUMBER, -1) <= 0) return false;
         return !CollegeCatalog.DYPIT.equals(getCollegeId()) || !getBatch().isEmpty();
     }
 
@@ -710,7 +754,394 @@ public class MainActivity extends ComponentActivity {
         refreshLiveUi();
     }
 
+    private void completeOnboardingIntoApp() {
+        inOnboarding = false;
+        onboardingStep = 0;
+        onboardingCollegeExpanded = false;
+        zone = CollegeCatalog.CUSTOM.equals(getCollegeId())
+                ? CustomTimetableStore.zone(preferences) : ZoneId.of("Asia/Kolkata");
+        weekSelectedDay = todayNameOrMonday();
+        selectedScreen = "home";
+        NotificationScheduler.scheduleUpcoming(this);
+        NextClassWidgetProvider.refreshAll(this);
+        LiveStatusReceiver.updateNow(this);
+        hideKeyboard();
+        openApp();
+    }
+
+    private String firstNameOf(String fullName) {
+        if (fullName == null) return "";
+        String trimmed = fullName.trim();
+        if (trimmed.isEmpty()) return "";
+        int space = trimmed.indexOf(' ');
+        return space > 0 ? trimmed.substring(0, space) : trimmed;
+    }
+
+    private void animateOnboardingStep(View view, int direction) {
+        if (view == null) return;
+        if (reducedMotion) {
+            view.setAlpha(1f);
+            view.setTranslationX(0f);
+            view.setTranslationY(0f);
+            return;
+        }
+        view.setAlpha(0f);
+        view.setTranslationX(direction * dp(22));
+        view.setTranslationY(direction == 0 ? dp(10) : 0f);
+        view.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .translationY(0f)
+                .setDuration(300)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+    }
+
+    private LinearLayout buildOnboardingHeader(int step, Runnable onBack) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(14), dp(20), dp(8));
+
+        if (onBack != null) {
+            FrameLayout backButton = new FrameLayout(this);
+            backButton.setBackground(ripple(SURFACE, SURFACE_2, BORDER, 16));
+            backButton.setClickable(true);
+            backButton.setFocusable(true);
+            backButton.setContentDescription("Back");
+            ImageView arrow = new ImageView(this);
+            arrow.setImageResource(R.drawable.ic_arrow_back);
+            arrow.setColorFilter(TEXT);
+            arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams arrowParams = new FrameLayout.LayoutParams(dp(18), dp(18));
+            arrowParams.gravity = Gravity.CENTER;
+            backButton.addView(arrow, arrowParams);
+            backButton.setOnClickListener(v -> {
+                tap(v);
+                onBack.run();
+            });
+            installPressAnimation(backButton);
+            LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+            backParams.setMargins(0, 0, dp(12), 0);
+            header.addView(backButton, backParams);
+        } else {
+            ImageView miniLogo = new ImageView(this);
+            miniLogo.setImageResource(R.drawable.ic_nextbell_logo);
+            miniLogo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            miniLogo.setContentDescription("NextBell logo");
+            LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+            logoParams.setMargins(0, 0, dp(12), 0);
+            header.addView(miniLogo, logoParams);
+        }
+
+        LinearLayout bars = new LinearLayout(this);
+        bars.setOrientation(LinearLayout.HORIZONTAL);
+        bars.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 2; i++) {
+            View seg = new View(this);
+            seg.setBackground(round(i <= step ? ACCENT : BORDER, Color.TRANSPARENT, 99));
+            LinearLayout.LayoutParams segParams = new LinearLayout.LayoutParams(0, dp(4), 1f);
+            if (i > 0) segParams.setMargins(dp(6), 0, 0, 0);
+            bars.addView(seg, segParams);
+        }
+        header.addView(bars, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView stepLabel = text((step + 1) + " / 2", 11, MUTED);
+        stepLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        stepLabel.setLetterSpacing(0.06f);
+        stepLabel.setPadding(dp(14), 0, 0, 0);
+        header.addView(stepLabel);
+
+        return header;
+    }
+
     private void showSetupScreen() {
+        inOnboarding = true;
+        if (onboardingStep == 1) {
+            showSetupTimetableStep(false);
+        } else {
+            onboardingStep = 0;
+            showSetupNameStep(false);
+        }
+    }
+
+    private void showSetupNameStep(boolean animateForward) {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(BG);
+
+        outer.addView(buildOnboardingHeader(0, null), new LinearLayout.LayoutParams(-1, -2));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackgroundColor(BG);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setGravity(Gravity.CENTER_VERTICAL);
+        body.setPadding(dp(24), dp(12), dp(24), dp(24));
+
+        FrameLayout emblemFrame = new FrameLayout(this);
+        emblemFrame.setBackground(round(ACCENT_BG, blend(ACCENT, BORDER, 0.45f), 20));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_nextbell_logo);
+        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams emblemLogoParams = new FrameLayout.LayoutParams(dp(42), dp(42));
+        emblemLogoParams.gravity = Gravity.CENTER;
+        emblemFrame.addView(logo, emblemLogoParams);
+        LinearLayout.LayoutParams emblemParams = new LinearLayout.LayoutParams(dp(64), dp(64));
+        emblemParams.setMargins(0, 0, 0, dp(24));
+        body.addView(emblemFrame, emblemParams);
+
+        TextView eyebrow = sectionLabel("WELCOME TO NEXTBELL");
+        eyebrow.setTextColor(ACCENT);
+        eyebrow.setTextSize(10);
+        eyebrow.setLetterSpacing(0.14f);
+        body.addView(eyebrow);
+
+        TextView title = text("What should we\ncall you?", 34, TEXT);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setLetterSpacing(-0.025f);
+        title.setLineSpacing(0f, 1.08f);
+        title.setPadding(0, dp(10), 0, 0);
+        body.addView(title);
+
+        TextView subtitle = text(
+                "Your classes, attendance, and daily spending — built calmly around your day.",
+                14, MUTED);
+        subtitle.setLineSpacing(0f, 1.28f);
+        subtitle.setPadding(0, dp(12), 0, dp(34));
+        body.addView(subtitle);
+
+        TextView fieldCaption = sectionLabel("FIRST NAME OR FULL NAME");
+        fieldCaption.setLetterSpacing(0.11f);
+        fieldCaption.setPadding(0, 0, 0, dp(8));
+        body.addView(fieldCaption);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setSingleLine(true);
+        nameInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        nameInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        nameInput.setAutofillHints(View.AUTOFILL_HINT_NAME);
+        nameInput.setTextSize(26);
+        nameInput.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        nameInput.setTextColor(TEXT);
+        nameInput.setHintTextColor(SUBTLE);
+        nameInput.setHint("Your name");
+        nameInput.setBackground(null);
+        nameInput.setPadding(0, dp(10), 0, dp(12));
+        nameInput.setMinimumHeight(dp(54));
+        if (!onboardingName.isEmpty()) {
+            nameInput.setText(onboardingName);
+            nameInput.setSelection(onboardingName.length());
+        }
+        body.addView(nameInput, new LinearLayout.LayoutParams(-1, -2));
+
+        View underline = new View(this);
+        underline.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams underlineParams = new LinearLayout.LayoutParams(-1, dp(2));
+        body.addView(underline, underlineParams);
+
+        TextView feedback = text("", 13, ACCENT);
+        feedback.setPadding(0, dp(12), 0, 0);
+        feedback.setMinHeight(dp(34));
+        body.addView(feedback);
+
+        scroll.addView(body, new ScrollView.LayoutParams(-1, -2));
+        outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setPadding(dp(24), dp(8), dp(24), dp(22));
+        footer.setBackgroundColor(BG);
+
+        TextView continueButton = text("Continue", 14, MUTED);
+        continueButton.setGravity(Gravity.CENTER);
+        continueButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        continueButton.setLetterSpacing(0.02f);
+        continueButton.setMinHeight(dp(54));
+        continueButton.setClickable(true);
+        continueButton.setFocusable(true);
+        continueButton.setContentDescription("Continue to timetable setup");
+        installPressAnimation(continueButton);
+        footer.addView(continueButton, new LinearLayout.LayoutParams(-1, dp(54)));
+
+        TextView privacy = text(
+                "Stored privately on this phone · Optional cloud sync anytime",
+                10, MUTED);
+        privacy.setGravity(Gravity.CENTER);
+        privacy.setPadding(0, dp(12), 0, 0);
+        footer.addView(privacy);
+
+        outer.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+
+        Runnable updateNameUi = () -> {
+            String value = nameInput.getText().toString().trim();
+            boolean ready = !value.isEmpty();
+            if (ready) {
+                String first = firstNameOf(value);
+                feedback.setText("Nice to meet you, " + first + ".");
+                feedback.setTextColor(ACCENT);
+                continueButton.setTextColor(BG);
+                continueButton.setBackground(ripple(
+                        ACCENT, blend(ACCENT, BG, 0.16f), ACCENT, 18));
+            } else {
+                feedback.setText("");
+                continueButton.setTextColor(MUTED);
+                continueButton.setBackground(ripple(
+                        SURFACE_2, blend(SURFACE_2, BG, 0.12f), BORDER, 18));
+            }
+        };
+
+        nameInput.setOnFocusChangeListener((v, hasFocus) ->
+                underline.setBackgroundColor(hasFocus ? ACCENT : BORDER));
+
+        nameInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                updateNameUi.run();
+            }
+        });
+
+        Runnable proceed = () -> {
+            String entered = nameInput.getText().toString().trim();
+            if (entered.isEmpty()) {
+                feedback.setText("Enter your name to continue.");
+                feedback.setTextColor(Color.rgb(255, 165, 128));
+                underline.setBackgroundColor(Color.rgb(255, 165, 128));
+                shake(nameInput);
+                nameInput.requestFocus();
+                return;
+            }
+            onboardingName = entered;
+            preferences.edit().putString(KEY_NAME, entered).apply();
+            hideKeyboard();
+            onboardingStep = 1;
+            showSetupTimetableStep(true);
+        };
+
+        nameInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_NEXT || actionId == EditorInfo.IME_ACTION_DONE) {
+                proceed.run();
+                return true;
+            }
+            return false;
+        });
+
+        continueButton.setOnClickListener(v -> {
+            tap(v);
+            proceed.run();
+        });
+
+        updateNameUi.run();
+
+        applySystemBarInsets(outer);
+        setContentView(outer);
+        outer.requestApplyInsets();
+        animateOnboardingStep(body, animateForward ? 1 : 0);
+        if (!reducedMotion) {
+            emblemFrame.setScaleX(0.9f);
+            emblemFrame.setScaleY(0.9f);
+            emblemFrame.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(420)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
+        if (onboardingName.isEmpty()) {
+            nameInput.post(() -> {
+                nameInput.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(nameInput, InputMethodManager.SHOW_IMPLICIT);
+            });
+        }
+    }
+
+    private LinearLayout buildTimetableOptionCard(
+            int iconRes, int iconTint, int iconBg,
+            String badgeText, String titleText, String descText,
+            boolean highlighted, Runnable onClick) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(18), dp(18), dp(18));
+        card.setBackground(ripple(
+                highlighted ? SURFACE : SURFACE,
+                blend(SURFACE_2, BG, 0.14f),
+                highlighted ? blend(iconTint, BORDER, 0.45f) : BORDER,
+                22));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setContentDescription(titleText + ". " + descText);
+        installPressAnimation(card);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        FrameLayout iconBadge = new FrameLayout(this);
+        iconBadge.setBackground(round(iconBg, Color.TRANSPARENT, 14));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(iconTint);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(dp(22), dp(22));
+        iconParams.gravity = Gravity.CENTER;
+        iconBadge.addView(icon, iconParams);
+        topRow.addView(iconBadge, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        topRow.addView(spacer(0, 1), new LinearLayout.LayoutParams(0, 1, 1f));
+
+        if (badgeText != null && !badgeText.isEmpty()) {
+            TextView badge = text(badgeText, 9, iconTint);
+            badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            badge.setLetterSpacing(0.08f);
+            badge.setPadding(dp(10), dp(5), dp(10), dp(5));
+            badge.setBackground(round(iconBg, Color.TRANSPARENT, 99));
+            topRow.addView(badge);
+        }
+
+        ImageView chevron = new ImageView(this);
+        chevron.setImageResource(R.drawable.ic_chevron_right);
+        chevron.setColorFilter(MUTED);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams chevParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+        chevParams.setMargins(dp(8), 0, 0, 0);
+        topRow.addView(chevron, chevParams);
+
+        card.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView cardTitle = text(titleText, 17, TEXT);
+        cardTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        cardTitle.setPadding(0, dp(14), 0, 0);
+        card.addView(cardTitle);
+
+        TextView cardDesc = text(descText, 12, MUTED);
+        cardDesc.setLineSpacing(0f, 1.28f);
+        cardDesc.setPadding(0, dp(5), 0, 0);
+        card.addView(cardDesc);
+
+        card.setOnClickListener(v -> {
+            tap(v);
+            onClick.run();
+        });
+        return card;
+    }
+
+    private void showSetupTimetableStep(boolean animateForward) {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(BG);
+
+        outer.addView(buildOnboardingHeader(1, () -> {
+            onboardingCollegeExpanded = false;
+            onboardingStep = 0;
+            showSetupNameStep(false);
+        }), new LinearLayout.LayoutParams(-1, -2));
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -718,75 +1149,134 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(22), dp(26), dp(22), dp(30));
-        page.setBackgroundColor(BG);
+        page.setPadding(dp(22), dp(14), dp(22), dp(32));
 
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_nextbell_logo);
-        logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        logo.setContentDescription("NextBell logo");
-        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(72), dp(72));
-        logoParams.gravity = Gravity.CENTER_HORIZONTAL;
-        page.addView(logo, logoParams);
+        String displayFirst = firstNameOf(onboardingName.isEmpty() ? getName() : onboardingName);
+        TextView eyebrow = sectionLabel("TIMETABLE SETUP");
+        eyebrow.setTextColor(ACCENT);
+        eyebrow.setTextSize(10);
+        eyebrow.setLetterSpacing(0.14f);
+        page.addView(eyebrow);
 
-        TextView title = text("Welcome to NextBell", 28, TEXT);
-        title.setGravity(Gravity.CENTER);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, dp(14), 0, 0);
+        TextView title = text(
+                displayFirst.isEmpty()
+                        ? "Set up your\ntimetable"
+                        : "Great to meet you,\n" + displayFirst + ".",
+                30, TEXT);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setLetterSpacing(-0.02f);
+        title.setLineSpacing(0f, 1.1f);
+        title.setPadding(0, dp(8), 0, 0);
         page.addView(title);
 
         TextView subtitle = text(
-                "Choose your college first. NextBell will load only the timetable and divisions for that campus.",
-                12, MUTED
-        );
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, dp(7), 0, dp(22));
+                "Upload your own schedule with Gemini AI, or choose a built-in college timetable.",
+                13, MUTED);
+        subtitle.setLineSpacing(0f, 1.28f);
+        subtitle.setPadding(0, dp(10), 0, dp(22));
         page.addView(subtitle);
 
-        LinearLayout card = cardColumn();
-        card.setPadding(dp(17), dp(18), dp(17), dp(18));
+        final boolean hasSavedCustom = CustomTimetableStore.hasEntries(preferences);
+        if (hasSavedCustom) {
+            LinearLayout savedCard = buildTimetableOptionCard(
+                    R.drawable.ic_calendar,
+                    ACCENT,
+                    ACCENT_BG,
+                    "SAVED",
+                    "Use my imported timetable",
+                    "You already have a custom timetable saved on this phone. Continue straight into NextBell.",
+                    true,
+                    () -> {
+                        preferences.edit()
+                                .putString(KEY_NAME, onboardingName.isEmpty() ? getName() : onboardingName)
+                                .putString(KEY_COLLEGE_ID, CollegeCatalog.CUSTOM)
+                                .apply();
+                        completeOnboardingIntoApp();
+                    });
+            LinearLayout.LayoutParams savedParams = new LinearLayout.LayoutParams(-1, -2);
+            savedParams.setMargins(0, 0, 0, dp(12));
+            page.addView(savedCard, savedParams);
+        }
+
+        LinearLayout uploadCard = buildTimetableOptionCard(
+                R.drawable.ic_upload,
+                ACCENT,
+                ACCENT_BG,
+                "AI SCAN",
+                "Upload or scan timetable",
+                "Snap a photo, scan a PDF, or import CSV. Gemini organizes your classes, rooms, and batches.",
+                !hasSavedCustom && !onboardingCollegeExpanded,
+                () -> {
+                    String safeName = onboardingName.isEmpty() ? getName() : onboardingName;
+                    preferences.edit().putString(KEY_NAME, safeName).apply();
+                    Intent intent = new Intent(this, CustomTimetableActivity.class);
+                    intent.putExtra("from_onboarding", true);
+                    onboardingTimetableLauncher.launch(intent);
+                });
+        LinearLayout.LayoutParams uploadParams = new LinearLayout.LayoutParams(-1, -2);
+        uploadParams.setMargins(0, 0, 0, dp(12));
+        page.addView(uploadCard, uploadParams);
+
+        LinearLayout collegePanel = cardColumn();
+        collegePanel.setPadding(dp(18), dp(18), dp(18), dp(18));
+        collegePanel.setVisibility(onboardingCollegeExpanded ? View.VISIBLE : View.GONE);
+
+        LinearLayout selectCollegeCard = buildTimetableOptionCard(
+                R.drawable.ic_college,
+                ACCENT_2,
+                blend(ACCENT_2, BG, 0.80f),
+                "OFFICIAL",
+                "Select college timetable",
+                "Instant pre-loaded schedules for NMIET and DY Patil Pimpri, filtered by division and roll number.",
+                onboardingCollegeExpanded,
+                () -> {
+                    onboardingCollegeExpanded = !onboardingCollegeExpanded;
+                    collegePanel.setVisibility(onboardingCollegeExpanded ? View.VISIBLE : View.GONE);
+                    if (onboardingCollegeExpanded) {
+                        animateOnboardingStep(collegePanel, 0);
+                        scroll.post(() -> scroll.smoothScrollTo(0, collegePanel.getTop()));
+                    }
+                });
+        LinearLayout.LayoutParams selectParams = new LinearLayout.LayoutParams(-1, -2);
+        selectParams.setMargins(0, 0, 0, dp(12));
+        page.addView(selectCollegeCard, selectParams);
 
         final String[] selectedCollege = {""};
         final String[] selectedDivision = {""};
         final String[] selectedGroup = {""};
 
-        card.addView(sectionLabel("YOUR NAME"), sectionParams(0, 6));
-        EditText nameInput = field("e.g. Your name", false);
-        LinearLayout.LayoutParams nameParams = fieldParams();
-        nameParams.setMargins(0, 0, 0, dp(17));
-        card.addView(nameInput, nameParams);
-
-        card.addView(sectionLabel("YOUR COLLEGE"), sectionParams(0, 8));
+        collegePanel.addView(sectionLabel("YOUR COLLEGE"), sectionParams(0, 8));
         LinearLayout collegeChoices = new LinearLayout(this);
         collegeChoices.setOrientation(LinearLayout.VERTICAL);
-        card.addView(collegeChoices);
+        collegePanel.addView(collegeChoices);
 
-        TextView selectedCollegeLabel = text("Select the institution where you study.", 9, MUTED);
-        selectedCollegeLabel.setPadding(dp(2), dp(7), dp(2), dp(12));
-        card.addView(selectedCollegeLabel);
+        TextView selectedCollegeLabel = text("Select the institution where you study.", 10, MUTED);
+        selectedCollegeLabel.setPadding(dp(2), dp(8), dp(2), dp(14));
+        collegePanel.addView(selectedCollegeLabel);
 
-        card.addView(sectionLabel("YOUR DIVISION"), sectionParams(0, 7));
+        collegePanel.addView(sectionLabel("YOUR DIVISION"), sectionParams(0, 7));
         LinearLayout divisionChoices = new LinearLayout(this);
         divisionChoices.setOrientation(LinearLayout.VERTICAL);
-        card.addView(divisionChoices);
+        collegePanel.addView(divisionChoices);
 
-        card.addView(sectionLabel("ROLL NUMBER"), sectionParams(0, 14));
+        TextView rollLabel = sectionLabel("ROLL NUMBER");
+        collegePanel.addView(rollLabel, sectionParams(0, 14));
         EditText rollInput = field("Enter your roll number", true);
-        card.addView(rollInput, fieldParams());
+        rollInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        collegePanel.addView(rollInput, fieldParams());
 
         TextView groupLabel = sectionLabel("YOUR PRACTICAL GROUP");
         groupLabel.setPadding(0, dp(15), 0, dp(5));
-        card.addView(groupLabel);
+        collegePanel.addView(groupLabel);
         LinearLayout groupChoices = new LinearLayout(this);
         groupChoices.setOrientation(LinearLayout.HORIZONTAL);
-        card.addView(groupChoices);
+        collegePanel.addView(groupChoices);
 
         TextView groupHint = text(
-                "The supplied D. Y. Patil master timetable lists groups such as A1/A2 but does not publish roll-number ranges. Choose the group shown in your batch notice.",
-                9, MUTED
-        );
-        groupHint.setPadding(0, dp(6), 0, dp(14));
-        card.addView(groupHint);
+                "Choose the practical group shown on your D. Y. Patil batch notice (for example A1 or A2).",
+                10, MUTED);
+        groupHint.setPadding(0, dp(6), 0, dp(10));
+        collegePanel.addView(groupHint);
 
         Runnable refreshAcademicChoices = () -> {
             selectedCollegeLabel.setText(selectedCollege[0].isEmpty()
@@ -819,17 +1309,26 @@ public class MainActivity extends ComponentActivity {
         });
         refreshAcademicChoices.run();
 
-        TextView continueButton = actionButton("CREATE MY TIMETABLE", true);
-        LinearLayout.LayoutParams continueParams = new LinearLayout.LayoutParams(-1, dp(50));
-        continueParams.setMargins(0, dp(18), 0, 0);
-        card.addView(continueButton, continueParams);
-        continueButton.setOnClickListener(v -> {
-            String name = nameInput.getText().toString().trim();
+        TextView createButton = text("Open my timetable", 14, BG);
+        createButton.setGravity(Gravity.CENTER);
+        createButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        createButton.setLetterSpacing(0.02f);
+        createButton.setMinHeight(dp(52));
+        createButton.setBackground(ripple(ACCENT, blend(ACCENT, BG, 0.16f), ACCENT, 18));
+        createButton.setClickable(true);
+        createButton.setFocusable(true);
+        installPressAnimation(createButton);
+        LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-1, dp(52));
+        createParams.setMargins(0, dp(18), 0, 0);
+        collegePanel.addView(createButton, createParams);
+
+        Runnable submitCollege = () -> {
+            String safeName = onboardingName.isEmpty() ? getName() : onboardingName;
             String raw = rollInput.getText().toString().trim();
 
-            if (name.isEmpty()) {
-                nameInput.setError("Enter your name.");
-                nameInput.requestFocus();
+            if (safeName.isEmpty()) {
+                onboardingStep = 0;
+                showSetupNameStep(false);
                 return;
             }
             if (selectedCollege[0].isEmpty()) {
@@ -841,8 +1340,9 @@ public class MainActivity extends ComponentActivity {
                 return;
             }
             if (CollegeCatalog.DYPIT.equals(selectedCollege[0]) && selectedGroup[0].isEmpty()) {
-                Toast.makeText(this, "Choose the practical group printed on your timetable.", Toast.LENGTH_LONG).show();
-                groupHint.setTextColor(Color.rgb(255, 177, 120));
+                Toast.makeText(this, "Choose the practical group printed on your timetable.",
+                        Toast.LENGTH_LONG).show();
+                groupHint.setTextColor(Color.rgb(255, 165, 128));
                 return;
             }
             try {
@@ -850,45 +1350,50 @@ public class MainActivity extends ComponentActivity {
                 if (!CollegeScheduleData.isValidRoll(
                         selectedCollege[0], selectedDivision[0], roll)) {
                     rollInput.setError("Enter a valid roll number for this division.");
+                    rollInput.requestFocus();
                     return;
                 }
                 String group = CollegeCatalog.DYPIT.equals(selectedCollege[0])
                         ? selectedGroup[0]
                         : CollegeScheduleData.batchForRoll(
                                 selectedCollege[0], selectedDivision[0], roll);
-                saveProfile(name, roll, selectedDivision[0], selectedCollege[0], group);
-                weekSelectedDay = todayNameOrMonday();
-                selectedScreen = "home";
-                NotificationScheduler.scheduleUpcoming(this);
-                NextClassWidgetProvider.refreshAll(this);
-                LiveStatusReceiver.updateNow(this);
-                openApp();
+                saveProfile(safeName, roll, selectedDivision[0], selectedCollege[0], group);
+                completeOnboardingIntoApp();
             } catch (NumberFormatException e) {
                 rollInput.setError("Enter your roll number.");
+                rollInput.requestFocus();
             }
+        };
+
+        rollInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitCollege.run();
+                return true;
+            }
+            return false;
         });
 
-        page.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        TextView privacy = text(
-                "Your student profile is saved on this phone. You can change your college later in Settings → College & Academics.",
-                9, MUTED
-        );
-        privacy.setGravity(Gravity.CENTER);
-        privacy.setPadding(dp(8), dp(12), dp(8), 0);
-        page.addView(privacy);
+        createButton.setOnClickListener(v -> {
+            tap(v);
+            submitCollege.run();
+        });
+
+        page.addView(collegePanel, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView note = text(
+                "You can switch colleges or upload a new timetable anytime in Settings.",
+                10, MUTED);
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(dp(8), dp(18), dp(8), 0);
+        page.addView(note);
 
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
-        applySystemBarInsets(scroll);
-        setContentView(scroll);
-        scroll.requestApplyInsets();
-        animatePageIn(scroll);
-        if (!reducedMotion) {
-            logo.animate().rotationBy(360f)
-                    .setDuration(700)
-                    .setStartDelay(120)
-                    .setInterpolator(new DecelerateInterpolator())
-                    .start();
-        }
+        outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        applySystemBarInsets(outer);
+        setContentView(outer);
+        outer.requestApplyInsets();
+        animateOnboardingStep(page, animateForward ? 1 : -1);
     }
 
     private void buildHomeScreen() {

@@ -1027,6 +1027,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
                 Toast.LENGTH_LONG).show();
         setResult(RESULT_OK);
+        if (getIntent().getBooleanExtra("from_onboarding", false)) {
+            finish();
+            return;
+        }
         buildScreen();
     }
 
@@ -1314,6 +1318,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         refreshScheduleConsumers();
         Toast.makeText(this, "Imported timetable is now active.", Toast.LENGTH_LONG).show();
         setResult(RESULT_OK);
+        if (getIntent().getBooleanExtra("from_onboarding", false)) {
+            finish();
+            return;
+        }
         buildScreen();
     }
 
