@@ -67,7 +67,7 @@ public final class CollegeCatalog {
     }
 
     public static String timetableDescription(String collegeId) {
-        if (CUSTOM.equals(normalize(collegeId))) return "Your reviewed timetable is active across Home, Week, attendance, reminders and the home-screen widget. You can replace or edit it at any time.";
+        if (CUSTOM.equals(normalize(collegeId))) return "Your reviewed timetable is active across Home, Week, reminders and the home-screen widget. You can replace or edit it at any time.";
         return DYPIT.equals(normalize(collegeId))
                 ? "Official D. Y. Patil Institute of Technology FE master timetable, AY 2026–27 Semester I, effective 5 October 2026. Divisions A–T are available Monday to Friday. Select the practical group printed on your timetable; the supplied master timetable does not include roll-number ranges for groups."
                 : "NMIET First Year timetable, Academic Year 2026–27. Division-specific weekly schedules and practical batches are enabled.";

@@ -68,14 +68,12 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private int ACCENT, ACCENT_BG, ACCENT_TEXT, BORDER, WARNING, DANGER;
 
     private static final int[][] TIMETABLE_THEMES = {
-            {0xFF0B1018, 0xFF131B27, 0xFF1B2635, 0xFF2B3A4B, 0xFFF4F7FB, 0xFFA6B3C3, 0xFF91E2BB, 0xFF1C3E31, 0xFF85BEDC},
-            {0xFF091421, 0xFF112335, 0xFF1A3045, 0xFF2B465F, 0xFFF3F8FD, 0xFFA9BED1, 0xFF6FD3E7, 0xFF143E4C, 0xFFA6B3FF},
-            {0xFF19111A, 0xFF271B29, 0xFF352538, 0xFF4E3651, 0xFFFAF4FA, 0xFFC3AEC4, 0xFFEEA3CC, 0xFF4C2B45, 0xFFEFC599},
-            {0xFF0D1611, 0xFF16231B, 0xFF1F3025, 0xFF304838, 0xFFF4F8F2, 0xFFB0C2B3, 0xFF97D7A5, 0xFF22432C, 0xFFC6DAAE},
-            {0xFF18140E, 0xFF262017, 0xFF352C1E, 0xFF4D402A, 0xFFFAF6EC, 0xFFC5B597, 0xFFF1BE67, 0xFF4E3A1C, 0xFFE2916F},
-            {0xFFF7F6F1, 0xFFFFFEFA, 0xFFEFEDE5, 0xFFDCD9CF, 0xFF23282F, 0xFF69707A, 0xFF3D57A5, 0xFFE2E8F9, 0xFF3A8477},
-            {0xFF141322, 0xFF1F1D31, 0xFF2C2943, 0xFF443E63, 0xFFF7F5FF, 0xFFB9B4D3, 0xFFB7A6FF, 0xFF3F3567, 0xFF8BD8DC},
-            {0xFF0B1018, 0xFF131B27, 0xFF1B2635, 0xFF2B3A4B, 0xFFF4F7FB, 0xFFA6B3C3, 0xFF91E2BB, 0xFF1C3E31, 0xFF85BEDC}
+            // 0 · Slate (calm neutral dark)
+            {0xFF0E1116, 0xFF151A22, 0xFF1D2430, 0xFF2A3342, 0xFFEEF2F6, 0xFF9AA6B8, 0xFF7CC4B8, 0xFF19302E, 0xFFA7B8D8},
+            // 1 · Porcelain (calm warm editorial light)
+            {0xFFF5F4F0, 0xFFFCFBF9, 0xFFEBE9E2, 0xFFDAD6CC, 0xFF1C2026, 0xFF5B626E, 0xFF2E5E7A, 0xFFE3ECF1, 0xFF4A786C},
+            // 2 · Dusk (calm warm low-glare evening)
+            {0xFF161311, 0xFF201B18, 0xFF2B2520, 0xFF3E352E, 0xFFF4EEE7, 0xFFB4A698, 0xFFDFB889, 0xFF362A1E, 0xFF9AB8A8}
     };
 
     private static final class ScanInsight {
@@ -130,56 +128,12 @@ public final class CustomTimetableActivity extends ComponentActivity {
         return Math.max(0, Math.min(TIMETABLE_THEMES.length - 1, value));
     }
 
-    private boolean systemNightMode() {
-        return (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-    }
-
     private boolean isLightPalette() {
-        return appliedThemeIndex == 5 || (appliedThemeIndex == 7 && !systemNightMode());
-    }
-
-    private int systemColor(String name, int fallback) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return fallback;
-        int id = getResources().getIdentifier(name, "color", "android");
-        if (id == 0) return fallback;
-        try {
-            return getResources().getColor(id, getTheme());
-        } catch (Resources.NotFoundException ignored) {
-            return fallback;
-        }
+        return appliedThemeIndex == 1;
     }
 
     private int[] resolveThemePalette() {
-        int fallbackIndex = appliedThemeIndex == 7 ? (systemNightMode() ? 0 : 5) : appliedThemeIndex;
-        int[] fallback = TIMETABLE_THEMES[fallbackIndex];
-        if (appliedThemeIndex != 7 || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) {
-            return fallback;
-        }
-        if (isLightPalette()) {
-            return new int[] {
-                    systemColor("system_neutral1_50", fallback[0]),
-                    systemColor("system_neutral1_100", fallback[1]),
-                    systemColor("system_neutral2_100", fallback[2]),
-                    systemColor("system_neutral2_200", fallback[3]),
-                    systemColor("system_neutral1_900", fallback[4]),
-                    systemColor("system_neutral2_700", fallback[5]),
-                    systemColor("system_accent1_600", fallback[6]),
-                    systemColor("system_accent1_100", fallback[7]),
-                    systemColor("system_accent2_600", fallback[8])
-            };
-        }
-        return new int[] {
-                systemColor("system_neutral1_900", fallback[0]),
-                systemColor("system_neutral1_800", fallback[1]),
-                systemColor("system_neutral2_800", fallback[2]),
-                systemColor("system_neutral2_700", fallback[3]),
-                systemColor("system_neutral1_100", fallback[4]),
-                systemColor("system_neutral2_300", fallback[5]),
-                systemColor("system_accent1_200", fallback[6]),
-                systemColor("system_accent1_800", fallback[7]),
-                systemColor("system_accent2_200", fallback[8])
-        };
+        return TIMETABLE_THEMES[clampTheme(appliedThemeIndex)];
     }
 
     private void applySelectedTheme() {
@@ -194,7 +148,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
         ACCENT = palette[6];
         ACCENT_BG = palette[7];
         SUBTLE = blend(MUTED, BACKGROUND, 0.42f);
-        ACCENT_TEXT = isLightPalette() ? Color.WHITE : 0xFF102019;
+        ACCENT_TEXT = isLightPalette() ? Color.WHITE : BACKGROUND;
         WARNING = isLightPalette() ? 0xFF8A4B08 : 0xFFFFC47A;
         DANGER = isLightPalette() ? 0xFFB3261E : 0xFFFF8F87;
         getWindow().setStatusBarColor(BACKGROUND);

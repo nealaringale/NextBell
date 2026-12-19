@@ -35,6 +35,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
@@ -102,6 +103,8 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout root;
     private FrameLayout contentHost;
     private LinearLayout bottomNav;
+    private LinearLayout feedbackBar;
+    private Runnable feedbackDismissRunnable;
 
     private TextView liveClock;
     private TextView liveDate;
@@ -176,35 +179,28 @@ public class MainActivity extends ComponentActivity {
     private String lastHeroState = "";
 
     private static final String[] THEME_NAMES = {
-            "Obsidian", "Glacier", "Rosewood", "Evergreen", "Ember", "Paper", "Lavender", "System"
+            "Slate", "Porcelain", "Dusk"
     };
 
     private static final String[] THEME_TAGS = {
-            "DARK", "COOL", "WARM", "BOTANICAL", "GOLDEN", "LIGHT", "DUSK", "AUTO"
+            "DARK", "LIGHT", "WARM"
     };
 
     private static final String[] THEME_DESCRIPTIONS = {
-            "Quiet graphite surfaces with a clear mint accent",
-            "Deep blue with crisp ice-blue highlights",
-            "Warm plum with a restrained rose accent",
-            "Forest green with soft botanical contrast",
-            "Charcoal with a focused amber signal",
-            "Warm paper surfaces with ink and indigo",
-            "Deep violet with a calm lavender highlight",
-            "Follows your phone's light/dark mode and Android wallpaper colours"
+            "Quiet deep slate with serene sage-teal focus",
+            "Warm alabaster paper with deep ink and calm slate-blue",
+            "Soft espresso-taupe with gentle sand for low-glare evenings"
     };
 
     // Design tokens: background, surface, raised surface, border, text, muted,
     // primary accent, accent container, secondary accent.
     private static final int[][] THEMES = {
-            {Color.rgb(11, 16, 24), Color.rgb(19, 27, 39), Color.rgb(27, 38, 53), Color.rgb(43, 58, 75), Color.rgb(244, 247, 251), Color.rgb(166, 179, 195), Color.rgb(145, 226, 187), Color.rgb(28, 62, 49), Color.rgb(133, 190, 220)},
-            {Color.rgb(9, 20, 33), Color.rgb(17, 35, 53), Color.rgb(26, 48, 69), Color.rgb(43, 70, 95), Color.rgb(243, 248, 253), Color.rgb(169, 190, 209), Color.rgb(111, 211, 231), Color.rgb(20, 62, 76), Color.rgb(166, 179, 255)},
-            {Color.rgb(25, 17, 26), Color.rgb(39, 27, 41), Color.rgb(53, 37, 56), Color.rgb(78, 54, 81), Color.rgb(250, 244, 250), Color.rgb(195, 174, 196), Color.rgb(238, 163, 204), Color.rgb(76, 43, 69), Color.rgb(239, 197, 153)},
-            {Color.rgb(13, 22, 17), Color.rgb(22, 35, 27), Color.rgb(31, 48, 37), Color.rgb(48, 72, 56), Color.rgb(244, 248, 242), Color.rgb(176, 194, 179), Color.rgb(151, 215, 165), Color.rgb(34, 67, 44), Color.rgb(198, 218, 174)},
-            {Color.rgb(24, 20, 14), Color.rgb(38, 32, 23), Color.rgb(53, 44, 30), Color.rgb(77, 64, 42), Color.rgb(250, 246, 236), Color.rgb(197, 181, 151), Color.rgb(241, 190, 103), Color.rgb(78, 58, 28), Color.rgb(226, 145, 111)},
-            {Color.rgb(247, 246, 241), Color.rgb(255, 254, 250), Color.rgb(239, 237, 229), Color.rgb(220, 217, 207), Color.rgb(35, 40, 47), Color.rgb(105, 112, 122), Color.rgb(61, 87, 165), Color.rgb(226, 232, 249), Color.rgb(58, 132, 119)},
-            {Color.rgb(20, 19, 34), Color.rgb(31, 29, 49), Color.rgb(44, 41, 67), Color.rgb(68, 62, 99), Color.rgb(247, 245, 255), Color.rgb(185, 180, 211), Color.rgb(183, 166, 255), Color.rgb(63, 53, 103), Color.rgb(139, 216, 220)},
-            {Color.rgb(11, 16, 24), Color.rgb(19, 27, 39), Color.rgb(27, 38, 53), Color.rgb(43, 58, 75), Color.rgb(244, 247, 251), Color.rgb(166, 179, 195), Color.rgb(145, 226, 187), Color.rgb(28, 62, 49), Color.rgb(133, 190, 220)}
+            // 0 · Slate (calm neutral dark)
+            {Color.rgb(14, 17, 22), Color.rgb(21, 26, 34), Color.rgb(29, 36, 48), Color.rgb(42, 51, 66), Color.rgb(238, 242, 246), Color.rgb(154, 166, 184), Color.rgb(124, 196, 184), Color.rgb(25, 48, 46), Color.rgb(167, 184, 216)},
+            // 1 · Porcelain (calm warm editorial light)
+            {Color.rgb(245, 244, 240), Color.rgb(252, 251, 249), Color.rgb(235, 233, 226), Color.rgb(218, 214, 204), Color.rgb(28, 32, 38), Color.rgb(91, 98, 110), Color.rgb(46, 94, 122), Color.rgb(227, 236, 241), Color.rgb(74, 120, 108)},
+            // 2 · Dusk (calm warm low-glare evening)
+            {Color.rgb(22, 19, 17), Color.rgb(32, 27, 24), Color.rgb(43, 37, 32), Color.rgb(62, 53, 46), Color.rgb(244, 238, 231), Color.rgb(180, 166, 152), Color.rgb(223, 184, 137), Color.rgb(54, 42, 30), Color.rgb(154, 184, 168)}
     };
 
     private int BG;
@@ -452,64 +448,12 @@ public class MainActivity extends ComponentActivity {
         editor.apply();
     }
 
-    private boolean isSystemNightMode() {
-        int mode = getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        return mode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-    }
-
     private boolean isLightTheme() {
-        return themeIndex == 5 || (themeIndex == 7 && !isSystemNightMode());
-    }
-
-    private int systemPreviewPaletteIndex() {
-        return isSystemNightMode() ? 0 : 5;
-    }
-
-    private int systemPaletteColor(String name, int fallback) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
-        int resourceId = getResources().getIdentifier(name, "color", "android");
-        if (resourceId == 0) return fallback;
-        try {
-            return getResources().getColor(resourceId, getTheme());
-        } catch (Resources.NotFoundException ignored) {
-            return fallback;
-        }
-    }
-
-    private int[] resolveSystemPalette() {
-        int fallbackIndex = systemPreviewPaletteIndex();
-        int[] fallback = THEMES[fallbackIndex];
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback;
-
-        if (isLightTheme()) {
-            return new int[] {
-                    systemPaletteColor("system_neutral1_50", fallback[0]),
-                    systemPaletteColor("system_neutral1_100", fallback[1]),
-                    systemPaletteColor("system_neutral2_100", fallback[2]),
-                    systemPaletteColor("system_neutral2_200", fallback[3]),
-                    systemPaletteColor("system_neutral1_900", fallback[4]),
-                    systemPaletteColor("system_neutral2_700", fallback[5]),
-                    systemPaletteColor("system_accent1_600", fallback[6]),
-                    systemPaletteColor("system_accent1_100", fallback[7]),
-                    systemPaletteColor("system_accent2_600", fallback[8])
-            };
-        }
-        return new int[] {
-                systemPaletteColor("system_neutral1_900", fallback[0]),
-                systemPaletteColor("system_neutral1_800", fallback[1]),
-                systemPaletteColor("system_neutral2_800", fallback[2]),
-                systemPaletteColor("system_neutral2_700", fallback[3]),
-                systemPaletteColor("system_neutral1_100", fallback[4]),
-                systemPaletteColor("system_neutral2_300", fallback[5]),
-                systemPaletteColor("system_accent1_200", fallback[6]),
-                systemPaletteColor("system_accent1_800", fallback[7]),
-                systemPaletteColor("system_accent2_200", fallback[8])
-        };
+        return themeIndex == 1;
     }
 
     private void applyTheme() {
-        int[] palette = themeIndex == 7 ? resolveSystemPalette() : THEMES[themeIndex];
+        int[] palette = THEMES[clampTheme(themeIndex)];
         BG = palette[0];
         SURFACE = palette[1];
         SURFACE_2 = palette[2];
@@ -573,7 +517,166 @@ public class MainActivity extends ComponentActivity {
         handler.postDelayed(refreshRunnable, 1_000);
     }
 
+    private void hapticTick(View view) {
+        if (view != null) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        } else if (root != null) {
+            root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void hapticConfirm(View view) {
+        View target = view != null ? view : root;
+        if (target == null) return;
+        int flag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? HapticFeedbackConstants.CONFIRM
+                : HapticFeedbackConstants.VIRTUAL_KEY;
+        target.performHapticFeedback(flag);
+    }
+
+    private void hapticReject(View view) {
+        View target = view != null ? view : root;
+        if (target == null) return;
+        int flag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? HapticFeedbackConstants.REJECT
+                : HapticFeedbackConstants.LONG_PRESS;
+        target.performHapticFeedback(flag);
+    }
+
+    private void dismissFeedbackBar() {
+        if (feedbackDismissRunnable != null) {
+            handler.removeCallbacks(feedbackDismissRunnable);
+            feedbackDismissRunnable = null;
+        }
+        if (feedbackBar != null && root != null) {
+            final LinearLayout bar = feedbackBar;
+            feedbackBar = null;
+            if (reducedMotion) {
+                root.removeView(bar);
+            } else {
+                bar.animate()
+                        .alpha(0f)
+                        .translationY(dp(14))
+                        .setDuration(180)
+                        .setInterpolator(new DecelerateInterpolator())
+                        .withEndAction(() -> {
+                            if (bar.getParent() == root) root.removeView(bar);
+                        })
+                        .start();
+            }
+        }
+    }
+
+    /** Calm floating feedback pill with optional 1-tap Undo action. */
+    private void showFeedbackBar(String message, String actionLabel, Runnable onAction) {
+        if (root == null || message == null || message.trim().isEmpty()) return;
+        dismissFeedbackBar();
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(16), dp(12), dp(12), dp(12));
+        bar.setBackground(round(SURFACE_2, blend(BORDER, ACCENT, 0.25f), 18));
+        bar.setElevation(dp(10));
+
+        TextView msg = text(message, 12, TEXT);
+        msg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        msg.setMaxLines(2);
+        bar.addView(msg, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        if (actionLabel != null && !actionLabel.trim().isEmpty() && onAction != null) {
+            TextView action = text(actionLabel.toUpperCase(Locale.ENGLISH), 11, ACCENT);
+            action.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            action.setLetterSpacing(0.06f);
+            action.setPadding(dp(14), dp(8), dp(10), dp(8));
+            action.setMinHeight(dp(40));
+            action.setGravity(Gravity.CENTER);
+            action.setBackground(ripple(
+                    Color.TRANSPARENT,
+                    blend(ACCENT_BG, BG, 0.2f),
+                    Color.TRANSPARENT,
+                    12
+            ));
+            installPressAnimation(action);
+            action.setOnClickListener(v -> {
+                hapticConfirm(v);
+                dismissFeedbackBar();
+                onAction.run();
+            });
+            LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-2, -2);
+            actionParams.setMargins(dp(8), 0, 0, 0);
+            bar.addView(action, actionParams);
+        }
+
+        FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        barParams.setMargins(dp(16), 0, dp(16), dp(88));
+        root.addView(bar, barParams);
+        feedbackBar = bar;
+
+        if (!reducedMotion) {
+            bar.setAlpha(0f);
+            bar.setTranslationY(dp(16));
+            bar.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(240)
+                    .setInterpolator(new OvershootInterpolator(1.1f))
+                    .start();
+        }
+
+        feedbackDismissRunnable = this::dismissFeedbackBar;
+        handler.postDelayed(feedbackDismissRunnable, 4400L);
+    }
+
+    /** Cohesive custom-illustrated empty state with calm hierarchy and clear next action. */
+    private LinearLayout emptyStateView(
+            int illustrationRes, String titleText, String messageText,
+            String ctaLabel, Runnable onCta) {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER_HORIZONTAL);
+        container.setPadding(dp(18), dp(26), dp(18), dp(22));
+
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(round(ACCENT_BG, blend(ACCENT, BORDER, 0.65f), 22));
+        ImageView art = new ImageView(this);
+        art.setImageResource(illustrationRes);
+        art.setColorFilter(ACCENT);
+        art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams artParams = new FrameLayout.LayoutParams(dp(50), dp(50));
+        artParams.gravity = Gravity.CENTER;
+        badge.addView(art, artParams);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(dp(74), dp(74));
+        badgeParams.setMargins(0, 0, 0, dp(14));
+        container.addView(badge, badgeParams);
+
+        TextView heading = text(titleText, 16, TEXT);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        heading.setGravity(Gravity.CENTER);
+        container.addView(heading);
+
+        TextView body = text(messageText, 11, MUTED);
+        body.setGravity(Gravity.CENTER);
+        body.setLineSpacing(0f, 1.28f);
+        body.setPadding(dp(8), dp(5), dp(8), 0);
+        container.addView(body);
+
+        if (ctaLabel != null && !ctaLabel.isEmpty() && onCta != null) {
+            TextView cta = actionButton(ctaLabel, true);
+            LinearLayout.LayoutParams ctaParams = new LinearLayout.LayoutParams(-2, dp(44));
+            ctaParams.setMargins(0, dp(16), 0, 0);
+            cta.setPadding(dp(22), 0, dp(22), 0);
+            cta.setOnClickListener(v -> {
+                tap(v);
+                onCta.run();
+            });
+            container.addView(cta, ctaParams);
+        }
+        return container;
+    }
+
     private void buildShell() {
+        dismissFeedbackBar();
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         applySystemBarInsets(root);
@@ -694,18 +797,18 @@ public class MainActivity extends ComponentActivity {
             item.setBackground(ripple(
                     selected ? ACCENT_BG : Color.TRANSPARENT,
                     blend(ACCENT_BG, BG, 0.32f),
-                    selected ? ACCENT : Color.TRANSPARENT,
-                    Math.max(10, SMALL_RADIUS)
+                    Color.TRANSPARENT,
+                    Math.max(12, SMALL_RADIUS)
             ));
             if (reducedMotion) {
                 item.setScaleX(1f);
                 item.setScaleY(1f);
             } else {
                 item.animate()
-                        .scaleX(selected ? 1.03f : 1f)
-                        .scaleY(selected ? 1.03f : 1f)
-                        .setDuration(170)
-                        .setInterpolator(new DecelerateInterpolator())
+                        .scaleX(selected ? 1.04f : 1f)
+                        .scaleY(selected ? 1.04f : 1f)
+                        .setDuration(210)
+                        .setInterpolator(new OvershootInterpolator(1.2f))
                         .start();
             }
         }
@@ -723,6 +826,15 @@ public class MainActivity extends ComponentActivity {
 
     private void navigate(String screen) {
         if (root == null) return;
+        String previousScreen = selectedScreen;
+        boolean sameTab = screen.equals(previousScreen) && contentHost != null && contentHost.getChildCount() > 0;
+        if (sameTab) {
+            hapticTick(bottomNav);
+            return;
+        }
+        if (bottomNav != null && !previousScreen.equals(screen)) {
+            hapticTick(bottomNav);
+        }
 
         selectedScreen = screen;
         if ("week".equals(screen)) {
@@ -748,7 +860,6 @@ public class MainActivity extends ComponentActivity {
 
         updateBottomNav();
         boolean forward = screenIndex(screen) >= lastScreenIndex;
-        if (screen.equals(selectedScreen) && "home".equals(screen)) forward = false;
         animateScreenTransition(contentHost, forward);
         lastScreenIndex = screenIndex(screen);
         refreshLiveUi();
@@ -909,7 +1020,7 @@ public class MainActivity extends ComponentActivity {
         body.addView(title);
 
         TextView subtitle = text(
-                "Your classes, attendance, and daily spending — built calmly around your day.",
+                "Your classes, study plans, and daily spending — built calmly around your day.",
                 14, MUTED);
         subtitle.setLineSpacing(0f, 1.28f);
         subtitle.setPadding(0, dp(12), 0, dp(34));
@@ -1012,10 +1123,12 @@ public class MainActivity extends ComponentActivity {
                 feedback.setText("Enter your name to continue.");
                 feedback.setTextColor(Color.rgb(255, 165, 128));
                 underline.setBackgroundColor(Color.rgb(255, 165, 128));
+                hapticReject(nameInput);
                 shake(nameInput);
                 nameInput.requestFocus();
                 return;
             }
+            hapticConfirm(continueButton);
             onboardingName = entered;
             preferences.edit().putString(KEY_NAME, entered).apply();
             hideKeyboard();
@@ -1069,7 +1182,7 @@ public class MainActivity extends ComponentActivity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(18), dp(18), dp(18));
         card.setBackground(ripple(
-                highlighted ? SURFACE : SURFACE,
+                SURFACE,
                 blend(SURFACE_2, BG, 0.14f),
                 highlighted ? blend(iconTint, BORDER, 0.45f) : BORDER,
                 22));
@@ -1551,13 +1664,13 @@ public class MainActivity extends ComponentActivity {
         shortcuts.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView timetableAction = actionButton("TIMETABLE", true);
-        TextView attendanceAction = actionButton("ATTENDANCE", false);
+        TextView studyAction = actionButton("STUDY", false);
         TextView taskAction = actionButton("+ TASK", false);
 
         shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams attendanceParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
-        attendanceParams.setMargins(dp(7), 0, 0, 0);
-        shortcuts.addView(attendanceAction, attendanceParams);
+        LinearLayout.LayoutParams studyParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        studyParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(studyAction, studyParams);
         LinearLayout.LayoutParams taskParams = new LinearLayout.LayoutParams(0, dp(44), 0.78f);
         taskParams.setMargins(dp(7), 0, 0, 0);
         shortcuts.addView(taskAction, taskParams);
@@ -1566,7 +1679,7 @@ public class MainActivity extends ComponentActivity {
             tap(v);
             navigate("week");
         });
-        attendanceAction.setOnClickListener(v -> {
+        studyAction.setOnClickListener(v -> {
             tap(v);
             navigate("study");
         });
@@ -1684,128 +1797,10 @@ public class MainActivity extends ComponentActivity {
         page.addView(title);
 
         TextView subtitle = text(
-                "Keep attendance, deadlines and small next steps in one place.", 11, MUTED
+                "Keep deadlines, exams and small next steps in one place.", 11, MUTED
         );
         subtitle.setPadding(0, dp(5), 0, dp(18));
         page.addView(subtitle);
-
-        page.addView(sectionLabel("ATTENDANCE"), sectionParams(0, 8));
-        LinearLayout attendanceCard = cardColumn();
-        LinearLayout attendanceHeader = new LinearLayout(this);
-        attendanceHeader.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout attendanceCopy = new LinearLayout(this);
-        attendanceCopy.setOrientation(LinearLayout.VERTICAL);
-        TextView attendanceTitle = text("Your running record", 15, TEXT);
-        attendanceTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        attendanceCopy.addView(attendanceTitle);
-        TextView attendanceHint = text(
-                "Mark each scheduled class. Bunk guidance uses only sessions you record.", 9, MUTED
-        );
-        attendanceHint.setPadding(0, dp(4), 0, 0);
-        attendanceCopy.addView(attendanceHint);
-        attendanceHeader.addView(attendanceCopy,
-                new LinearLayout.LayoutParams(0, -2, 1f));
-
-        int target = AttendanceStore.targetPercent(preferences);
-        TextView targetButton = actionButton(target + "% TARGET", false);
-        attendanceHeader.addView(targetButton,
-                new LinearLayout.LayoutParams(dp(102), dp(38)));
-        targetButton.setOnClickListener(v -> {
-            tap(v);
-            String[] values = {"65%", "70%", "75%", "80%", "85%", "90%"};
-            int selected = java.util.Arrays.asList(values).indexOf(target + "%");
-            new AlertDialog.Builder(this)
-                    .setTitle("Attendance target")
-                    .setSingleChoiceItems(values, selected, (dialog, which) -> {
-                        AttendanceStore.setTargetPercent(preferences,
-                                Integer.parseInt(values[which].replace("%", "")));
-                        dialog.dismiss();
-                        buildStudyScreen();
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-        });
-        attendanceCard.addView(attendanceHeader);
-
-        LinearLayout attendanceActions = new LinearLayout(this);
-        attendanceActions.setGravity(Gravity.CENTER_VERTICAL);
-        TextView markDate = actionButton("MARK A CLASS", true);
-        TextView history = actionButton("CHOOSE DATE", false);
-        attendanceActions.addView(markDate,
-                new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams historyParams =
-                new LinearLayout.LayoutParams(0, dp(44), 1f);
-        historyParams.setMargins(dp(8), 0, 0, 0);
-        attendanceActions.addView(history, historyParams);
-        markDate.setOnClickListener(v -> {
-            tap(v);
-            showAttendanceForDate(LocalDate.now(zone));
-        });
-        history.setOnClickListener(v -> {
-            tap(v);
-            LocalDate today = LocalDate.now(zone);
-            new DatePickerDialog(this, (picker, year, month, day) ->
-                    showAttendanceForDate(LocalDate.of(year, month + 1, day)),
-                    today.getYear(), today.getMonthValue() - 1, today.getDayOfMonth()).show();
-        });
-        attendanceCard.addView(attendanceActions,
-                sectionParams(0, 12));
-
-        List<AttendanceStore.Session> sessions = AttendanceStore.load(preferences);
-        java.util.Map<String, TimetableData.ClassItem> courses = new java.util.LinkedHashMap<>();
-        for (String day : CollegeScheduleData.days(getCollegeId())) {
-            for (TimetableData.ClassItem item :
-                    CollegeScheduleData.forDay(getCollegeId(), getDivision(), getRollNumber(), getBatch(),
-                            day, LocalDate.now(zone))) {
-                if (item.isAcademic() && !item.subject.trim().isEmpty()) {
-                    courses.putIfAbsent(item.subject, item);
-                }
-            }
-        }
-        if (courses.isEmpty()) {
-            attendanceCard.addView(text(
-                    "No course list is available for this roll number yet.", 10, MUTED
-            ));
-        } else {
-            for (String course : courses.keySet()) {
-                AttendanceStore.Stats stats = AttendanceStore.stats(sessions, course, target, getCollegeId(), getBatch());
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(0, dp(9), 0, dp(9));
-                LinearLayout copy = new LinearLayout(this);
-                copy.setOrientation(LinearLayout.VERTICAL);
-                TextView courseTitle = text(course, 11, TEXT);
-                courseTitle.setTypeface(Typeface.DEFAULT_BOLD);
-                courseTitle.setMaxLines(2);
-                copy.addView(courseTitle);
-                String status;
-                if (stats.held == 0) {
-                    status = "No sessions marked yet";
-                } else if (stats.classesToTarget() > 0) {
-                    status = stats.attended + " / " + stats.held + " attended · "
-                            + stats.classesToTarget() + " consecutive classes to reach " + target + "%";
-                } else {
-                    status = stats.attended + " / " + stats.held + " attended · "
-                            + stats.safeAbsences() + " safe absences at " + target + "%";
-                }
-                TextView courseMeta = text(status, 8, MUTED);
-                courseMeta.setPadding(0, dp(3), 0, 0);
-                copy.addView(courseMeta);
-                row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView percentage = text(
-                        stats.held == 0 ? "—" : stats.percentage() + "%", 15,
-                        stats.held > 0 && stats.percentage() >= target ? ACCENT : ACCENT_2
-                );
-                percentage.setTypeface(Typeface.DEFAULT_BOLD);
-                row.addView(percentage);
-                attendanceCard.addView(row);
-                if (courses.size() > 1 && !course.equals(
-                        new java.util.ArrayList<>(courses.keySet()).get(courses.size() - 1))) {
-                    attendanceCard.addView(divider());
-                }
-            }
-        }
-        page.addView(attendanceCard, cardMargin());
 
         page.addView(sectionLabel("ASSIGNMENTS & TASKS"), sectionParams(0, 8));
         LinearLayout plannerCard = cardColumn();
@@ -1836,11 +1831,13 @@ public class MainActivity extends ComponentActivity {
 
         List<StudentPlannerStore.Item> plannerItems = StudentPlannerStore.load(preferences);
         if (plannerItems.isEmpty()) {
-            TextView empty = text(
-                    "Nothing on the list. Add a deadline or one small next step.", 10, MUTED
-            );
-            empty.setPadding(0, dp(14), 0, dp(3));
-            plannerCard.addView(empty);
+            plannerCard.addView(emptyStateView(
+                    R.drawable.ic_empty_desk,
+                    "Clear desk ahead",
+                    "Add an assignment, exam, or one small next step to stay calmly on track.",
+                    "Add a task",
+                    () -> showStudentItemEditor(StudentPlannerStore.TASK, null)
+            ));
         } else {
             for (StudentPlannerStore.Item item : plannerItems) {
                 plannerCard.addView(studentPlannerRow(item));
@@ -1860,107 +1857,6 @@ public class MainActivity extends ComponentActivity {
         infoCard.addView(info);
         page.addView(infoCard, sectionParams(0, 18));
         addBottomSpace(page);
-    }
-
-    private void showAttendanceForDate(LocalDate date) {
-        String day = date.getDayOfWeek().getDisplayName(
-                java.time.format.TextStyle.FULL, Locale.ENGLISH
-        );
-        List<TimetableData.ClassItem> classes = CollegeScheduleData.forDate(
-                getCollegeId(), getDivision(), getRollNumber(), getBatch(), date);
-        classes = classes.stream().filter(TimetableData.ClassItem::isAcademic)
-                .collect(java.util.stream.Collectors.toList());
-        if (classes.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("No scheduled classes")
-                    .setMessage("The published timetable has no classes for " + day + ". Choose a weekday with classes to record attendance.")
-                    .setPositiveButton("Choose date", (dialog, which) -> {
-                        new DatePickerDialog(this, (picker, year, month, dayOfMonth) ->
-                                showAttendanceForDate(LocalDate.of(year, month + 1, dayOfMonth)),
-                                date.getYear(), date.getMonthValue() - 1,
-                                date.getDayOfMonth()).show();
-                    })
-                    .setNegativeButton("Done", null)
-                    .show();
-            return;
-        }
-
-        LinearLayout sheet = dialogSheet();
-        TextView title = text("Attendance · " + formatLongDate(date), 20, TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        sheet.addView(title);
-        TextView hint = text("Only mark a meeting once it has happened.", 9, MUTED);
-        hint.setPadding(0, dp(4), 0, dp(12));
-        sheet.addView(hint);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        List<AttendanceStore.Session> sessions = AttendanceStore.load(preferences);
-        for (TimetableData.ClassItem item : classes) {
-            LinearLayout row = cardColumn();
-            row.setPadding(dp(12), dp(12), dp(12), dp(12));
-            TextView subject = text(item.subject, 12, TEXT);
-            subject.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(subject);
-            String details = formatTime(item.start) + " – " + formatTime(item.end);
-            if (!item.room.trim().isEmpty()) details += " · " + item.room;
-            if (!item.teacher.trim().isEmpty()) details += "\n" + item.teacher;
-            TextView detail = text(details, 8, MUTED);
-            detail.setPadding(0, dp(3), 0, dp(8));
-            row.addView(detail);
-
-            LinearLayout choices = new LinearLayout(this);
-            choices.setGravity(Gravity.CENTER_VERTICAL);
-            TextView present = actionButton("PRESENT", true);
-            TextView absent = actionButton("ABSENT", false);
-            TextView clear = actionButton("CLEAR", false);
-            TextView[] actions = {present, absent, clear};
-            for (TextView action : actions) {
-                LinearLayout.LayoutParams actionParams =
-                        new LinearLayout.LayoutParams(0, dp(36), 1f);
-                if (choices.getChildCount() > 0) actionParams.setMargins(dp(5), 0, 0, 0);
-                choices.addView(action, actionParams);
-            }
-            String status = AttendanceStore.statusFor(sessions, date, item, getCollegeId(), getBatch());
-            present.setAlpha("PRESENT".equals(status) ? 1f : 0.72f);
-            absent.setAlpha("ABSENT".equals(status) ? 1f : 0.72f);
-            clear.setEnabled(!status.isEmpty());
-            present.setOnClickListener(v -> {
-                AttendanceStore.mark(preferences, date, item, "PRESENT", getCollegeId(), getBatch());
-                buildStudyScreen();
-                present.setAlpha(1f);
-                absent.setAlpha(0.72f);
-                clear.setEnabled(true);
-            });
-            absent.setOnClickListener(v -> {
-                AttendanceStore.mark(preferences, date, item, "ABSENT", getCollegeId(), getBatch());
-                buildStudyScreen();
-                present.setAlpha(0.72f);
-                absent.setAlpha(1f);
-                clear.setEnabled(true);
-            });
-            clear.setOnClickListener(v -> {
-                AttendanceStore.clear(preferences, date, item, getCollegeId(), getBatch());
-                buildStudyScreen();
-                present.setAlpha(0.72f);
-                absent.setAlpha(0.72f);
-                clear.setEnabled(false);
-            });
-            row.addView(choices);
-            LinearLayout.LayoutParams rowParams =
-                    new LinearLayout.LayoutParams(-1, -2);
-            rowParams.setMargins(0, 0, 0, dp(8));
-            list.addView(row, rowParams);
-        }
-        scroll.addView(list);
-        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, dp(390)));
-        TextView done = dialogAction("DONE", true);
-        LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(-1, dp(44));
-        doneParams.setMargins(0, dp(10), 0, 0);
-        sheet.addView(done, doneParams);
-        Dialog dialog = showBottomSheet(sheet);
-        done.setOnClickListener(v -> dialog.dismiss());
     }
 
     private View divider() {
@@ -1997,6 +1893,8 @@ public class MainActivity extends ComponentActivity {
         row.addView(done, new LinearLayout.LayoutParams(dp(66), dp(36)));
         row.setOnClickListener(v -> showStudentItemActions(item));
         done.setOnClickListener(v -> {
+            hapticConfirm(v);
+            StudentPlannerStore.Item previous = item;
             StudentPlannerStore.Item updated = new StudentPlannerStore.Item(
                     item.id, item.type, item.title, item.course, item.details,
                     item.dueDate, !item.completed, item.priority
@@ -2005,6 +1903,16 @@ public class MainActivity extends ComponentActivity {
             if (updated.completed) StudentPlannerScheduler.cancel(this, updated.id);
             else StudentPlannerScheduler.schedule(this, updated);
             buildStudyScreen();
+            showFeedbackBar(
+                    updated.completed ? "Marked complete" : "Reopened task",
+                    "UNDO",
+                    () -> {
+                        StudentPlannerStore.upsert(preferences, previous);
+                        if (previous.completed) StudentPlannerScheduler.cancel(this, previous.id);
+                        else StudentPlannerScheduler.schedule(this, previous);
+                        if ("study".equals(selectedScreen)) buildStudyScreen();
+                    }
+            );
         });
         return row;
     }
@@ -2087,10 +1995,21 @@ public class MainActivity extends ComponentActivity {
         Dialog dialog = showBottomSheet(sheet);
         keep.setOnClickListener(v -> dialog.dismiss());
         remove.setOnClickListener(v -> {
+            hapticConfirm(v);
+            final StudentPlannerStore.Item deleted = item;
             StudentPlannerStore.delete(preferences, item.id);
             StudentPlannerScheduler.cancel(this, item.id);
             dialog.dismiss();
             buildStudyScreen();
+            showFeedbackBar(
+                    "Deleted \"" + deleted.title + "\"",
+                    "UNDO",
+                    () -> {
+                        StudentPlannerStore.upsert(preferences, deleted);
+                        if (!deleted.completed) StudentPlannerScheduler.schedule(this, deleted);
+                        if ("study".equals(selectedScreen)) buildStudyScreen();
+                    }
+            );
         });
     }
 
@@ -2637,36 +2556,13 @@ public class MainActivity extends ComponentActivity {
         expenseListHost.removeAllViews();
 
         if (expenses.isEmpty()) {
-            LinearLayout empty = new LinearLayout(this);
-            empty.setOrientation(LinearLayout.VERTICAL);
-            empty.setGravity(Gravity.CENTER_HORIZONTAL);
-            empty.setPadding(0, dp(18), 0, dp(18));
-
-            ImageView icon = new ImageView(this);
-            icon.setImageResource(R.drawable.ic_wallet);
-            icon.setColorFilter(ACCENT);
-            icon.setPadding(dp(8), dp(8), dp(8), dp(8));
-            icon.setBackground(round(ACCENT_BG, Color.TRANSPARENT, 999));
-            empty.addView(icon, new LinearLayout.LayoutParams(dp(50), dp(50)));
-
-            TextView title = text(
-                    "No expenses yet",
-                    13,
-                    TEXT
-            );
-            title.setTypeface(Typeface.DEFAULT_BOLD);
-            title.setPadding(0, dp(9), 0, 0);
-            empty.addView(title);
-
-            TextView hint = text(
-                    "Tap + ADD to record your first expense.",
-                    9,
-                    MUTED
-            );
-            hint.setPadding(0, dp(4), 0, 0);
-            empty.addView(hint);
-
-            expenseListHost.addView(empty);
+            expenseListHost.addView(emptyStateView(
+                    R.drawable.ic_empty_wallet,
+                    "Nothing spent yet",
+                    "Log a coffee, ride, or enable SMS alerts to keep your spending effortless.",
+                    "Add expense",
+                    () -> showExpenseEditor(null)
+            ));
         } else {
             LocalDate previousDate = null;
             for (ExpenseStore.Expense expense : expenses) {
@@ -3043,10 +2939,19 @@ public class MainActivity extends ComponentActivity {
         Dialog dialog = showBottomSheet(sheet);
         cancel.setOnClickListener(v -> dialog.dismiss());
         confirm.setOnClickListener(v -> {
-            tap(v);
+            hapticConfirm(v);
+            final ExpenseStore.Expense deleted = expense;
             ExpenseStore.delete(preferences, expense.id);
             dialog.dismiss();
             refreshExpensesScreen();
+            showFeedbackBar(
+                    "Deleted " + formatRupees(deleted.amountPaise) + " · " + deleted.category,
+                    "UNDO",
+                    () -> {
+                        ExpenseStore.upsert(preferences, deleted);
+                        if ("expenses".equals(selectedScreen)) refreshExpensesScreen();
+                    }
+            );
         });
     }
 
@@ -4380,7 +4285,7 @@ public class MainActivity extends ComponentActivity {
             new AlertDialog.Builder(this)
                     .setTitle("NextBell Cloud Sync")
                     .setMessage("Signed in as " + currentUser.getEmail()
-                            + "\n\nExpenses (including parsed transaction details), attendance, planner tasks and profile settings sync with the website.")
+                            + "\n\nExpenses (including parsed transaction details), planner tasks and profile settings sync with the website.")
                     .setNegativeButton("Close", null)
                     .setNeutralButton("Delete account & cloud data", (dialog, which) -> openAccountDeletionPage())
                     .setPositiveButton("Sign out", (dialog, which) -> {
@@ -4522,7 +4427,6 @@ public class MainActivity extends ComponentActivity {
         String featureCopy = "• Home and Week use the selected college timetable\n"
                 + "• Next-class countdown follows your weekly schedule\n"
                 + "• Class reminders and the home-screen widget use the same schedule\n"
-                + "• Attendance course lists are built from your subjects\n"
                 + (CollegeCatalog.DYPIT.equals(getCollegeId())
                     ? "• Choose the practical group printed on your timetable"
                     : "• Your roll number selects the NMIET practical batch");
@@ -4694,17 +4598,14 @@ public class MainActivity extends ComponentActivity {
         appearanceHint.setPadding(0, dp(4), 0, dp(10));
         page.addView(appearanceHint);
 
-        HorizontalScrollView themeScroller = new HorizontalScrollView(this);
-        themeScroller.setHorizontalScrollBarEnabled(false);
-        themeScroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
-
         LinearLayout themeRow = new LinearLayout(this);
+        themeRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < THEME_NAMES.length; i++) {
-            themeRow.addView(themeCard(i), new LinearLayout.LayoutParams(dp(164), dp(151)));
-            if (i < THEME_NAMES.length - 1) themeRow.addView(spacer(dp(10), 1));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(164), 1f);
+            if (i > 0) tp.setMargins(dp(10), 0, 0, 0);
+            themeRow.addView(themeCard(i), tp);
         }
-        themeScroller.addView(themeRow);
-        page.addView(themeScroller, sectionParams(0, 22));
+        page.addView(themeRow, sectionParams(0, 22));
 
         page.addView(sectionLabel("MOTION"), sectionParams(0, 7));
 
@@ -5031,9 +4932,9 @@ public class MainActivity extends ComponentActivity {
     private LinearLayout cardColumn() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(17), dp(16), dp(17), dp(16));
-        card.setBackground(round(SURFACE, BORDER, CARD_RADIUS));
-        card.setElevation(dp(Math.max(1, CARD_ELEVATION)));
+        card.setPadding(dp(18), dp(17), dp(18), dp(17));
+        card.setBackground(round(SURFACE, blend(BORDER, BG, 0.22f), CARD_RADIUS));
+        card.setElevation(dp(1));
         return card;
     }
 
@@ -5070,16 +4971,16 @@ public class MainActivity extends ComponentActivity {
 
     private LinearLayout themeCard(int index) {
         boolean selected = index == themeIndex;
-        int[] palette = index == 7 ? THEMES[systemPreviewPaletteIndex()] : THEMES[index];
+        int[] palette = THEMES[clampTheme(index)];
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(12), dp(12), dp(12), dp(11));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.setBackground(ripple(
                 selected ? ACCENT_BG : SURFACE,
                 blend(SURFACE_2, BG, 0.10f),
                 selected ? ACCENT : BORDER,
-                19
+                18
         ));
         card.setElevation(selected ? dp(3) : dp(1));
         card.setClickable(true);
@@ -5092,50 +4993,66 @@ public class MainActivity extends ComponentActivity {
         LinearLayout preview = new LinearLayout(this);
         preview.setOrientation(LinearLayout.HORIZONTAL);
         preview.setGravity(Gravity.CENTER_VERTICAL);
-        preview.setPadding(dp(9), dp(9), dp(9), dp(9));
-        preview.setBackground(round(palette[0], Color.TRANSPARENT, 13));
+        preview.setPadding(dp(7), dp(7), dp(7), dp(7));
+        preview.setBackground(round(palette[0], palette[3], 12));
 
         int[] swatchColors = {palette[1], palette[6], palette[8]};
         for (int i = 0; i < swatchColors.length; i++) {
             View swatch = new View(this);
-            swatch.setBackground(round(swatchColors[i], Color.TRANSPARENT, 7));
+            swatch.setBackground(round(swatchColors[i], Color.TRANSPARENT, 6));
             LinearLayout.LayoutParams swatchParams =
-                    new LinearLayout.LayoutParams(0, dp(24), 1f);
-            if (i > 0) swatchParams.setMargins(dp(5), 0, 0, 0);
+                    new LinearLayout.LayoutParams(0, dp(22), 1f);
+            if (i > 0) swatchParams.setMargins(dp(4), 0, 0, 0);
             preview.addView(swatch, swatchParams);
         }
-        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(44)));
+        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(38)));
 
         TextView tag = text(THEME_TAGS[index], 8, palette[6]);
         tag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tag.setLetterSpacing(0.10f);
-        tag.setPadding(0, dp(10), 0, 0);
+        tag.setPadding(0, dp(9), 0, 0);
         card.addView(tag);
 
         TextView title = text(THEME_NAMES[index], 13, TEXT);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        title.setSingleLine(true);
         title.setPadding(0, dp(2), 0, 0);
         card.addView(title);
 
-        TextView description = text(THEME_DESCRIPTIONS[index], 9, MUTED);
+        TextView description = text(THEME_DESCRIPTIONS[index], 8, MUTED);
         description.setMaxLines(2);
+        description.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        description.setLineSpacing(0f, 1.18f);
         description.setPadding(0, dp(3), 0, 0);
-        card.addView(description);
+        card.addView(description, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView selectedText = text(
-                selected ? "✓  SELECTED" : "TAP TO APPLY",
-                8,
-                selected ? ACCENT : MUTED
-        );
+        LinearLayout activeRow = new LinearLayout(this);
+        activeRow.setOrientation(LinearLayout.HORIZONTAL);
+        activeRow.setGravity(Gravity.CENTER_VERTICAL);
+        activeRow.setPadding(0, dp(6), 0, 0);
+        if (selected) {
+            ImageView checkIcon = new ImageView(this);
+            checkIcon.setImageResource(R.drawable.ic_check);
+            checkIcon.setColorFilter(ACCENT);
+            checkIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dp(12), dp(12));
+            checkParams.setMargins(0, 0, dp(4), 0);
+            activeRow.addView(checkIcon, checkParams);
+        }
+        TextView selectedText = text(selected ? "ACTIVE" : "APPLY", 8, selected ? ACCENT : MUTED);
         selectedText.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        selectedText.setLetterSpacing(0.05f);
-        selectedText.setPadding(0, dp(7), 0, 0);
-        card.addView(selectedText);
+        selectedText.setLetterSpacing(0.08f);
+        activeRow.addView(selectedText);
+        card.addView(activeRow);
 
         installPressAnimation(card);
         card.setOnClickListener(v -> {
-            if (themeIndex == index) return;
+            if (themeIndex == index) {
+                hapticTick(v);
+                return;
+            }
 
+            hapticConfirm(v);
             themeIndex = index;
             preferences.edit().putInt(KEY_THEME, themeIndex).apply();
             applyTheme();
@@ -5143,9 +5060,10 @@ public class MainActivity extends ComponentActivity {
             String keepScreen = selectedScreen;
             lastScreenIndex = screenIndex(keepScreen);
             buildShell();
-            selectedScreen = keepScreen;
+            selectedScreen = "";
             animateThemeRefresh();
             navigate(keepScreen);
+            showFeedbackBar("Switched to " + THEME_NAMES[index], null, null);
         });
 
         return card;
@@ -5168,7 +5086,7 @@ public class MainActivity extends ComponentActivity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         sheet.addView(title);
         TextView subtitle = text(
-                "Change your college, division or practical group. Your timetable, attendance course list and class reminders will follow the new profile.",
+                "Change your college, division or practical group. Your timetable and class reminders will follow the new profile.",
                 10, MUTED
         );
         subtitle.setPadding(0, dp(5), 0, dp(14));
@@ -5608,10 +5526,13 @@ public class MainActivity extends ComponentActivity {
 
         weekSchedule.removeAllViews();
         if (entries.isEmpty()) {
-            String message = "No classes scheduled.";
-            TextView empty = text(message, 13, MUTED);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(16), dp(30), dp(16), dp(30));
+            LinearLayout empty = emptyStateView(
+                    R.drawable.ic_empty_calendar,
+                    "No classes scheduled",
+                    "A calm open day to catch up on work or take a proper break.",
+                    null,
+                    null
+            );
             weekSchedule.addView(empty);
             animateListItem(empty, 0);
             return;
@@ -5944,16 +5865,19 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void tap(View view) {
-        if (view == null || reducedMotion) return;
+        if (view == null) return;
+        hapticTick(view);
+        if (reducedMotion) return;
+        view.animate().cancel();
         view.animate()
-                .scaleX(0.97f)
-                .scaleY(0.97f)
-                .setDuration(70)
+                .scaleX(0.955f)
+                .scaleY(0.955f)
+                .setDuration(75)
                 .withEndAction(() -> view.animate()
                         .scaleX(1f)
                         .scaleY(1f)
-                        .setDuration(110)
-                        .setInterpolator(new DecelerateInterpolator())
+                        .setDuration(220)
+                        .setInterpolator(new OvershootInterpolator(1.6f))
                         .start())
                 .start();
     }
@@ -7036,18 +6960,18 @@ public class MainActivity extends ComponentActivity {
 
     private void installPressAnimation(View view) {
         if (view == null) return;
-        if (reducedMotion) return;
         view.setClickable(true);
         view.setFocusable(true);
+        if (reducedMotion) return;
         view.setOnTouchListener((v, event) -> {
             switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     v.animate().cancel();
                     v.animate()
-                            .scaleX(0.985f)
-                            .scaleY(0.985f)
-                            .alpha(0.96f)
-                            .setDuration(65)
+                            .scaleX(0.962f)
+                            .scaleY(0.962f)
+                            .alpha(0.92f)
+                            .setDuration(75)
                             .setInterpolator(new DecelerateInterpolator())
                             .start();
                     break;
@@ -7058,8 +6982,8 @@ public class MainActivity extends ComponentActivity {
                             .scaleX(1f)
                             .scaleY(1f)
                             .alpha(1f)
-                            .setDuration(110)
-                            .setInterpolator(new DecelerateInterpolator())
+                            .setDuration(220)
+                            .setInterpolator(new OvershootInterpolator(1.5f))
                             .start();
                     break;
             }

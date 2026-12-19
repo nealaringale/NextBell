@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Single timetable router used by Home, Week, attendance, reminders and widgets.
+ * Single timetable router used by Home, Week, reminders and widgets.
  * Existing NMIET and DYPIT schedules remain the authoritative built-in sources.
  */
 public final class CollegeScheduleData {

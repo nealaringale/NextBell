@@ -44,12 +44,11 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
 
     private static final String KEY_CLOUD_OWNER_UID = "firebase_sync_owner_uid";
     private static final String[] COLLECTIONS = {
-            "expenses", "attendance", "tasks", "recurringExpenses"
+            "expenses", "tasks", "recurringExpenses"
     };
     private static final Map<String, String> PREF_KEYS = new HashMap<>();
     static {
         PREF_KEYS.put("expenses", "expenses_v1");
-        PREF_KEYS.put("attendance", "attendance_sessions_v1");
         PREF_KEYS.put("tasks", "student_planner_items_v1");
         PREF_KEYS.put("recurringExpenses", "recurring_expenses_v1");
     }
@@ -189,7 +188,6 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 .remove("firebase_profile_extras_v1")
                 .remove("firebase_settings_extras_v1")
                 .putInt("theme", 0)
-                .putInt("attendance_target_percent", 75)
                 .putLong("expense_daily_limit", 0L)
                 .putLong("expense_weekly_allowance", 0L)
                 .putLong("expense_alert_threshold", 5000L)
@@ -362,7 +360,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 || CustomTimetableStore.GROUP_KEY.equals(key)
                 || "custom_timetable_previous_college_id".equals(key)) {
             writeSingleton("settings", localSettings());
-        } else if ("theme".equals(key) || "attendance_target_percent".equals(key)
+        } else if ("theme".equals(key)
                 || "expense_daily_limit".equals(key)
                 || "expense_weekly_allowance".equals(key)
                 || "expense_alert_threshold".equals(key)
@@ -486,11 +484,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         try {
             SharedPreferences.Editor editor = preferences.edit();
             if (settings.has("themeIndex")) {
-                editor.putInt("theme", Math.max(0, Math.min(5, settings.optInt("themeIndex", 0))));
-            }
-            if (settings.has("attendanceTarget")) {
-                editor.putInt("attendance_target_percent",
-                        Math.max(1, Math.min(100, settings.optInt("attendanceTarget", 75))));
+                editor.putInt("theme", Math.max(0, Math.min(2, settings.optInt("themeIndex", 0))));
             }
             if (settings.has("dailyLimitPaise")) {
                 editor.putLong("expense_daily_limit",
@@ -549,7 +543,6 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 extras = new JSONObject();
             }
             extras.remove("themeIndex");
-            extras.remove("attendanceTarget");
             extras.remove("dailyLimitPaise");
             extras.remove("weeklyAllowancePaise");
             extras.remove("customTimetable");
@@ -589,7 +582,6 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         }
         try {
             value.put("themeIndex", preferences.getInt("theme", 0));
-            value.put("attendanceTarget", preferences.getInt("attendance_target_percent", 75));
             value.put("dailyLimitPaise", preferences.getLong("expense_daily_limit", 0L));
             value.put("weeklyAllowancePaise", preferences.getLong("expense_weekly_allowance", 0L));
             value.put("dailyAlertThresholdPaise", preferences.getLong("expense_alert_threshold", 5000L));
@@ -629,8 +621,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
             if (item == null) continue;
-            String id = "attendance_sessions_v1".equals(preferenceKey)
-                    ? item.optString("key", "") : item.optString("id", "");
+            String id = item.optString("id", "");
             if (!id.isEmpty()) values.put(id, item);
         }
         return values;
