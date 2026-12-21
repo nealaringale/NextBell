@@ -12,7 +12,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Classifies Gemini / Firebase AI Logic / App Check / file / network errors into actionable user states.
+ * Classifies Gemini / Firebase AI Logic / App Check / file / network errors into actionable,
+ * student-friendly messages suitable for a public-facing app.
  */
 public final class NextBellAiErrorMapper {
 
@@ -63,7 +64,7 @@ public final class NextBellAiErrorMapper {
         if (throwable == null) {
             return new MappedError(
                     ErrorType.UNKNOWN,
-                    "Something went wrong while contacting Gemini. Please try again.",
+                    "Something went wrong while reading your timetable. Please try again.",
                     true
             );
         }
@@ -77,7 +78,7 @@ public final class NextBellAiErrorMapper {
                 || hasClassName(throwable, "RequestTimeoutException")) {
             return new MappedError(
                     ErrorType.TIMEOUT,
-                    "Gemini took too long to respond. Check your connection and try again.",
+                    "The scan took too long to respond. Check your connection and try again.",
                     true
             );
         }
@@ -86,14 +87,14 @@ public final class NextBellAiErrorMapper {
                 || isCause(throwable, NoRouteToHostException.class)) {
             return new MappedError(
                     ErrorType.NO_INTERNET,
-                    "Unable to reach Firebase AI Logic. Check your internet connection and try again.",
+                    "Unable to reach NextBell's AI scanning service. Check your internet connection and try again.",
                     true
             );
         }
         if (isCause(throwable, JSONException.class)) {
             return new MappedError(
                     ErrorType.INVALID_JSON,
-                    "Gemini returned malformed timetable JSON. Please retry or use a clearer PDF/photo.",
+                    "Could not read a valid timetable structure from this scan. Try a clearer photo or the original PDF.",
                     false
             );
         }
@@ -104,7 +105,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("google-services") || combined.contains("not initialized")) {
             return new MappedError(
                     ErrorType.FIREBASE_NOT_CONFIGURED,
-                    "Firebase is not configured in this build. Verify google-services.json and Firebase initialization.",
+                    "AI timetable scanning is not enabled in this build of NextBell.",
                     false
             );
         }
@@ -115,10 +116,10 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("service_disabled")
                 || combined.contains("firebasevertexai.googleapis.com")
                 || combined.contains("firebaseai.googleapis.com")
-                || combined.contains("ai logic") && combined.contains("disabled")) {
+                || (combined.contains("ai logic") && combined.contains("disabled"))) {
             return new MappedError(
                     ErrorType.AI_LOGIC_DISABLED,
-                    "Firebase AI Logic is not enabled for this Firebase project. Enable AI Logic with the Gemini Developer API backend in Firebase Console.",
+                    "AI timetable scanning is temporarily unavailable on the server. Please try again later or import a CSV/TXT file.",
                     false
             );
         }
@@ -134,7 +135,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("project_not_found")) {
             return new MappedError(
                     ErrorType.INVALID_BACKEND,
-                    "Invalid Firebase AI backend or project configuration. Verify Gemini Developer API setup and google-services.json.",
+                    "AI timetable scanning is temporarily misconfigured. Please update NextBell or try again later.",
                     false
             );
         }
@@ -145,7 +146,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("unauthenticated")) {
             return new MappedError(
                     ErrorType.APP_CHECK_UNAUTHORIZED,
-                    "Firebase App Check rejected this request (401/App Check). Register this debug device token or verify Play Integrity in Firebase Console.",
+                    "This app build could not pass Play Integrity verification. Install or update NextBell from Google Play and try again.",
                     false
             );
         }
@@ -156,7 +157,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("permission_denied")) {
             return new MappedError(
                     ErrorType.AUTH_OR_APP_CHECK,
-                    "Request unauthorized (403). Check Firebase AI Logic permissions and App Check configuration for this build.",
+                    "This NextBell app build is not authorized to use AI scanning right now.",
                     false
             );
         }
@@ -169,8 +170,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("does not exist")))) {
             return new MappedError(
                     ErrorType.UNSUPPORTED_MODEL,
-                    "The configured Gemini model (" + NextBellAiConfig.MODEL_ID
-                            + ") is unavailable or unsupported on this backend.",
+                    "AI timetable scanning needs an app update because the current model is unavailable.",
                     false
             );
         }
@@ -180,7 +180,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("rate limit") || combined.contains("resource_exhausted")) {
             return new MappedError(
                     ErrorType.RATE_LIMIT,
-                    "Gemini rate limit reached right now (429). Wait a moment and try again.",
+                    "Too many requests right now. Please wait a few seconds and try again.",
                     true
             );
         }
@@ -189,7 +189,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("quota") || combined.contains("billing")) {
             return new MappedError(
                     ErrorType.QUOTA_EXHAUSTED,
-                    "Gemini API quota or billing limit reached for this Firebase project. Check quota in Firebase Console.",
+                    "NextBell AI scanning is temporarily at capacity. Try again later or import a CSV/TXT timetable.",
                     false
             );
         }
@@ -200,7 +200,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("internal error")) {
             return new MappedError(
                     ErrorType.SERVER_UNAVAILABLE,
-                    "The Gemini service is temporarily busy. Please try again in a few seconds.",
+                    "The AI scanning service is temporarily busy. Please try again in a few seconds.",
                     true
             );
         }
@@ -212,7 +212,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("recitation") || combined.contains("prohibited")) {
             return new MappedError(
                     ErrorType.SAFETY_BLOCKED,
-                    "The request could not be completed because it triggered a content safety or recitation filter.",
+                    "This document could not be processed by the AI filter. Try cropping closely to the timetable grid.",
                     false
             );
         }
@@ -220,7 +220,7 @@ public final class NextBellAiErrorMapper {
         if (combined.contains("400") || combined.contains("invalid_argument")) {
             return new MappedError(
                     ErrorType.BAD_REQUEST,
-                    "Gemini could not process this request (400). Try a smaller or clearer timetable file.",
+                    "That file couldn't be processed. Try a smaller or clearer PDF, JPG, PNG, or WEBP.",
                     false
             );
         }
@@ -229,14 +229,14 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("empty gemini response")) {
             return new MappedError(
                     ErrorType.EMPTY_RESPONSE,
-                    "Gemini returned an empty response. Try a clearer image or the original PDF.",
+                    "No timetable data was returned. Try a clearer image or the original PDF.",
                     true
             );
         }
 
         return new MappedError(
                 ErrorType.UNKNOWN,
-                "Gemini couldn't complete that request right now. Please try again.",
+                "Could not complete the timetable scan right now. Please try again.",
                 true
         );
     }

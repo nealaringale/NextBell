@@ -268,11 +268,12 @@ public final class CustomTimetableActivity extends ComponentActivity {
         addTo(review, count);
 
         int dayCount = countDays(draftEntries);
-        TextView meta = label(
-                safe(draftInstitution, "College not identified")
-                        + "  ·  " + dayCount + " days"
-                        + (draftTerm.isEmpty() ? "" : "  ·  " + draftTerm),
-                10, MUTED, false);
+        StringBuilder metaText = new StringBuilder();
+        metaText.append(safe(draftInstitution, "College not identified"));
+        if (!draftProgramme.isEmpty()) metaText.append("  ·  ").append(draftProgramme);
+        metaText.append("  ·  ").append(dayCount).append(dayCount == 1 ? " day" : " days");
+        if (!draftTerm.isEmpty()) metaText.append("  ·  ").append(draftTerm);
+        TextView meta = label(metaText.toString(), 10, MUTED, false);
         meta.setPadding(0, dp(5), 0, dp(10));
         addTo(review, meta);
 
@@ -603,13 +604,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
         GmsDocumentScanningResult scanResult =
                 GmsDocumentScanningResult.fromActivityResultIntent(data);
-        if (scanResult == null || scanResult.getPdf() == null
-                || scanResult.getPdf().getUri() == null) {
-            showStatus("The scanner did not return a readable PDF. Try again or choose the original file.");
+        if (scanResult == null) {
+            showStatus("The scanner did not return a readable scan. Try again or choose the original file.");
             return;
         }
 
-        GmsDocumentScanningResult.Pdf pdf = scanResult.getPdf();
         List<Uri> pageUris = new ArrayList<>();
         List<GmsDocumentScanningResult.Page> pages = scanResult.getPages();
         if (pages != null) {
@@ -620,12 +619,21 @@ public final class CustomTimetableActivity extends ComponentActivity {
             }
         }
 
-        int pageCount = pdf.getPageCount() > 0 ? pdf.getPageCount() : pageUris.size();
-        pageCount = Math.max(1, pageCount);
-        String summary = "Camera scan · " + pageCount
-                + (pageCount == 1 ? " page" : " pages")
-                + " · corrected and cleaned";
-        importWithAi(pdf.getUri(), "application/pdf", pageUris, summary, pageCount);
+        GmsDocumentScanningResult.Pdf pdf = scanResult.getPdf();
+        if (pdf != null && pdf.getUri() != null) {
+            int pageCount = pdf.getPageCount() > 0 ? pdf.getPageCount() : pageUris.size();
+            pageCount = Math.max(1, pageCount);
+            String summary = "Camera scan · " + pageCount
+                    + (pageCount == 1 ? " page" : " pages")
+                    + " · corrected and cleaned";
+            importWithAi(pdf.getUri(), "application/pdf", pageUris, summary, pageCount);
+        } else if (!pageUris.isEmpty()) {
+            String summary = "Camera scan · 1 page · corrected and cleaned";
+            importWithAi(pageUris.get(0), "image/jpeg",
+                    Collections.singletonList(pageUris.get(0)), summary, 1);
+        } else {
+            showStatus("The scanner did not return a readable PDF or image. Try again or choose the original file.");
+        }
     }
 
     private void pickFile() {
@@ -633,10 +641,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "application/pdf", "image/*", "text/csv", "text/plain",
-                "text/tab-separated-values"
+                "application/pdf", "image/jpeg", "image/png", "image/webp",
+                "text/csv", "text/plain", "text/tab-separated-values"
         });
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(intent, REQUEST_IMPORT);
     }
 
@@ -646,25 +655,24 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 || data == null || data.getData() == null) return;
 
         Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+            // Some document providers grant temporary read permission only.
+        }
         String mime = getContentResolver().getType(uri);
         String name = displayName(uri).toLowerCase(Locale.ENGLISH);
         if ((mime != null && (mime.startsWith("text/") || mime.contains("csv")))
                 || name.endsWith(".csv") || name.endsWith(".txt") || name.endsWith(".tsv")) {
             importText(uri);
-        } else if ("application/pdf".equals(mime) || name.endsWith(".pdf")) {
-            importWithAi(uri, "application/pdf");
-        } else if ((mime != null && mime.startsWith("image/"))
-                || name.endsWith(".jpg") || name.endsWith(".jpeg")
-                || name.endsWith(".png") || name.endsWith(".webp")) {
-            String imageMime = mime;
-            if (imageMime == null || !imageMime.startsWith("image/")) {
-                if (name.endsWith(".png")) imageMime = "image/png";
-                else if (name.endsWith(".webp")) imageMime = "image/webp";
-                else imageMime = "image/jpeg";
-            }
-            importWithAi(uri, imageMime);
+            return;
+        }
+        String supportedAiMime = TimetableAiExtractor.resolveSupportedMime(this, uri, mime);
+        if (!supportedAiMime.isEmpty()) {
+            importWithAi(uri, supportedAiMime);
         } else {
-            showStatus("This file type isn't supported yet. Choose a PDF, photo, CSV or TXT.");
+            showStatus("Unsupported file format. Choose a PDF, JPG, PNG, WEBP, CSV, TSV, or TXT timetable.");
         }
     }
 
@@ -682,14 +690,26 @@ public final class CustomTimetableActivity extends ComponentActivity {
 
         // ML Kit reads text and approximate cell positions locally. Gemini still receives
         // the original full PDF/image and must visually verify every OCR hint.
-        TimetableOcrPreflight.extract(this, ocrPages, (ocrHints, pagesRead) -> {
-            String ocrStatus = pagesRead > 0
-                    ? pagesRead + " page(s) pre-read on device. Gemini is checking the original layout…"
-                    : "Reading the original timetable and reconstructing its grid with Gemini…";
+        Uri pdfForOcr = "application/pdf".equals(mime) && (ocrPages == null || ocrPages.isEmpty())
+                ? uri : null;
+        TimetableOcrPreflight.extractWithStatus(this, ocrPages, pdfForOcr, ocrResult -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (scannedPageCount == 0 && ocrResult.pagesAttempted > 0) {
+                scannedPageCount = ocrResult.pagesAttempted;
+            }
+            String ocrStatus;
+            if (ocrResult.pagesRead > 0) {
+                ocrStatus = ocrResult.pagesRead + " page(s) pre-read on device. Gemini is checking the original layout…";
+            } else if (ocrResult.ocrFailed) {
+                ocrStatus = "On-device OCR unavailable; Gemini is reading the original document directly…";
+            } else {
+                ocrStatus = "Reading the original timetable and reconstructing its grid with Gemini…";
+            }
             setLoading(true, ocrStatus);
-            TimetableAiExtractor.extract(this, uri, mime, ocrHints,
+            TimetableAiExtractor.extract(this, uri, mime, ocrResult.positionedTextHints,
                     new TimetableAiExtractor.Callback() {
                 @Override public void onSuccess(JSONObject result) {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false, "");
                     try {
                         buildDraft(result);
@@ -703,6 +723,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     }
                 }
                 @Override public void onError(String message) {
+                    if (isFinishing() || isDestroyed()) return;
                     setLoading(false, "");
                     showStatus(message);
                 }
@@ -952,6 +973,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
         String error = CustomTimetableStore.replaceEntries(preferences, draftEntries);
         if (!error.isEmpty()) {
             showStatus(error);
+            new AlertDialog.Builder(this)
+                    .setTitle("Check overlapping classes")
+                    .setMessage(error + "\n\nEdit or remove the conflicting row above before activating.")
+                    .setPositiveButton("OK", null)
+                    .show();
             return;
         }
         CustomTimetableStore.setMetadata(preferences, institution, draftProgramme,

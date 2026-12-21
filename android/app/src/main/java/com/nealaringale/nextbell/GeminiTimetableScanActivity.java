@@ -21,6 +21,8 @@ import androidx.activity.ComponentActivity;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /** Standalone Gemini scan and review screen. It never changes the active timetable. */
@@ -169,27 +171,44 @@ public final class GeminiTimetableScanActivity extends ComponentActivity {
             // Some document providers grant temporary URI permission only.
         }
 
-        String mime = getContentResolver().getType(uri);
-        if (mime == null || mime.trim().isEmpty()) mime = guessMime(uri.toString());
+        String mime = TimetableAiExtractor.resolveSupportedMime(
+                this, uri, getContentResolver().getType(uri));
+        if (mime.isEmpty()) {
+            setBusy(false, "Unsupported file format. Choose a PDF, JPG, PNG, or WEBP timetable.");
+            status.setTextColor(WARNING);
+            return;
+        }
         beginScan(uri, mime);
     }
 
     private void beginScan(Uri uri, String mime) {
-        setBusy(true, "Reading the timetable and reconstructing its grid…");
+        setBusy(true, "Checking page text and reconstructing the timetable grid…");
         result.setVisibility(View.GONE);
 
-        TimetableAiExtractor.extract(this, uri, mime, new TimetableAiExtractor.Callback() {
-            @Override public void onSuccess(JSONObject data) {
-                setBusy(false, "Scan complete. Review the detected entries carefully.");
-                showResult(data);
-            }
+        List<Uri> ocrImages = mime.startsWith("image/")
+                ? Collections.singletonList(uri) : Collections.emptyList();
+        Uri ocrPdf = "application/pdf".equals(mime) ? uri : null;
+        TimetableOcrPreflight.extractWithStatus(this, ocrImages, ocrPdf, ocrResult -> {
+            if (isFinishing() || isDestroyed()) return;
+            setBusy(true, ocrResult.pagesRead > 0
+                    ? ocrResult.pagesRead + " page(s) pre-read. Gemini is checking the original layout…"
+                    : "Reading the timetable with Gemini…");
+            TimetableAiExtractor.extract(this, uri, mime, ocrResult.positionedTextHints,
+                    new TimetableAiExtractor.Callback() {
+                @Override public void onSuccess(JSONObject data) {
+                    if (isFinishing() || isDestroyed()) return;
+                    setBusy(false, "Scan complete. Review the detected entries carefully.");
+                    showResult(data);
+                }
 
-            @Override public void onError(String message) {
-                setBusy(false, message);
-                status.setTextColor(WARNING);
-                Toast.makeText(GeminiTimetableScanActivity.this, message,
-                        Toast.LENGTH_LONG).show();
-            }
+                @Override public void onError(String message) {
+                    if (isFinishing() || isDestroyed()) return;
+                    setBusy(false, message);
+                    status.setTextColor(WARNING);
+                    Toast.makeText(GeminiTimetableScanActivity.this, message,
+                            Toast.LENGTH_LONG).show();
+                }
+            });
         });
     }
 
@@ -275,15 +294,6 @@ public final class GeminiTimetableScanActivity extends ComponentActivity {
     private void appendField(StringBuilder out, String key, String value) {
         if (value == null || value.trim().isEmpty()) return;
         out.append("\n  ").append(key).append(": ").append(value.trim());
-    }
-
-    private String guessMime(String uri) {
-        String value = uri.toLowerCase(Locale.ENGLISH);
-        if (value.endsWith(".pdf")) return "application/pdf";
-        if (value.endsWith(".png")) return "image/png";
-        if (value.endsWith(".webp")) return "image/webp";
-        if (value.endsWith(".jpg") || value.endsWith(".jpeg")) return "image/jpeg";
-        return "";
     }
 
     private void setBusy(boolean busy, String message) {

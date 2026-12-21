@@ -18,6 +18,7 @@ import com.google.firebase.ai.type.FunctionResponsePart;
 import com.google.firebase.ai.type.GenerateContentResponse;
 import com.google.firebase.ai.type.GenerativeBackend;
 import com.google.firebase.ai.type.Tool;
+import com.nealaringale.nextbell.NextBellApplication;
 
 import org.reactivestreams.Publisher;
 import org.reactivestreams.Subscriber;
@@ -301,7 +302,8 @@ public final class NextBellAiEngine {
                 NextBellAiTools tools,
                 StreamSink sink,
                 AtomicBoolean cancelledFlag) throws Exception {
-            if (FirebaseApp.getApps(appContext).isEmpty()) {
+            if (!NextBellApplication.ensureFirebaseAndAppCheck(appContext)
+                    || FirebaseApp.getApps(appContext).isEmpty()) {
                 throw new IllegalStateException("FirebaseApp is not configured in this build.");
             }
 

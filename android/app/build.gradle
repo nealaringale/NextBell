@@ -111,8 +111,9 @@ dependencies {
     implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.2"
 
     // Protect AI requests against unauthorized clients.
-    implementation "com.google.firebase:firebase-appcheck-debug"
-    implementation "com.google.firebase:firebase-appcheck-playintegrity"
+    // Debug provider is restricted strictly to debug builds and never packaged in release APKs/AABs.
+    debugImplementation "com.google.firebase:firebase-appcheck-debug"
+    releaseImplementation "com.google.firebase:firebase-appcheck-playintegrity"
 
     // Required by the Java Firebase AI Logic one-shot & streaming/tool APIs.
     implementation "com.google.guava:guava:31.0.1-android"
