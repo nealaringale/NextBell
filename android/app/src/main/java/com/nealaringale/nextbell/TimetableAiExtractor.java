@@ -19,6 +19,9 @@ import com.google.firebase.ai.type.GenerateContentResponse;
 import com.google.firebase.ai.type.GenerationConfig;
 import com.google.firebase.ai.type.GenerativeBackend;
 import com.google.firebase.ai.type.Schema;
+import com.nealaringale.nextbell.ai.NextBellAiConfig;
+import com.nealaringale.nextbell.ai.NextBellAiEngine;
+import com.nealaringale.nextbell.ai.NextBellAiErrorMapper;
 
 import org.json.JSONObject;
 
@@ -34,10 +37,9 @@ import java.util.concurrent.Executors;
 /** Multimodal timetable extraction through Firebase AI Logic; no Gemini key is embedded. */
 public final class TimetableAiExtractor {
     private static final String TAG = "TimetableAiExtractor";
-    private static final String MODEL_ID = "gemini-3.8-flash";
     private static final int MAX_FILE_BYTES = 18 * 1024 * 1024;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = Executors.newCachedThreadPool();
 
     public interface Callback {
         void onSuccess(JSONObject result);
@@ -61,6 +63,10 @@ public final class TimetableAiExtractor {
             callback.onError("Firebase is not configured. Add the NextBell Firebase Android configuration first.");
             return;
         }
+        if (!NextBellAiEngine.hasNetwork(context)) {
+            callback.onError("You appear to be offline. Reconnect to scan a timetable with Gemini.");
+            return;
+        }
 
         final String mime = mimeType == null ? "" : mimeType.trim().toLowerCase(java.util.Locale.ENGLISH);
         if (!"application/pdf".equals(mime) && !mime.startsWith("image/")) {
@@ -76,7 +82,15 @@ public final class TimetableAiExtractor {
                 config.responseSchema = timetableSchema();
 
                 GenerativeModel model = FirebaseAI.getInstance(GenerativeBackend.googleAI())
-                        .generativeModel(MODEL_ID, config.build());
+                        .generativeModel(
+                                NextBellAiConfig.MODEL_ID,
+                                config.build(),
+                                NextBellAiConfig.defaultSafetySettings(),
+                                null,
+                                null,
+                                null,
+                                NextBellAiConfig.scanRequestOptions()
+                        );
                 Content.Builder contentBuilder = new Content.Builder()
                         .addInlineData(bytes, mime)
                         .addText(buildPrompt());
@@ -111,8 +125,9 @@ public final class TimetableAiExtractor {
 
                     @Override public void onFailure(Throwable error) {
                         Log.e(TAG, "Gemini timetable extraction failed.", error);
-                        MAIN.post(() -> callback.onError(
-                                "Gemini scanning failed. Check Firebase AI Logic, App Check, internet access and project quota."));
+                        NextBellAiErrorMapper.MappedError mapped =
+                                NextBellAiErrorMapper.map(error, NextBellAiEngine.hasNetwork(context));
+                        MAIN.post(() -> callback.onError(mapped.userMessage));
                     }
                 }, MoreExecutors.directExecutor());
             } catch (Exception error) {

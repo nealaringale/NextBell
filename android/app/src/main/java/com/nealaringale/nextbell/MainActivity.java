@@ -1664,20 +1664,28 @@ public class MainActivity extends ComponentActivity {
         shortcuts.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView timetableAction = actionButton("TIMETABLE", true);
+        TextView aiAction = actionButton("ASK AI", false);
         TextView studyAction = actionButton("STUDY", false);
         TextView taskAction = actionButton("+ TASK", false);
 
         shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams studyParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, dp(44), 0.92f);
+        aiParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(aiAction, aiParams);
+        LinearLayout.LayoutParams studyParams = new LinearLayout.LayoutParams(0, dp(44), 0.85f);
         studyParams.setMargins(dp(7), 0, 0, 0);
         shortcuts.addView(studyAction, studyParams);
-        LinearLayout.LayoutParams taskParams = new LinearLayout.LayoutParams(0, dp(44), 0.78f);
+        LinearLayout.LayoutParams taskParams = new LinearLayout.LayoutParams(0, dp(44), 0.85f);
         taskParams.setMargins(dp(7), 0, 0, 0);
         shortcuts.addView(taskAction, taskParams);
 
         timetableAction.setOnClickListener(v -> {
             tap(v);
             navigate("week");
+        });
+        aiAction.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, NextBellAiActivity.class));
         });
         studyAction.setOnClickListener(v -> {
             tap(v);
@@ -1799,8 +1807,29 @@ public class MainActivity extends ComponentActivity {
         TextView subtitle = text(
                 "Keep deadlines, exams and small next steps in one place.", 11, MUTED
         );
-        subtitle.setPadding(0, dp(5), 0, dp(18));
+        subtitle.setPadding(0, dp(5), 0, dp(16));
         page.addView(subtitle);
+
+        LinearLayout aiCard = cardColumn();
+        TextView aiEyebrow = sectionLabel("NEXTBELL AI");
+        aiEyebrow.setTextColor(ACCENT);
+        aiCard.addView(aiEyebrow);
+        TextView aiTitle = text("Your smarter college companion", 14, TEXT);
+        aiTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        aiTitle.setPadding(0, dp(4), 0, dp(4));
+        aiCard.addView(aiTitle);
+        TextView aiDesc = text(
+                "Ask about your next lecture, free study windows, deadlines, or engineering concepts.",
+                10, MUTED);
+        aiDesc.setPadding(0, 0, 0, dp(12));
+        aiCard.addView(aiDesc);
+        TextView openAi = actionButton("OPEN NEXTBELL AI", true);
+        aiCard.addView(openAi, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
+        openAi.setOnClickListener(v -> {
+            tap(v);
+            startActivity(new Intent(this, NextBellAiActivity.class));
+        });
+        page.addView(aiCard, sectionParams(0, 18));
 
         page.addView(sectionLabel("ASSIGNMENTS & TASKS"), sectionParams(0, 8));
         LinearLayout plannerCard = cardColumn();

@@ -114,8 +114,11 @@ dependencies {
     implementation "com.google.firebase:firebase-appcheck-debug"
     implementation "com.google.firebase:firebase-appcheck-playintegrity"
 
-    // Required by the Java Firebase AI Logic one-shot API.
+    // Required by the Java Firebase AI Logic one-shot & streaming/tool APIs.
     implementation "com.google.guava:guava:31.0.1-android"
+    implementation "org.reactivestreams:reactive-streams:1.0.4"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1"
 
     testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"
 }

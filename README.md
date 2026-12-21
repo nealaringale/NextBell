@@ -280,3 +280,14 @@ A separate Electron desktop client is being developed on the `desktop/0.7.2` bra
 The first desktop build includes Today/Week, attendance, planner, manual money tracking, themes, local persistence and optional cloud sync. It does **not** yet include Android-only SMS ingestion, notification-listener access, Android alarms or the home-screen widget. The React timetable currently contains NMIET Division B only; the full Android NMIET A–P and DYP A–T timetables still need to be ported to the desktop data layer.
 
 Development and build instructions are in [desktop/README.md](desktop/README.md).
+
+## NextBell AI 2.0 (Conversational Companion & Timetable Scanner)
+
+NextBell integrates **Firebase AI Logic** (`com.google.firebase:firebase-ai`) with **Firebase App Check** (Play Integrity in release, Debug provider in debug builds) for two AI workflows without embedding any raw Gemini API key:
+
+1. **NextBell AI Companion (`NextBellAiActivity`)** — Accessible from the Home shortcut (`ASK AI`) and the Study screen (`OPEN NEXTBELL AI`). Provides streaming responses (`gemini-3.8-flash`), multi-turn session persistence, inline Next Class / Schedule cards, and deterministic function calling (`getStudentProfile`, `getTodaySchedule`, `getScheduleForDate`, `getNextClass`, `getFreeTimeSlots`, `getStudyPlannerItems`, `getApplicationHelp`). SMS, call logs, and expense records are never shared with the AI.
+2. **Timetable Scanner (`GeminiTimetableScanActivity` / `CustomTimetableActivity`)** — Multimodal PDF/image timetable extraction backed by ML Kit OCR preflight and structured JSON schema output.
+
+Setup notes:
+- Ensure `android/app/google-services.json` is present locally (gitignored) and **Firebase AI Logic** + **App Check** are enabled in your Firebase project.
+- Detailed architecture and prompt/safety design live in [docs/AI_ARCHITECTURE.md](docs/AI_ARCHITECTURE.md) and [docs/AI_SYSTEM_DESIGN.md](docs/AI_SYSTEM_DESIGN.md).
