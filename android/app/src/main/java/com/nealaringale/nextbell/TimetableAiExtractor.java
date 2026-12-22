@@ -70,6 +70,11 @@ public final class TimetableAiExtractor {
         void onError(String message);
     }
 
+    public interface ConnectionCallback {
+        void onSuccess(String modelId);
+        void onError(String message);
+    }
+
     private static final class FileValidationException extends IOException {
         FileValidationException(String message) { super(message); }
     }
@@ -233,6 +238,66 @@ public final class TimetableAiExtractor {
                 }
             }
         }
+    }
+
+    /**
+     * Checks the same Firebase AI Logic + App Check path used by timetable scanning.
+     * This intentionally uses no student-supplied API key and does not consume the local scan quota.
+     */
+    public static void testConnection(Context context, ConnectionCallback callback) {
+        if (callback == null) return;
+        if (context == null) {
+            callback.onError("NextBell could not access the app context. Restart the app and try again.");
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        if (!NextBellApplication.ensureFirebaseAndAppCheck(appContext)
+                || FirebaseApp.getApps(appContext).isEmpty()) {
+            callback.onError("Gemini is not configured for this NextBell build. The app owner must finish the Firebase AI Logic setup.");
+            return;
+        }
+        if (!NextBellAiEngine.hasNetwork(appContext)) {
+            callback.onError("You appear to be offline. Reconnect to the internet and check the Gemini connection again.");
+            return;
+        }
+
+        IO.execute(() -> {
+            try {
+                GenerationConfig.Builder config = new GenerationConfig.Builder();
+                config.temperature = 0f;
+                config.maxOutputTokens = 32;
+                GenerativeModel model = FirebaseAI.getInstance(GenerativeBackend.googleAI())
+                        .generativeModel(
+                                NextBellAiConfig.MODEL_ID,
+                                config.build(),
+                                NextBellAiConfig.defaultSafetySettings(),
+                                null,
+                                null,
+                                null,
+                                NextBellAiConfig.scanRequestOptions()
+                        );
+                Content ping = new Content.Builder()
+                        .addText("Reply with exactly this token and nothing else: NEXTBELL_GEMINI_OK")
+                        .build();
+                GenerateContentResponse response = GenerativeModelFutures.from(model)
+                        .generateContent(ping)
+                        .get(NextBellAiConfig.SCAN_TIMEOUT_MS + 5_000L, TimeUnit.MILLISECONDS);
+                String responseText = response == null ? "" : response.getText();
+                if (responseText == null || !responseText.contains("NEXTBELL_GEMINI_OK")) {
+                    throw new IllegalStateException("Gemini connection check returned an unexpected response.");
+                }
+                Log.i(TAG, "Gemini connection check succeeded; model=" + NextBellAiConfig.MODEL_ID);
+                MAIN.post(() -> callback.onSuccess(NextBellAiConfig.MODEL_ID));
+            } catch (Throwable error) {
+                Throwable unwrapped = unwrap(error);
+                Log.e(TAG, "Gemini connection check failed: "
+                        + unwrapped.getClass().getSimpleName() + ": "
+                        + safeLogMessage(unwrapped.getMessage()), unwrapped);
+                NextBellAiErrorMapper.MappedError mapped =
+                        NextBellAiErrorMapper.map(unwrapped, NextBellAiEngine.hasNetwork(appContext));
+                MAIN.post(() -> callback.onError(mapped.userMessage));
+            }
+        });
     }
 
     private static JSONObject parseModelResponse(GenerateContentResponse response) throws Exception {
