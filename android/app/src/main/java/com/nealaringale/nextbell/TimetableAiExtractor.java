@@ -106,7 +106,7 @@ public final class TimetableAiExtractor {
         Context appContext = context.getApplicationContext();
         if (!NextBellApplication.ensureFirebaseAndAppCheck(appContext)
                 || FirebaseApp.getApps(appContext).isEmpty()) {
-            callback.onError("AI timetable scanning is not enabled in this build of NextBell.");
+            callback.onError("NextBell could not start its AI timetable service. Please update the app and try again.");
             return;
         }
         if (!NextBellAiEngine.hasNetwork(appContext)) {
@@ -253,7 +253,7 @@ public final class TimetableAiExtractor {
         Context appContext = context.getApplicationContext();
         if (!NextBellApplication.ensureFirebaseAndAppCheck(appContext)
                 || FirebaseApp.getApps(appContext).isEmpty()) {
-            callback.onError("Gemini is not configured for this NextBell build. The app owner must finish the Firebase AI Logic setup.");
+            callback.onError("NextBell could not start the secure AI connection. Please update the app and try again.");
             return;
         }
         if (!NextBellAiEngine.hasNetwork(appContext)) {
