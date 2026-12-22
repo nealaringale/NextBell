@@ -425,6 +425,75 @@ public class MainActivity extends ComponentActivity {
                 getCollegeId(), getDivision(), getRollNumber(), getBatch());
     }
 
+    /** Uses the institution detected from the student's imported timetable. */
+    private String currentCollegeDisplayName() {
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            String institution = CustomTimetableStore.institution(preferences).trim();
+            return institution.isEmpty() ? "My timetable" : institution;
+        }
+        return CollegeCatalog.name(getCollegeId());
+    }
+
+    /** Displays the programme and term detected from the student's own timetable. */
+    private String currentAcademicDisplayLabel() {
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            String programme = CustomTimetableStore.programme(preferences).trim();
+            String term = CustomTimetableStore.term(preferences).trim();
+            if (programme.isEmpty() && term.isEmpty()) {
+                return "Personal timetable · Imported with Gemini";
+            }
+            if (programme.isEmpty()) return term + " · Imported with Gemini";
+            if (term.isEmpty()) return programme + " · Imported with Gemini";
+            return programme + " · " + term + " · Imported with Gemini";
+        }
+        return CollegeCatalog.academicLabel(getCollegeId());
+    }
+
+    private List<String> detectedCustomSubjects() {
+        List<String> subjects = new java.util.ArrayList<>();
+        if (!CollegeCatalog.CUSTOM.equals(getCollegeId())) return subjects;
+        for (CustomTimetableStore.Entry entry : CustomTimetableStore.entries(preferences)) {
+            String subject = entry.subject.trim();
+            if (subject.isEmpty()) continue;
+            boolean exists = false;
+            for (String previous : subjects) {
+                if (previous.equalsIgnoreCase(subject)) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) subjects.add(subject);
+        }
+        return subjects;
+    }
+
+    private String customTimetableSummary() {
+        if (!CollegeCatalog.CUSTOM.equals(getCollegeId())) return "";
+        List<CustomTimetableStore.Entry> entries = CustomTimetableStore.entries(preferences);
+        List<String> days = new java.util.ArrayList<>();
+        for (CustomTimetableStore.Entry entry : entries) {
+            if (!days.contains(entry.day)) days.add(entry.day);
+        }
+        return entries.size() + " class slots · " + detectedCustomSubjects().size()
+                + " subjects · " + days.size() + " active days · "
+                + CustomTimetableStore.groupLabel(preferences);
+    }
+
+    private String customTimetableSubjectText() {
+        List<String> subjects = detectedCustomSubjects();
+        if (subjects.isEmpty()) return "No subjects have been imported yet.";
+        StringBuilder result = new StringBuilder();
+        int visible = Math.min(subjects.size(), 14);
+        for (int i = 0; i < visible; i++) {
+            if (i > 0) result.append("  ·  ");
+            result.append(subjects.get(i));
+        }
+        if (subjects.size() > visible) {
+            result.append("  ·  +").append(subjects.size() - visible).append(" more");
+        }
+        return result.toString();
+    }
+
     private void saveProfile(String name, int rollNumber, String division, String collegeId) {
         saveProfile(name, rollNumber, division, collegeId,
                 CollegeScheduleData.batchForRoll(collegeId, division, rollNumber));
@@ -1538,7 +1607,7 @@ public class MainActivity extends ComponentActivity {
         greetingText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBlock.addView(greetingText);
 
-        TextView collegeLine = text(CollegeCatalog.name(getCollegeId()), 10, MUTED);
+        TextView collegeLine = text(currentCollegeDisplayName(), 10, MUTED);
         collegeLine.setPadding(0, dp(4), 0, 0);
         collegeLine.setMaxLines(1);
         collegeLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -4416,10 +4485,10 @@ public class MainActivity extends ComponentActivity {
         page.addView(subtitle);
 
         LinearLayout collegeCard = cardColumn();
-        TextView collegeName = text(CollegeCatalog.name(getCollegeId()), 17, TEXT);
+        TextView collegeName = text(currentCollegeDisplayName(), 17, TEXT);
         collegeName.setTypeface(Typeface.DEFAULT_BOLD);
         collegeCard.addView(collegeName);
-        TextView academic = text(CollegeCatalog.academicLabel(getCollegeId()), 10, ACCENT);
+        TextView academic = text(currentAcademicDisplayLabel(), 10, ACCENT);
         academic.setPadding(0, dp(7), 0, 0);
         collegeCard.addView(academic);
         TextView studentGroup = text(getStudentGroupLabel(), 11, MUTED);
@@ -4450,15 +4519,33 @@ public class MainActivity extends ComponentActivity {
             navigate("week");
         });
         page.addView(timetableCard, sectionParams(0, 20));
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            page.addView(sectionLabel("SUBJECTS IN YOUR TIMETABLE"), sectionParams(0, 8));
+            LinearLayout subjectsCard = cardColumn();
+            TextView subjects = text(customTimetableSubjectText(), 10, MUTED);
+            subjects.setLineSpacing(dp(4), 1f);
+            subjectsCard.addView(subjects);
+            page.addView(subjectsCard, sectionParams(0, 20));
+        }
+
+
 
         page.addView(sectionLabel("PERSONALISED FEATURES"), sectionParams(0, 8));
         LinearLayout features = cardColumn();
-        String featureCopy = "• Home and Week use the selected college timetable\n"
-                + "• Next-class countdown follows your weekly schedule\n"
-                + "• Class reminders and the home-screen widget use the same schedule\n"
-                + (CollegeCatalog.DYPIT.equals(getCollegeId())
-                    ? "• Choose the practical group printed on your timetable"
-                    : "• Your roll number selects the NMIET practical batch");
+        String featureCopy;
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            featureCopy = "• Home and Week are driven by your imported class slots\\n"
+                    + "• Countdown, rooms, faculty and class reminders use your timetable\\n"
+                    + "• Your selected group filters practicals and parallel sessions\\n"
+                    + "• The home-screen widget follows your personal schedule";
+        } else {
+            featureCopy = "• Home and Week use the selected college timetable\\n"
+                    + "• Next-class countdown follows your weekly schedule\\n"
+                    + "• Class reminders and the home-screen widget use the same schedule\\n"
+                    + (CollegeCatalog.DYPIT.equals(getCollegeId())
+                        ? "• Choose the practical group printed on your timetable"
+                        : "• Your roll number selects the NMIET practical batch");
+        }
         TextView featureText = text(featureCopy, 10, MUTED);
         featureText.setLineSpacing(dp(5), 1f);
         features.addView(featureText);
@@ -4468,7 +4555,9 @@ public class MainActivity extends ComponentActivity {
         TextView campusTitle = text("Campus information", 13, TEXT);
         campusTitle.setTypeface(Typeface.DEFAULT_BOLD);
         campusInfo.addView(campusTitle);
-        String campusDescription = CollegeCatalog.DYPIT.equals(getCollegeId())
+        String campusDescription = CollegeCatalog.CUSTOM.equals(getCollegeId())
+                ? "NextBell displays room and faculty details found in your uploaded timetable. Missing details stay blank rather than being guessed."
+                : CollegeCatalog.DYPIT.equals(getCollegeId())
                 ? "Room and wing details are displayed only where they are listed in the supplied D. Y. Patil master timetable."
                 : "Campus room and map details can be added as verified NMIET information becomes available.";
         TextView campusText = text(campusDescription, 9, MUTED);
@@ -4535,13 +4624,17 @@ public class MainActivity extends ComponentActivity {
 
         page.addView(sectionLabel("COLLEGE & ACADEMICS"), sectionParams(0, 8));
         LinearLayout collegeCard = cardColumn();
-        TextView collegeName = text(CollegeCatalog.name(getCollegeId()), 14, TEXT);
+        TextView collegeName = text(currentCollegeDisplayName(), 14, TEXT);
         collegeName.setTypeface(Typeface.DEFAULT_BOLD);
         collegeCard.addView(collegeName);
-        TextView academicLabel = text(CollegeCatalog.academicLabel(getCollegeId()), 10, MUTED);
+        TextView academicLabel = text(currentAcademicDisplayLabel(), 10, MUTED);
         academicLabel.setPadding(0, dp(5), 0, 0);
         collegeCard.addView(academicLabel);
-        TextView timetableInfo = text(CollegeCatalog.timetableDescription(getCollegeId()), 9, MUTED);
+        String timetableDescription = CollegeCatalog.timetableDescription(getCollegeId());
+        if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
+            timetableDescription += "\\n\\n" + customTimetableSummary();
+        }
+        TextView timetableInfo = text(timetableDescription, 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
         collegeCard.addView(timetableInfo);
         page.addView(collegeCard, sectionParams(0, 20));
@@ -4845,7 +4938,7 @@ public class MainActivity extends ComponentActivity {
         aboutCard.addView(aboutTitle);
 
         TextView aboutSubtitle = text(
-                CollegeCatalog.name(getCollegeId()) + "  •  " + CollegeCatalog.academicLabel(getCollegeId()),
+                currentCollegeDisplayName() + "  •  " + currentAcademicDisplayLabel(),
                 10, MUTED
         );
         aboutSubtitle.setPadding(0, dp(4), 0, dp(2));
