@@ -15,6 +15,14 @@ public class CustomTimetableStoreTest {
         assertEquals("09:30", CustomTimetableStore.normalizeTime("9:30 AM"));
         assertEquals("13:15", CustomTimetableStore.normalizeTime("1:15 PM"));
         assertEquals("18:05", CustomTimetableStore.normalizeTime("18.05"));
+        assertEquals("09:00", CustomTimetableStore.normalizeTime("9 AM"));
+        assertEquals("09:30", CustomTimetableStore.normalizeTime("09:30AM"));
+        assertEquals("13:30", CustomTimetableStore.normalizeTime("1.30 p.m."));
+        assertEquals("00:00", CustomTimetableStore.normalizeTime("12:00 a.m."));
+        assertEquals("12:00", CustomTimetableStore.normalizeTime("12 noon"));
+        assertEquals("00:00", CustomTimetableStore.normalizeTime("midnight"));
+        assertEquals("09:30", CustomTimetableStore.normalizeTime("930"));
+        assertEquals("14:30", CustomTimetableStore.normalizeTime("1430"));
     }
 
     @Test public void preservesSpecialSaturdayRecurrence() {
