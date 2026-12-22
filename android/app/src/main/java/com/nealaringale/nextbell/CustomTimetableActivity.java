@@ -495,6 +495,9 @@ public final class CustomTimetableActivity extends ComponentActivity {
             draftEntries.clear();
             draftGroups.clear();
             draftInsights.clear();
+            draftWarnings.clear();
+            draftSkippedRows = 0;
+            draftSelectedGroup = "ALL";
             draftGroupRules = new JSONArray();
             draftSelectedGroup = "ALL";
             draftRotationAnchorMonday = "";
