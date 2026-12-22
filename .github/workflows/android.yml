@@ -2,7 +2,7 @@ name: Build NextBell Android Apps
 
 on:
   push:
-    branches: ["main", "gemini-api", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore", "nextbell-v0.7.1", "nextbell-v0.7.2", "nextbell-v0.7.3", "nextbell-v0.7.4"]
+    branches: ["main", "gemini-api", "feature/announcements", "dev", "nextbell-v0.6.1", "nextbell-v0.6.2-ux", "nextbell-v0.6.3-nav", "playstore", "nextbell-v0.7.1", "nextbell-v0.7.2", "nextbell-v0.7.3", "nextbell-v0.7.4", "nextbell-v0.7.5"]
     tags: ["nextbell-v*"]
   pull_request:
     branches: ["main"]
@@ -12,7 +12,7 @@ on:
         description: "NextBell release version name (for example 0.7.4)"
         required: false
         type: string
-        default: "0.7.4"
+        default: "0.7.5"
       version_code:
         description: "Optional Play versionCode override. Leave blank to use a unique CI-generated code."
         required: false
@@ -106,7 +106,7 @@ jobs:
   release-aab:
     # Keep release signing separate from everyday debug CI. Manual runs and
     # nextbell-v* tags create a signed Play upload bundle for the student app.
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav' || github.ref == 'refs/heads/playstore' || github.ref == 'refs/heads/nextbell-v0.7.1' || github.ref == 'refs/heads/nextbell-v0.7.2' || github.ref == 'refs/heads/nextbell-v0.7.3' || github.ref == 'refs/heads/nextbell-v0.7.4'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/nextbell-v') || github.ref == 'refs/heads/nextbell-v0.6.1' || github.ref == 'refs/heads/nextbell-v0.6.2-ux' || github.ref == 'refs/heads/nextbell-v0.6.3-nav' || github.ref == 'refs/heads/playstore' || github.ref == 'refs/heads/nextbell-v0.7.1' || github.ref == 'refs/heads/nextbell-v0.7.2' || github.ref == 'refs/heads/nextbell-v0.7.3' || github.ref == 'refs/heads/nextbell-v0.7.4' || github.ref == 'refs/heads/nextbell-v0.7.5'))
     runs-on: ubuntu-latest
 
     steps:
