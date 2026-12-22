@@ -4,14 +4,15 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 
 ## Student workflow
 
-1. Open **Settings → AI Timetable Scanning**.
-2. Choose **Scan with camera** to use ML Kit's document capture, page correction and multipage PDF output, or choose an existing PDF/photo/CSV/TXT file.
-3. For camera-captured pages and directly imported photos, ML Kit Text Recognition runs locally and supplies line text with bounding-box coordinates. Gemini still receives the original visual PDF/image and must verify the OCR hints against the actual grid. CSV/TXT/TSV use the deterministic local parser.
-4. Check the detected institution, programme, term, weekdays, times, subjects, codes, faculty, rooms, groups, practical rotations and printed roll/PRN ranges.
-5. Correct any unclear rows in the review screen. Choose the student's group or enter the roll/PRN when the timetable contains explicit identifier ranges.
-6. Select **Use this timetable** to activate the reviewed schedule. The current schedule is not replaced while the scan is running or while the student is reviewing it.
-7. The imported timetable is then used by Home, Week, attendance, class reminders, live class notifications and the Android home-screen widget.
-8. Open the same screen to edit/add classes, replace the import, reactivate the saved import, or switch back to the previous built-in college timetable. Switching back does not delete the imported timetable.
+1. During onboarding, choose **Upload or scan timetable**, or later open **Settings → AI Timetable Scanning**.
+2. Optional: tap **Check Gemini connection** first. This sends a small text-only test through the same Firebase AI Logic and App Check path as a real scan, without a student API key or reserving a timetable-scan quota slot.
+3. Choose **Scan with camera** to use ML Kit's document capture, page correction and multipage PDF output, or choose an existing PDF/photo/CSV/TXT file.
+4. For camera-captured pages and directly imported photos, ML Kit Text Recognition runs locally and supplies line text with bounding-box coordinates. Gemini still receives the original visual PDF/image and must verify the OCR hints against the actual grid. CSV/TXT/TSV use the deterministic local parser.
+5. Check the detected institution, programme, term, weekdays, times, subjects, codes, faculty, rooms, groups, practical rotations and printed roll/PRN ranges.
+6. Correct any unclear rows in the review screen. Rows that could not be parsed are counted and explained rather than silently discarded. Choose the student's group or enter the roll/PRN when the timetable contains explicit identifier ranges.
+7. Select **Use this timetable** to activate the reviewed schedule. The current schedule is not replaced while the scan is running or while the student is reviewing it.
+8. The imported timetable is then used by Home, Week, class reminders, live class notifications and the Android home-screen widget. The Home and College screens show the detected institution, programme, term and imported subjects instead of a generic built-in college profile.
+9. Open the same screen to edit/add classes, replace the import, reactivate the saved import, or switch back to the previous built-in college timetable. Switching back does not delete the imported timetable.
 
 ## Extraction behavior
 
@@ -23,6 +24,7 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 - Roll/PRN ranges are copied only when the source timetable explicitly prints both endpoints. NextBell does not infer a student's batch from an absent or ambiguous range.
 - The result is constrained to JSON and independently validated by the Android app.
 - Each detected row carries a `HIGH`, `MEDIUM` or `LOW` confidence hint and extraction notes. Confidence is a review aid, not a probability or guarantee; rows with notes or lower confidence are explicitly flagged for the student to check.
+- Time parsing accepts common printed notations such as `9 AM`, `09:30AM`, `1.30 p.m.`, `930` and `1430`, as well as 24-hour `HH:mm` values.
 - The import/review UI follows the six existing NextBell color palettes (Midnight, Tide, Petal, Grove, Amber and Porcelain), including text, cards, controls and status-bar colors.
 - Repeated model detections are deduplicated. Overlapping sessions for the same audience are rejected before activation; parallel sessions for distinct groups are allowed.
 - Recurrence supports `WEEKLY`, `WEEK_A`, `WEEK_B`, `FIRST_AND_THIRD_SATURDAY` and `SECOND_AND_FOURTH_SATURDAY`. Week A/B alternates every seven days from a student-confirmed Week A date. The app will not guess that anchor, and same-time Week A and Week B entries are treated as mutually exclusive. A weekly entry still conflicts with a Week A/B entry.
