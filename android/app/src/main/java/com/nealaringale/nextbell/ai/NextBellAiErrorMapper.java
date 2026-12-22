@@ -106,7 +106,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("google-services") || combined.contains("not initialized")) {
             return new MappedError(
                     ErrorType.FIREBASE_NOT_CONFIGURED,
-                    "AI timetable scanning is not enabled in this build of NextBell.",
+                    "Timetable scanning is unavailable in this app build. Please update NextBell and try again.",
                     false
             );
         }
@@ -122,7 +122,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("attestation")) {
             return new MappedError(
                     ErrorType.APP_CHECK_UNAUTHORIZED,
-                    "Firebase App Check rejected this app build. For a debug APK, register the DebugAppCheckProvider token shown in Android Logcat. For a release APK, verify the Play Integrity registration and signing certificate.",
+                    "NextBell could not verify its secure AI connection. Please update the app and try again. If the problem continues, contact NextBell support.",
                     false
             );
         }
@@ -134,7 +134,7 @@ public final class NextBellAiErrorMapper {
                 || (combined.contains("ai logic") && combined.contains("disabled"))) {
             return new MappedError(
                     ErrorType.AI_LOGIC_DISABLED,
-                    "Firebase AI Logic or the Gemini Developer API is disabled in the Firebase project. Enable both APIs in Firebase Console → AI Services → AI Logic.",
+                    "NextBell's AI timetable service is temporarily unavailable. Please try again later.",
                     false
             );
         }
@@ -161,7 +161,7 @@ public final class NextBellAiErrorMapper {
                 || combined.contains("permission_denied")) {
             return new MappedError(
                     ErrorType.AUTH_OR_APP_CHECK,
-                    "This NextBell app build is not authorized to use AI scanning right now.",
+                    "NextBell could not verify this app for AI scanning. Please update the app and try again.",
                     false
             );
         }
