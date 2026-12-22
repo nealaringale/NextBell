@@ -16,6 +16,7 @@ NextBell can import a timetable from an original PDF or photo, reconstruct the s
 ## Extraction behavior
 
 - PDF and image files are sent as multimodal input through Firebase AI Logic. The app does not flatten a document into OCR text before asking Gemini to interpret its layout.
+- Large phone photos are automatically downsampled and JPEG-compressed to stay below Gemini's per-image inline-data limit. PDFs up to 12 MiB are sent as PDFs; larger PDFs are rendered into compressed page images (up to 8 pages) so the total request stays below the Gemini Developer API request-size limit.
 - The prompt directs Gemini to inspect all pages, weekday columns, time rows, merged cells, course legends, faculty labels, room labels and subgroup information.
 - An occupied cell spanning multiple time rows should become one event with the full start/end time.
 - Parallel practical groups are split only when the printed course, group and room lists are clearly aligned and contain the same number of items.
@@ -58,10 +59,10 @@ Firebase automatically enforced App Check for Firebase AI Logic across projects 
 
 - Model ID: `gemini-3.8-flash`.
 - Accepted AI file types: PDF, JPG, PNG and WEBP.
-- Maximum file size enforced by the app: 18 MB.
+- Maximum source file size enforced by the app: 50 MB. Inline images are compressed to 4 MiB or less; large PDFs are converted to page images with a 12 MiB combined media budget.
 - CSV, TSV and TXT imports use the local deterministic parser.
 - The application can compile without `google-services.json`, but live Gemini requests will report Firebase as unconfigured.
 - The camera scanner dependency is `com.google.android.gms:play-services-mlkit-document-scanner:16.0.0`; it uses Google Play services and may need to download its scanner module on first use. The on-device OCR dependency is `com.google.android.gms:play-services-mlkit-text-recognition:19.0.2`.
-- The camera scanner is limited to eight pages per capture to control memory and payload size. ML Kit OCR hints are capped; if OCR fails or the model is still downloading, the Gemini visual extraction still proceeds.
+- The camera scanner is limited to eight pages per capture to control memory and payload size. Large imported PDFs are also limited to eight pages when they must be rasterized for inline transfer. ML Kit OCR hints are capped; if OCR fails or the model is still downloading, the Gemini visual extraction still proceeds.
 - GitHub Actions verifies compilation, unit tests, lint and APK packaging. Live inference still requires an enabled Firebase AI Logic backend, a correctly registered App Check provider/token, an internet connection and available model quota.
 - A correct build does not prove that a particular institution's timetable was perfectly reconstructed. Verify the review against the original timetable before activating it.

@@ -31,6 +31,7 @@ public final class NextBellAiErrorMapper {
         TIMEOUT,
         SAFETY_BLOCKED,
         BAD_REQUEST,
+        REQUEST_TOO_LARGE,
         UNSUPPORTED_FILE,
         OVERSIZED_FILE,
         EMPTY_RESPONSE,
@@ -110,16 +111,30 @@ public final class NextBellAiErrorMapper {
             );
         }
 
+        // App Check errors must be detected before generic Firebase endpoint/service checks.
+        // Firebase AI Logic requests all pass through firebasevertexai.googleapis.com, so
+        // the hostname by itself does NOT mean that the API is disabled.
+        if (combined.contains("firebase app check")
+                || combined.contains("app check token")
+                || combined.contains("appcheck")
+                || combined.contains("app_check")
+                || combined.contains("must enforce firebase app check")
+                || combined.contains("attestation")) {
+            return new MappedError(
+                    ErrorType.APP_CHECK_UNAUTHORIZED,
+                    "Firebase App Check rejected this app build. For a debug APK, register the DebugAppCheckProvider token shown in Android Logcat. For a release APK, verify the Play Integrity registration and signing certificate.",
+                    false
+            );
+        }
+
         if (hasClassName(throwable, "ServiceDisabledException")
                 || combined.contains("api has not been used")
                 || combined.contains("is disabled")
                 || combined.contains("service_disabled")
-                || combined.contains("firebasevertexai.googleapis.com")
-                || combined.contains("firebaseai.googleapis.com")
                 || (combined.contains("ai logic") && combined.contains("disabled"))) {
             return new MappedError(
                     ErrorType.AI_LOGIC_DISABLED,
-                    "AI timetable scanning is temporarily unavailable on the server. Please try again later or import a CSV/TXT file.",
+                    "Firebase AI Logic or the Gemini Developer API is disabled in the Firebase project. Enable both APIs in Firebase Console → AI Services → AI Logic.",
                     false
             );
         }
@@ -136,17 +151,6 @@ public final class NextBellAiErrorMapper {
             return new MappedError(
                     ErrorType.INVALID_BACKEND,
                     "AI timetable scanning is temporarily misconfigured. Please update NextBell or try again later.",
-                    false
-            );
-        }
-
-        if (combined.contains("app check") || combined.contains("appcheck")
-                || combined.contains("attestation")
-                || combined.contains("401")
-                || combined.contains("unauthenticated")) {
-            return new MappedError(
-                    ErrorType.APP_CHECK_UNAUTHORIZED,
-                    "This app build could not pass Play Integrity verification. Install or update NextBell from Google Play and try again.",
                     false
             );
         }
@@ -171,6 +175,16 @@ public final class NextBellAiErrorMapper {
             return new MappedError(
                     ErrorType.UNSUPPORTED_MODEL,
                     "AI timetable scanning needs an app update because the current model is unavailable.",
+                    false
+            );
+        }
+
+        if (combined.contains("413") || combined.contains("payload too large")
+                || combined.contains("request entity too large")
+                || combined.contains("request size exceeds")) {
+            return new MappedError(
+                    ErrorType.REQUEST_TOO_LARGE,
+                    "The timetable file is too large for one Gemini request. Try a cropped photo or split the PDF into smaller parts.",
                     false
             );
         }

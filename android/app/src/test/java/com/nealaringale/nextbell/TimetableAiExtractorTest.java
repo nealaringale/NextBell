@@ -83,7 +83,19 @@ public class TimetableAiExtractorTest {
                 NextBellAiErrorMapper.map(new RuntimeException("SERVICE_DISABLED: firebasevertexai.googleapis.com has not been used"), true).type);
 
         assertEquals(NextBellAiErrorMapper.ErrorType.APP_CHECK_UNAUTHORIZED,
-                NextBellAiErrorMapper.map(new RuntimeException("HTTP 401 Firebase App Check token is invalid"), true).type);
+                NextBellAiErrorMapper.map(new RuntimeException(
+                        "HTTP 403 PERMISSION_DENIED: Firebase App Check token is invalid at firebasevertexai.googleapis.com"),
+                        true).type);
+
+        // The Firebase AI Logic hostname is present on ordinary requests too; it
+        // must not cause unrelated failures to be reported as an API-disabled error.
+        assertEquals(NextBellAiErrorMapper.ErrorType.SERVER_UNAVAILABLE,
+                NextBellAiErrorMapper.map(new RuntimeException(
+                        "HTTP 503 from https://firebasevertexai.googleapis.com"), true).type);
+
+        assertEquals(NextBellAiErrorMapper.ErrorType.REQUEST_TOO_LARGE,
+                NextBellAiErrorMapper.map(new RuntimeException(
+                        "HTTP 413 payload too large"), true).type);
 
         assertEquals(NextBellAiErrorMapper.ErrorType.INVALID_BACKEND,
                 NextBellAiErrorMapper.map(new RuntimeException("API key not valid for project"), true).type);

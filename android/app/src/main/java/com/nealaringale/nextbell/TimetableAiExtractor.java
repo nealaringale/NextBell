@@ -3,9 +3,17 @@ package com.nealaringale.nextbell;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.pdf.PdfRenderer;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
@@ -29,7 +37,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
@@ -44,7 +55,12 @@ import java.util.concurrent.TimeUnit;
 /** Multimodal timetable extraction through Firebase AI Logic; no Gemini key is embedded. */
 public final class TimetableAiExtractor {
     private static final String TAG = "TimetableAiExtractor";
-    public static final int MAX_FILE_BYTES = 18 * 1024 * 1024;
+    // Source files are bounded separately from the smaller inline request budgets.
+    public static final int MAX_FILE_BYTES = 50 * 1024 * 1024;
+    public static final int MAX_INLINE_IMAGE_BYTES = 4 * 1024 * 1024;
+    public static final int MAX_INLINE_PDF_BYTES = 12 * 1024 * 1024;
+    private static final int MAX_INLINE_MEDIA_BYTES = 12 * 1024 * 1024;
+    private static final int MAX_PDF_PAGE_IMAGES = 8;
     private static final int MAX_SCAN_OUTPUT_TOKENS = 16384;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService IO = Executors.newCachedThreadPool();
@@ -56,6 +72,16 @@ public final class TimetableAiExtractor {
 
     private static final class FileValidationException extends IOException {
         FileValidationException(String message) { super(message); }
+    }
+
+    private static final class InlinePart {
+        final byte[] bytes;
+        final String mimeType;
+
+        InlinePart(byte[] bytes, String mimeType) {
+            this.bytes = bytes;
+            this.mimeType = mimeType;
+        }
     }
 
     private TimetableAiExtractor() {}
@@ -101,7 +127,7 @@ public final class TimetableAiExtractor {
                 long declaredSize = queryDeclaredFileSize(appContext, uri);
                 if (declaredSize > MAX_FILE_BYTES) {
                     throw new FileValidationException(
-                            "The selected file is larger than 18 MB. Choose a smaller PDF or photo.");
+                            "The selected file is larger than 50 MB. Choose a smaller PDF or photo.");
                 }
                 if (declaredSize == 0L) {
                     throw new FileValidationException("The selected timetable file is empty.");
@@ -116,6 +142,12 @@ public final class TimetableAiExtractor {
                     throw new FileValidationException(
                             "Unsupported file format. Choose a valid PDF, JPG, PNG, or WEBP timetable.");
                 }
+
+                List<InlinePart> inlineParts = prepareInlineParts(appContext, bytes, effectiveMime);
+                long inlineBytes = 0L;
+                for (InlinePart part : inlineParts) inlineBytes += part.bytes.length;
+                Log.i(TAG, "Prepared " + inlineParts.size() + " media part(s), "
+                        + inlineBytes + " bytes, model=" + NextBellAiConfig.MODEL_ID);
 
                 GenerationConfig.Builder config = new GenerationConfig.Builder();
                 config.responseMimeType = "application/json";
@@ -133,9 +165,14 @@ public final class TimetableAiExtractor {
                                 null,
                                 NextBellAiConfig.scanRequestOptions()
                         );
-                Content.Builder contentBuilder = new Content.Builder()
-                        .addInlineData(bytes, effectiveMime)
-                        .addText(buildPrompt());
+                Content.Builder contentBuilder = new Content.Builder();
+                // Keep every source page as a distinct visual part. Large images are
+                // JPEG-compressed; large PDFs are rasterized page-by-page to stay within
+                // Gemini Developer API inline payload limits.
+                for (InlinePart part : inlineParts) {
+                    contentBuilder.addInlineData(part.bytes, part.mimeType);
+                }
+                contentBuilder.addText(buildPrompt());
                 if (positionedOcrHints != null && !positionedOcrHints.trim().isEmpty()) {
                     contentBuilder.addText(buildOcrHintsPrompt(positionedOcrHints));
                 }
@@ -154,7 +191,9 @@ public final class TimetableAiExtractor {
                         ? "Could not read the selected timetable file." : message));
             } catch (Throwable error) {
                 Throwable unwrapped = unwrap(error);
-                Log.e(TAG, "Gemini timetable extraction failed: " + unwrapped.getClass().getSimpleName());
+                Log.e(TAG, "Gemini timetable extraction failed: "
+                        + unwrapped.getClass().getSimpleName() + ": "
+                        + safeLogMessage(unwrapped.getMessage()), unwrapped);
                 NextBellAiErrorMapper.MappedError mapped =
                         NextBellAiErrorMapper.map(unwrapped, NextBellAiEngine.hasNetwork(appContext));
                 MAIN.post(() -> callback.onError(mapped.userMessage));
@@ -374,6 +413,188 @@ public final class TimetableAiExtractor {
         return -1L;
     }
 
+    private static List<InlinePart> prepareInlineParts(
+            Context context, byte[] sourceBytes, String mimeType) throws IOException {
+        if ("application/pdf".equals(mimeType)) {
+            if (sourceBytes.length <= MAX_INLINE_PDF_BYTES) {
+                return java.util.Collections.singletonList(
+                        new InlinePart(sourceBytes, "application/pdf"));
+            }
+            return renderLargePdfAsImages(context, sourceBytes);
+        }
+
+        if (mimeType != null && mimeType.startsWith("image/")) {
+            if (sourceBytes.length <= MAX_INLINE_IMAGE_BYTES) {
+                return java.util.Collections.singletonList(new InlinePart(sourceBytes, mimeType));
+            }
+            byte[] compressed = compressOversizedImage(sourceBytes);
+            return java.util.Collections.singletonList(new InlinePart(compressed, "image/jpeg"));
+        }
+
+        throw new FileValidationException(
+                "Unsupported file format. Choose a valid PDF, JPG, PNG, or WEBP timetable.");
+    }
+
+    /**
+     * Gemini's inline image limit is based on the base64-encoded payload, not the
+     * source file size. Re-encode large phone photos so they stay below the
+     * per-image limit without requiring the student to resize them manually.
+     */
+    private static byte[] compressOversizedImage(byte[] sourceBytes) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new FileValidationException("This image could not be decoded. Try another photo.");
+        }
+
+        int[] maxDimensions = {3072, 2560, 2048, 1600};
+        for (int maxDimension : maxDimensions) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = TimetableOcrPreflight.calculateInSampleSize(
+                    bounds.outWidth, bounds.outHeight, maxDimension);
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            Bitmap decoded = BitmapFactory.decodeByteArray(
+                    sourceBytes, 0, sourceBytes.length, options);
+            if (decoded == null) continue;
+
+            Bitmap oriented = applyExifRotation(decoded, sourceBytes);
+            try {
+                byte[] result = compressBitmap(oriented, MAX_INLINE_IMAGE_BYTES);
+                if (result != null) return result;
+            } finally {
+                if (!oriented.isRecycled()) oriented.recycle();
+            }
+        }
+        throw new FileValidationException(
+                "This photo is too detailed to send safely. Crop it around the timetable and try again.");
+    }
+
+    private static Bitmap applyExifRotation(Bitmap bitmap, byte[] sourceBytes) {
+        int degrees = 0;
+        try (InputStream stream = new ByteArrayInputStream(sourceBytes)) {
+            ExifInterface exif = new ExifInterface(stream);
+            int orientation = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+            if (orientation == ExifInterface.ORIENTATION_ROTATE_90) degrees = 90;
+            else if (orientation == ExifInterface.ORIENTATION_ROTATE_180) degrees = 180;
+            else if (orientation == ExifInterface.ORIENTATION_ROTATE_270) degrees = 270;
+        } catch (Exception ignored) {}
+        if (degrees == 0) return bitmap;
+
+        Matrix matrix = new Matrix();
+        matrix.postRotate(degrees);
+        try {
+            Bitmap rotated = Bitmap.createBitmap(
+                    bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+            if (rotated != bitmap && !bitmap.isRecycled()) bitmap.recycle();
+            return rotated;
+        } catch (Exception ignored) {
+            return bitmap;
+        }
+    }
+
+    private static byte[] compressBitmap(Bitmap bitmap, int maxBytes) {
+        int[] qualities = {88, 82, 76, 70};
+        for (int quality : qualities) {
+            try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) continue;
+                byte[] candidate = output.toByteArray();
+                if (candidate.length <= maxBytes) return candidate;
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    /**
+     * The Developer API request has a 20 MB total limit. Large PDFs are therefore
+     * rendered locally into up to eight page images, preserving the complete scan
+     * while keeping the combined payload under a conservative 12 MiB budget.
+     */
+    private static List<InlinePart> renderLargePdfAsImages(
+            Context context, byte[] pdfBytes) throws IOException {
+        File temporaryPdf = null;
+        List<InlinePart> parts = new java.util.ArrayList<>();
+        long totalBytes = 0L;
+        try {
+            temporaryPdf = File.createTempFile("nextbell-timetable-", ".pdf", context.getCacheDir());
+            try (FileOutputStream output = new FileOutputStream(temporaryPdf)) {
+                output.write(pdfBytes);
+                output.flush();
+            }
+
+            try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.open(
+                    temporaryPdf, ParcelFileDescriptor.MODE_READ_ONLY);
+                 PdfRenderer renderer = new PdfRenderer(descriptor)) {
+                int pageCount = renderer.getPageCount();
+                if (pageCount < 1) {
+                    throw new FileValidationException("This PDF does not contain any readable pages.");
+                }
+                if (pageCount > MAX_PDF_PAGE_IMAGES) {
+                    throw new FileValidationException(
+                            "This PDF has " + pageCount + " pages. Split it into files of "
+                                    + MAX_PDF_PAGE_IMAGES + " pages or fewer, then scan each part.");
+                }
+
+                for (int pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+                    Bitmap bitmap = null;
+                    try (PdfRenderer.Page page = renderer.openPage(pageIndex)) {
+                        int sourceWidth = Math.max(1, page.getWidth());
+                        int sourceHeight = Math.max(1, page.getHeight());
+                        float scale = Math.min(2.5f,
+                                2048f / Math.max(sourceWidth, sourceHeight));
+                        int width = Math.max(1, Math.round(sourceWidth * scale));
+                        int height = Math.max(1, Math.round(sourceHeight * scale));
+                        bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                        Canvas canvas = new Canvas(bitmap);
+                        canvas.drawColor(Color.WHITE);
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+
+                        byte[] jpeg = compressBitmap(bitmap, MAX_INLINE_IMAGE_BYTES);
+                        if (jpeg == null) {
+                            throw new FileValidationException(
+                                    "Page " + (pageIndex + 1)
+                                            + " is too detailed. Export a clearer, smaller PDF and retry.");
+                        }
+                        totalBytes += jpeg.length;
+                        if (totalBytes > MAX_INLINE_MEDIA_BYTES) {
+                            throw new FileValidationException(
+                                    "This PDF is too large to scan in one request. Split it into smaller PDFs and retry.");
+                        }
+                        parts.add(new InlinePart(jpeg, "image/jpeg"));
+                    } catch (FileValidationException validationError) {
+                        throw validationError;
+                    } catch (Exception pageError) {
+                        throw new FileValidationException(
+                                "Could not prepare PDF page " + (pageIndex + 1)
+                                        + " for Gemini. Try exporting the PDF again.");
+                    } finally {
+                        if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+                    }
+                }
+            }
+            Log.i(TAG, "Large PDF converted to " + parts.size() + " compressed page image(s).");
+            return parts;
+        } catch (FileValidationException validationError) {
+            throw validationError;
+        } catch (Exception renderError) {
+            Log.w(TAG, "Could not rasterize large PDF: "
+                    + renderError.getClass().getSimpleName());
+            throw new FileValidationException(
+                    "This PDF could not be prepared for scanning. Try exporting it as a smaller PDF.");
+        } finally {
+            if (temporaryPdf != null && temporaryPdf.exists() && !temporaryPdf.delete()) {
+                Log.w(TAG, "Temporary timetable PDF could not be deleted from cache.");
+            }
+        }
+    }
+
+    private static String safeLogMessage(String message) {
+        if (message == null) return "";
+        String safe = message.replaceAll("(?i)(key=)[^&\\s]+", "$1[redacted]");
+        return safe.length() > 400 ? safe.substring(0, 400) : safe;
+    }
+
     private static byte[] readFile(Context context, Uri uri) throws IOException {
         try (InputStream input = context.getContentResolver().openInputStream(uri);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -385,7 +606,7 @@ public final class TimetableAiExtractor {
                 total += count;
                 if (total > MAX_FILE_BYTES) {
                     throw new FileValidationException(
-                            "The selected file is larger than 18 MB. Choose a smaller PDF or photo.");
+                            "The selected file is larger than 50 MB. Choose a smaller PDF or photo.");
                 }
                 output.write(buffer, 0, count);
             }
