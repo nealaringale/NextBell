@@ -62,6 +62,7 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private ActivityResultLauncher<IntentSenderRequest> documentScannerLauncher;
     private TextView scanButton;
     private TextView pickButton;
+    private TextView connectionButton;
     private int appliedThemeIndex = -1;
 
     private int BACKGROUND, CARD, CARD_ALT, TEXT, MUTED, SUBTLE;
@@ -94,6 +95,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private List<CustomTimetableStore.Entry> draftEntries = new ArrayList<>();
     private List<String> draftGroups = new ArrayList<>();
     private final Map<String, ScanInsight> draftInsights = new LinkedHashMap<>();
+    private final List<String> draftWarnings = new ArrayList<>();
+    private int draftSkippedRows = 0;
     private String scanSourceDescription = "";
     private int scannedPageCount = 0;
     private String draftInstitution = "";
@@ -223,6 +226,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         pickButton.setOnClickListener(v -> pickFile());
         addTo(uploadCard, pickButton);
 
+        connectionButton = action("Check Gemini connection", false);
+        connectionButton.setOnClickListener(v -> testGeminiConnection());
+        addTo(uploadCard, connectionButton);
+
         TextView scanTip = label(
                 "AUTO CROP  ·  MULTIPAGE  ·  ON-DEVICE OCR  ·  GEMINI",
                 9, MUTED, true);
@@ -304,6 +311,16 @@ public final class CustomTimetableActivity extends ComponentActivity {
                 10, needsReview > 0 ? WARNING : ACCENT, true);
         confidenceSummary.setPadding(0, dp(8), 0, dp(4));
         addTo(review, confidenceSummary);
+        if (draftSkippedRows > 0) {
+            TextView skipped = label(
+                    draftSkippedRows + " row(s) could not be imported because a day, time or subject was unclear. Check these against the original before activating.",
+                    10, WARNING, true);
+            skipped.setPadding(0, dp(8), 0, dp(3));
+            addTo(review, skipped);
+            for (String warning : draftWarnings) {
+                addTo(review, label("• " + warning, 9, MUTED, false));
+            }
+        }
         TextView reviewHelp = label(
                 "AI confidence is a review hint, not a guarantee. Always compare the schedule with the original.",
                 9, MUTED, false);
@@ -676,6 +693,23 @@ public final class CustomTimetableActivity extends ComponentActivity {
         }
     }
 
+    private void testGeminiConnection() {
+        setLoading(true, "Checking the secure Gemini connection…");
+        TimetableAiExtractor.testConnection(this,
+                new TimetableAiExtractor.ConnectionCallback() {
+            @Override public void onSuccess(String modelId) {
+                if (isFinishing() || isDestroyed()) return;
+                setLoading(false, "Gemini is connected. " + modelId + " is ready to read your timetable.");
+                if (importStatus != null) importStatus.setTextColor(ACCENT);
+            }
+            @Override public void onError(String message) {
+                if (isFinishing() || isDestroyed()) return;
+                setLoading(false, "");
+                showStatus(message);
+            }
+        });
+    }
+
     private void importWithAi(Uri uri, String mime) {
         List<Uri> ocrPages = mime != null && mime.startsWith("image/")
                 ? Collections.singletonList(uri) : Collections.emptyList();
@@ -714,7 +748,11 @@ public final class CustomTimetableActivity extends ComponentActivity {
                     try {
                         buildDraft(result);
                         if (draftEntries.isEmpty()) {
-                            showStatus("No complete classes were found. Try the original PDF or a sharper scan.");
+                            String detail = draftWarnings.isEmpty()
+                                    ? "Gemini did not return any usable day/time/subject rows."
+                                    : draftWarnings.get(0);
+                            showStatus("No usable classes were found. " + detail
+                                    + " Try the original PDF or a sharper scan.");
                             return;
                         }
                         buildScreen();
@@ -735,16 +773,19 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftEntries.clear();
         draftGroups.clear();
         draftInsights.clear();
+        draftWarnings.clear();
+        draftSkippedRows = 0;
         draftSelectedGroup = "ALL";
         draftGroupRules = result.optJSONArray("groupRules") == null
                 ? new JSONArray() : result.optJSONArray("groupRules");
-        draftInstitution = result.optString("institution", "");
-        draftProgramme = result.optString("programme", "");
-        draftTerm = result.optString("term", "");
-        draftTimezone = result.optString("timezone", "");
-        draftRotationAnchorMonday = normalizeMonday(result.optString("rotationAnchorMonday", ""));
+        draftInstitution = firstNonBlank(result, "institution", "college", "university");
+        draftProgramme = firstNonBlank(result, "programme", "program", "branch", "course");
+        draftTerm = firstNonBlank(result, "term", "semester", "academicYear");
+        draftTimezone = firstNonBlank(result, "timezone", "timeZone");
+        draftRotationAnchorMonday = normalizeMonday(
+                firstNonBlank(result, "rotationAnchorMonday", "weekARotationStart"));
         draftSource = scanSourceDescription.isEmpty()
-                ? result.optString("source", "") : scanSourceDescription;
+                ? firstNonBlank(result, "source") : scanSourceDescription;
 
         JSONArray groups = result.optJSONArray("groups");
         if (groups != null) for (int i = 0; i < groups.length(); i++) {
@@ -754,43 +795,95 @@ public final class CustomTimetableActivity extends ComponentActivity {
         for (int i = 0; i < draftGroupRules.length(); i++) {
             JSONObject rule = draftGroupRules.optJSONObject(i);
             if (rule != null) addGroup(draftGroups,
-                    rule.optString("label", rule.optString("id", "")));
+                    firstNonBlank(rule, "label", "id", "group", "batch"));
         }
 
-        JSONArray rows = result.optJSONArray("entries");
-        if (rows == null) return;
+        JSONArray rows = firstArray(result, "entries", "classes", "schedule");
+        if (rows == null) {
+            draftWarnings.add("Gemini did not return a timetable entries list.");
+            return;
+        }
+
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
-            if (row == null) continue;
-            String day = CustomTimetableStore.normalizeDay(row.optString("day", ""));
-            String start = CustomTimetableStore.normalizeTime(row.optString("start", ""));
-            String end = CustomTimetableStore.normalizeTime(row.optString("end", ""));
-            String subject = row.optString("subject", "").trim();
-            if (day.isEmpty() || subject.isEmpty() || !validTimeRange(start, end)) continue;
+            if (row == null) {
+                recordSkippedRow("Row " + (i + 1) + " was not a readable class object.");
+                continue;
+            }
 
-            String code = row.optString("courseCode", row.optString("code", ""));
-            String group = row.optString("group", "");
-            TimetableData.Kind kind = parseKind(row.optString("kind", "CLASS"));
-            String recurrence = row.optString("recurrence", "WEEKLY");
+            String rawDay = firstNonBlank(row, "day", "weekday", "dayOfWeek");
+            String day = CustomTimetableStore.normalizeDay(rawDay);
+            String rawStart = firstNonBlank(row, "start", "startTime", "from", "begin");
+            String rawEnd = firstNonBlank(row, "end", "endTime", "to", "finish");
+            String start = CustomTimetableStore.normalizeTime(rawStart);
+            String end = CustomTimetableStore.normalizeTime(rawEnd);
+            String subject = firstNonBlank(row,
+                    "subject", "subjectName", "course", "courseName", "activity", "name").trim();
+
+            String reason = "";
+            if (day.isEmpty()) reason = "day is missing or unclear";
+            else if (!validTimeRange(start, end)) reason = "start/end time is missing or invalid";
+            else if (subject.isEmpty()) reason = "subject/activity name is missing";
+            if (!reason.isEmpty()) {
+                recordSkippedRow("Row " + (i + 1) + ": " + reason + ".");
+                continue;
+            }
+
+            String code = firstNonBlank(row, "courseCode", "subjectCode", "code");
+            String group = firstNonBlank(row, "group", "batch", "division", "section");
+            TimetableData.Kind kind = parseKind(firstNonBlank(row, "kind", "type", "sessionType"));
+            String recurrence = firstNonBlank(row, "recurrence", "weekPattern", "week");
             CustomTimetableStore.Entry entry = new CustomTimetableStore.Entry(
                     "", day, start, end, subject, code,
-                    row.optString("teacher", ""), row.optString("room", ""),
-                    group, kind, recurrence);
+                    firstNonBlank(row, "teacher", "faculty", "instructor"),
+                    firstNonBlank(row, "room", "venue", "location"),
+                    group, kind, recurrence.isEmpty() ? "WEEKLY" : recurrence);
             if (CustomTimetableStore.validate(entry).isEmpty()
                     && !containsDuplicateEntry(entry)) {
                 draftEntries.add(entry);
                 addGroup(draftGroups, entry.group);
                 draftInsights.put(entry.id, new ScanInsight(
-                        row.optString("confidence", "MEDIUM"),
-                        row.optString("notes", "")));
+                        firstNonBlank(row, "confidence", "confidenceLevel"),
+                        firstNonBlank(row, "notes", "extractionNotes")));
+            } else if (!CustomTimetableStore.validate(entry).isEmpty()) {
+                recordSkippedRow("Row " + (i + 1) + ": " + CustomTimetableStore.validate(entry));
             }
         }
+
         draftEntries.sort((a, b) -> {
             int dayCompare = Integer.compare(
                     Arrays.asList(CustomTimetableStore.DAYS).indexOf(a.day),
                     Arrays.asList(CustomTimetableStore.DAYS).indexOf(b.day));
             return dayCompare != 0 ? dayCompare : a.start.compareTo(b.start);
         });
+        if (draftEntries.isEmpty() && draftSkippedRows == 0) {
+            draftWarnings.add("No scheduled classes were detected. Make sure the timetable grid is visible.");
+        }
+    }
+
+    private void recordSkippedRow(String message) {
+        draftSkippedRows++;
+        if (draftWarnings.size() < 5) draftWarnings.add(message);
+    }
+
+    private static JSONArray firstArray(JSONObject object, String... keys) {
+        if (object == null || keys == null) return null;
+        for (String key : keys) {
+            JSONArray array = object.optJSONArray(key);
+            if (array != null) return array;
+        }
+        return null;
+    }
+
+    private static String firstNonBlank(JSONObject object, String... keys) {
+        if (object == null || keys == null) return "";
+        for (String key : keys) {
+            Object value = object.opt(key);
+            if (value == null || value == JSONObject.NULL) continue;
+            String text = String.valueOf(value).trim();
+            if (!text.isEmpty() && !"null".equalsIgnoreCase(text)) return text;
+        }
+        return "";
     }
 
     private boolean containsDuplicateEntry(CustomTimetableStore.Entry candidate) {
@@ -894,14 +987,14 @@ public final class CustomTimetableActivity extends ComponentActivity {
     private void resolveStudentGroup(String identifier) {
         String matched = CustomTimetableStore.matchGroup(draftGroupRules, identifier);
         if (matched.isEmpty()) {
-            draftSelectedGroup = "ALL";
-            if (groupSpinner != null && groupSpinner.getAdapter() != null) {
-                groupSpinner.setSelection(0);
+            // A non-matching PRN must never erase a group the student selected manually.
+            if (draftSelectedGroup == null || draftSelectedGroup.trim().isEmpty()) {
+                draftSelectedGroup = "ALL";
             }
             if (groupMatchStatus != null) {
                 groupMatchStatus.setText(identifier == null || identifier.trim().isEmpty()
-                        ? "Enter your roll number or PRN to detect your group."
-                        : "No printed range matched. You can select your group manually below.");
+                        ? "Enter your roll number or PRN to detect your group, or choose it manually."
+                        : "No printed range matched. Your current manual group selection is unchanged.");
                 groupMatchStatus.setTextColor(WARNING);
             }
             return;
@@ -1002,6 +1095,8 @@ public final class CustomTimetableActivity extends ComponentActivity {
         draftEntries.clear();
         draftGroups.clear();
         draftInsights.clear();
+        draftWarnings.clear();
+        draftSkippedRows = 0;
         draftGroupRules = new JSONArray();
         draftSelectedGroup = "ALL";
         Toast.makeText(this, "Your timetable is ready. NextBell has updated your schedule.",
@@ -1340,6 +1435,10 @@ public final class CustomTimetableActivity extends ComponentActivity {
         if (pickButton != null) {
             pickButton.setEnabled(!loading);
             pickButton.setAlpha(loading ? 0.55f : 1f);
+        }
+        if (connectionButton != null) {
+            connectionButton.setEnabled(!loading);
+            connectionButton.setAlpha(loading ? 0.55f : 1f);
         }
         if (importStatus != null) {
             importStatus.setText(message);
