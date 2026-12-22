@@ -63,6 +63,14 @@ public class TimetableAiExtractorTest {
     }
 
     @Test
+    public void choosesBitmapSampleSizeThatActuallyReducesLargePhonePhotos() {
+        assertEquals(1, TimetableAiExtractor.calculateBitmapSampleSize(1600, 1200, 2048));
+        assertEquals(2, TimetableAiExtractor.calculateBitmapSampleSize(4000, 3000, 3072));
+        assertEquals(2, TimetableAiExtractor.calculateBitmapSampleSize(4096, 3072, 2048));
+        assertEquals(4, TimetableAiExtractor.calculateBitmapSampleSize(8192, 6144, 2048));
+    }
+
+    @Test
     public void downsamplesOversizedImagesSafelyForOcr() {
         assertEquals(1, TimetableOcrPreflight.calculateInSampleSize(1600, 1200, 2048));
         assertEquals(2, TimetableOcrPreflight.calculateInSampleSize(4096, 3072, 2048));

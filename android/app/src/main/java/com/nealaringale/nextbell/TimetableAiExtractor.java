@@ -451,7 +451,7 @@ public final class TimetableAiExtractor {
         int[] maxDimensions = {3072, 2560, 2048, 1600};
         for (int maxDimension : maxDimensions) {
             BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = TimetableOcrPreflight.calculateInSampleSize(
+            options.inSampleSize = calculateBitmapSampleSize(
                     bounds.outWidth, bounds.outHeight, maxDimension);
             options.inPreferredConfig = Bitmap.Config.ARGB_8888;
             Bitmap decoded = BitmapFactory.decodeByteArray(
@@ -468,6 +468,16 @@ public final class TimetableAiExtractor {
         }
         throw new FileValidationException(
                 "This photo is too detailed to send safely. Crop it around the timetable and try again.");
+    }
+
+    static int calculateBitmapSampleSize(int width, int height, int maxDimension) {
+        if (width <= 0 || height <= 0 || maxDimension <= 0) return 1;
+        int sampleSize = 1;
+        int longestSide = Math.max(width, height);
+        while ((longestSide / sampleSize) > maxDimension && sampleSize <= (1 << 20)) {
+            sampleSize *= 2;
+        }
+        return sampleSize;
     }
 
     private static Bitmap applyExifRotation(Bitmap bitmap, byte[] sourceBytes) {
