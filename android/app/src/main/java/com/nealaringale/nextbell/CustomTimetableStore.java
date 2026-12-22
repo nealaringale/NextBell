@@ -12,6 +12,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** User-owned timetable data, independent of any built-in college schedule. */
 public final class CustomTimetableStore {
@@ -462,26 +464,71 @@ public final class CustomTimetableStore {
         }
     }
 
+    /**
+     * Normalises the time formats commonly printed on college timetables.
+     * Accepts 24-hour times, AM/PM with or without spaces, dotted separators,
+     * A.M./P.M. suffixes and compact values such as 930 or 1430.
+     */
     public static String normalizeTime(String raw) {
         if (raw == null) return "";
-        String value = raw.trim().toUpperCase(Locale.ENGLISH)
-                .replace('.', ':').replaceAll("\\s+", " ");
-        try {
-            boolean pm = value.endsWith(" PM");
-            boolean am = value.endsWith(" AM");
-            if (pm || am) value = value.substring(0, value.length() - 3).trim();
-            String[] parts = value.split(":");
-            int hour = Integer.parseInt(parts[0].trim());
-            int minute = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
-            if (am || pm) {
-                if (hour == 12) hour = 0;
-                if (pm) hour += 12;
+        String original = raw.trim();
+        if (original.isEmpty()) return "";
+
+        String value = original.toUpperCase(Locale.ENGLISH)
+                .replaceAll("(?i)A\\s*\\.\\s*M\\.?", "AM")
+                .replaceAll("(?i)P\\s*\\.\\s*M\\.?", "PM")
+                .replaceAll("\\s+", " ")
+                .trim();
+
+        if ("NOON".equals(value)) return "12:00";
+        if ("MIDNIGHT".equals(value)) return "00:00";
+
+        // Compact clocks are common in printed timetable legends (e.g. 930, 1430).
+        Matcher compact = Pattern.compile("^(\\d{3,4})\\s*(AM|PM)?$").matcher(value);
+        if (compact.matches()) {
+            String digits = compact.group(1);
+            int hour;
+            int minute;
+            if (digits.length() == 3) {
+                hour = Integer.parseInt(digits.substring(0, 1));
+                minute = Integer.parseInt(digits.substring(1));
+            } else {
+                hour = Integer.parseInt(digits.substring(0, 2));
+                minute = Integer.parseInt(digits.substring(2));
             }
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return raw.trim();
-            return String.format(Locale.ENGLISH, "%02d:%02d", hour, minute);
-        } catch (Exception ignored) {
-            return raw.trim();
+            return formatNormalizedTime(original, hour, minute, compact.group(2));
         }
+
+        Matcher clock = Pattern.compile(
+                "(?<!\\d)(\\d{1,2})(?:\\s*[:.]\\s*(\\d{1,2}))?\\s*(AM|PM)?(?!\\s*\\d)"
+        ).matcher(value);
+        if (!clock.find()) return original;
+
+        int hour;
+        int minute;
+        try {
+            hour = Integer.parseInt(clock.group(1));
+            minute = clock.group(2) == null ? 0 : Integer.parseInt(clock.group(2));
+        } catch (NumberFormatException ignored) {
+            return original;
+        }
+        return formatNormalizedTime(original, hour, minute, clock.group(3));
+    }
+
+    private static String formatNormalizedTime(
+            String original, int hour, int minute, String meridiem) {
+        if (minute < 0 || minute > 59) return original;
+        if (meridiem != null) {
+            if (hour < 1 || hour > 12) return original;
+            if ("AM".equals(meridiem)) {
+                if (hour == 12) hour = 0;
+            } else if (hour != 12) {
+                hour += 12;
+            }
+        } else if (hour < 0 || hour > 23) {
+            return original;
+        }
+        return String.format(Locale.ENGLISH, "%02d:%02d", hour, minute);
     }
 
     private static Entry fromJson(JSONObject value) {
