@@ -4534,14 +4534,14 @@ public class MainActivity extends ComponentActivity {
         LinearLayout features = cardColumn();
         String featureCopy;
         if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
-            featureCopy = "• Home and Week are driven by your imported class slots\\n"
-                    + "• Countdown, rooms, faculty and class reminders use your timetable\\n"
-                    + "• Your selected group filters practicals and parallel sessions\\n"
+            featureCopy = "• Home and Week are driven by your imported class slots\n"
+                    + "• Countdown, rooms, faculty and class reminders use your timetable\n"
+                    + "• Your selected group filters practicals and parallel sessions\n"
                     + "• The home-screen widget follows your personal schedule";
         } else {
-            featureCopy = "• Home and Week use the selected college timetable\\n"
-                    + "• Next-class countdown follows your weekly schedule\\n"
-                    + "• Class reminders and the home-screen widget use the same schedule\\n"
+            featureCopy = "• Home and Week use the selected college timetable\n"
+                    + "• Next-class countdown follows your weekly schedule\n"
+                    + "• Class reminders and the home-screen widget use the same schedule\n"
                     + (CollegeCatalog.DYPIT.equals(getCollegeId())
                         ? "• Choose the practical group printed on your timetable"
                         : "• Your roll number selects the NMIET practical batch");
@@ -4632,7 +4632,7 @@ public class MainActivity extends ComponentActivity {
         collegeCard.addView(academicLabel);
         String timetableDescription = CollegeCatalog.timetableDescription(getCollegeId());
         if (CollegeCatalog.CUSTOM.equals(getCollegeId())) {
-            timetableDescription += "\\n\\n" + customTimetableSummary();
+            timetableDescription += "\n\n" + customTimetableSummary();
         }
         TextView timetableInfo = text(timetableDescription, 9, MUTED);
         timetableInfo.setPadding(0, dp(7), 0, dp(12));
