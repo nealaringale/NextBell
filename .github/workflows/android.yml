@@ -9,15 +9,15 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: "NextBell release version name (for example 0.7.2)"
+        description: "NextBell release version name (for example 0.7.4)"
         required: false
         type: string
-        default: "0.7.2"
+        default: "0.7.4"
       version_code:
-        description: "NextBell 0.7.2 Play versionCode. Increase only after checking Play Console."
+        description: "Optional Play versionCode override. Leave blank to use a unique CI-generated code."
         required: false
         type: string
-        default: "10346"
+        default: ""
 
 permissions:
   contents: read
