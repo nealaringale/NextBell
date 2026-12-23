@@ -1826,6 +1826,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void buildCampusScreen() {
+        CampusCloudRepository.prepareLocalRecordsForCurrentUser(this, preferences);
         LocalDate selectedDate = campusSelectedDate == null ? LocalDate.now(zone) : campusSelectedDate;
         LinearLayout page = scrollPage();
         TextView eyebrow = sectionLabel("YOUR CAMPUS");

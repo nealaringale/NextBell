@@ -18,8 +18,10 @@ This document defines the student-first institutional attendance and lecture-fee
 ## Local-first behaviour
 
 Attendance and feedback are saved in the app's private SharedPreferences first. They remain available
-without an internet connection. After a student signs in and the institution has provisioned that
-student's membership, pending records are replayed to Firestore.
+without an internet connection. Local campus records are bound to the first Firebase UID that claims them;
+if the signed-in account changes, the previous account's local campus records are cleared rather than
+transferred. After a student signs in and the institution has provisioned that student's membership,
+pending records are replayed to Firestore.
 
 A personal timetable (`college_id=CUSTOM`) remains usable for the student's own schedule but is not
 treated as an institution and cannot request college membership through this flow.
