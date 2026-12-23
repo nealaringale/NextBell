@@ -7,6 +7,8 @@ import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -102,6 +104,23 @@ public final class CampusAttendanceStore {
 
     private CampusAttendanceStore() {}
 
+    /**
+     * Present can be self-reported only during the final ten minutes of the
+     * scheduled lecture. The screen and notification action share this rule.
+     */
+    public static boolean isPresentWindowOpen(Session session, LocalDateTime now) {
+        if (session == null || session.date == null || now == null
+                || !session.date.equals(now.toLocalDate())) return false;
+        try {
+            LocalTime end = LocalTime.parse(session.end);
+            LocalDateTime opensAt = LocalDateTime.of(session.date, end.minusMinutes(10));
+            LocalDateTime endsAt = LocalDateTime.of(session.date, end);
+            return !now.isBefore(opensAt) && now.isBefore(endsAt);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public static boolean recordAttendance(SharedPreferences preferences, Session session,
                                            String status) {
         if (preferences == null || session == null
@@ -110,7 +129,10 @@ public final class CampusAttendanceStore {
         JSONArray updated = new JSONArray();
         for (int i = 0; i < current.length(); i++) {
             JSONObject row = current.optJSONObject(i);
-            if (row != null && !session.id.equals(row.optString("sessionId"))) updated.put(row);
+            if (row == null) continue;
+            // A self-report is immutable after the first saved choice.
+            if (session.id.equals(row.optString("sessionId"))) return false;
+            updated.put(row);
         }
         try {
             JSONObject value = sessionJson(session);
