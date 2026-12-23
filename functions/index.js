@@ -228,7 +228,13 @@ async function rebuildFeedbackSummary(institutionId, sessionId, session) {
     .where("sessionId", "==", sessionId).get();
 
   if (responses.size < MIN_FEEDBACK_RESPONSES) {
-    await summaryRef.delete().catch(() => {});
+    // Concurrent create triggers can finish out of order. A stale <5-response
+    // snapshot must not delete a summary already built from a newer snapshot.
+    await db.runTransaction(async (transaction) => {
+      const current = await transaction.get(summaryRef);
+      const currentCount = current.exists ? Number(current.get("responseCount") || 0) : 0;
+      if (currentCount <= responses.size) transaction.delete(summaryRef);
+    });
     return;
   }
 
@@ -253,12 +259,15 @@ async function rebuildFeedbackSummary(institutionId, sessionId, session) {
   // alongside an index whose optimum is 3 ("just right").
   const averages = totals.map((total, index) =>
     validCounts[index] ? Number((total / validCounts[index]).toFixed(3)) : null);
-  const q4Average = averages[3];
-  const paceFitIndex = q4Average === null
+  // Score each response's distance from ideal pace (3) before averaging.
+  const q4Distance = distributions[3].reduce(
+    (distance, count, index) => distance + count * Math.abs((index + 1) - 3), 0
+  );
+  const paceFitIndex = validCounts[3] === 0
     ? null
-    : Math.round(100 - Math.min(2, Math.abs(q4Average - 3)) * 50);
+    : Math.round(100 - (q4Distance / validCounts[3]) * 50);
 
-  await summaryRef.set({
+  const summary = {
     institutionId,
     sessionId,
     teacherUid: text(session.teacherUid),
@@ -285,5 +294,13 @@ async function rebuildFeedbackSummary(institutionId, sessionId, session) {
     // Do not expose individual comments or student-linked feedback to staff.
     commentsWithheld: true,
     generatedAt: FieldValue.serverTimestamp()
-  }, { merge: true });
+  };
+
+  // Older trigger invocations must not overwrite a newer aggregate.
+  await db.runTransaction(async (transaction) => {
+    const current = await transaction.get(summaryRef);
+    const currentCount = current.exists ? Number(current.get("responseCount") || 0) : 0;
+    if (currentCount > responses.size) return;
+    transaction.set(summaryRef, summary, { merge: true });
+  });
 }
