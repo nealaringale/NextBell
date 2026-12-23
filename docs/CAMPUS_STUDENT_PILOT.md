@@ -75,3 +75,10 @@ attendance or teacher reporting.
 - Feedback analytics require the trusted aggregation function; client-side feedback is not exposed to staff.
 - Timetable-derived alarms are local Android alarms. Notification permission and device battery settings
   affect delivery. Reboot and app-update flows rebuild the schedule.
+
+
+## Branch verification
+
+Pushes to `college-feedback` are included in the Android debug CI workflow. The intended checks are
+`:app:testDebugUnitTest`, `:app:lintDebug` and `:app:assembleDebug`. This branch does not publish
+a signed Play release automatically.
