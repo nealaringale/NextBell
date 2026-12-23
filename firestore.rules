@@ -163,8 +163,6 @@ service cloud.firestore {
               == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subject
           && request.resource.data.subjectCode
               == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subjectCode
-          && request.resource.data.teacherName
-              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.teacherName
           && request.resource.data.room
               == get(sessionPath(institutionId, request.resource.data.sessionId)).data.room
           && request.resource.data.startsAt
