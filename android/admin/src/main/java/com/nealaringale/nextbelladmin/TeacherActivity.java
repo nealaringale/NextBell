@@ -1,32 +1,35 @@
 package com.nealaringale.nextbelladmin;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Bundle;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Bundle;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.android.gms.tasks.Task;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.QuerySnapshot;
 
@@ -34,60 +37,76 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * NextBell Faculty — separate teacher-facing application.
- * Institutional data is only shown after Firebase authentication and a
- * server-provisioned role=teacher membership check.
+ * NextBell Faculty — production teacher workspace.
+ * Minimal, data-first UI backed by verified Firebase institutional membership.
  */
-public class TeacherActivity extends Activity {
+public class TeacherActivity extends ComponentActivity {
     private static final String PREFS = "nextbell_faculty";
     private static final String KEY_INSTITUTION = "institution_id";
-    private static final int BG = Color.rgb(241, 244, 238);
-    private static final int SURFACE = Color.rgb(251, 252, 249);
-    private static final int SURFACE_2 = Color.rgb(229, 235, 226);
-    private static final int BORDER = Color.rgb(207, 216, 204);
-    private static final int INK = Color.rgb(32, 43, 36);
-    private static final int MUTED = Color.rgb(97, 112, 101);
-    private static final int GREEN = Color.rgb(47, 104, 83);
-    private static final int GREEN_BG = Color.rgb(222, 235, 225);
-    private static final int COPPER = Color.rgb(181, 116, 73);
+    private static final String KEY_THEME_MODE = "faculty_theme_mode";
+    private static final String KEY_TASKS = "teacher_tasks";
 
     private TeacherCloudRepository repository;
     private SharedPreferences preferences;
-    private LinearLayout shell;
+    private FacultyTheme theme;
+
     private LinearLayout content;
-    private LinearLayout bottomNav;
     private TextView pageTitle;
+    private TextView pageSubtitle;
+
     private String institutionId = "NMIET";
+    private String themeMode = "system";
     private String activeTab = "Today";
     private String subPage = "";
+    private String classFilter = "ALL";
+    private String rosterFilter = "ALL";
+
     private DocumentSnapshot selectedSession;
     private DocumentSnapshot selectedAssignment;
     private DocumentSnapshot selectedStudent;
+
     private final List<DocumentSnapshot> sessions = new ArrayList<>();
     private final List<DocumentSnapshot> feedbackSummaries = new ArrayList<>();
     private final List<DocumentSnapshot> assignments = new ArrayList<>();
+
+    // Cached session roster state for optimistic one-tap attendance updates.
+    private final List<DocumentSnapshot> currentRoster = new ArrayList<>();
+    private final Map<String, DocumentSnapshot> currentSelfReports = new HashMap<>();
+    private final Map<String, String> currentOfficialStatus = new HashMap<>();
+    private boolean rosterLoaded = false;
+
     private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private final DateTimeFormatter shortDateFormat = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH);
     private final DateTimeFormatter timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
         preferences = getSharedPreferences(PREFS, MODE_PRIVATE);
         institutionId = preferences.getString(KEY_INSTITUTION, "NMIET");
+        themeMode = preferences.getString(KEY_THEME_MODE, "system");
+        applyTheme();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (!handleInternalBack()) {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
+
         repository = new TeacherCloudRepository(this);
         if (repository.hasSignedInUser()) {
             verifyAndOpen();
@@ -96,98 +115,142 @@ public class TeacherActivity extends Activity {
         }
     }
 
-    private void renderLogin(String message) {
-        shell = new LinearLayout(this);
-        shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(BG);
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if ("system".equals(themeMode)) {
+            applyTheme();
+            if (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty()) {
+                renderWorkspace();
+            } else {
+                renderLogin("");
+            }
+        }
+    }
+
+    private boolean handleInternalBack() {
+        if ("student-detail".equals(subPage) && selectedSession != null) {
+            subPage = "session";
+            renderWorkspace();
+            return true;
+        }
+        if ("assignment-detail".equals(subPage)) {
+            subPage = "assignments";
+            renderWorkspace();
+            return true;
+        }
+        if (!subPage.isEmpty()) {
+            subPage = "";
+            renderWorkspace();
+            return true;
+        }
+        if (!"Today".equals(activeTab)) {
+            activeTab = "Today";
+            renderWorkspace();
+            return true;
+        }
+        return false;
+    }
+
+    private void applyTheme() {
+        theme = FacultyTheme.resolve(this, themeMode);
+        theme.applySystemBars(this);
+    }
+
+    // -------------------------------------------------------------------------
+    // Authentication
+    // -------------------------------------------------------------------------
+
+    private void renderLogin(String errorBanner) {
+        LinearLayout root = column();
+        root.setBackgroundColor(theme.bg);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
         LinearLayout page = column();
-        page.setPadding(dp(24), dp(44), dp(24), dp(36));
+        page.setPadding(dp(24), dp(48), dp(24), dp(36));
         scroll.addView(page);
 
-        TextView brand = text("NEXTBELL  /  FACULTY", 11, GREEN, true);
-        brand.setLetterSpacing(0.16f);
-        page.addView(brand);
+        LinearLayout badgeRow = row(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        dot.setBackground(theme.rounded(this, theme.accent, Color.TRANSPARENT, 99));
+        badgeRow.addView(dot, params(dp(8), dp(8)));
+        TextView brand = text("  NEXTBELL FACULTY", 11, theme.accent, true);
+        brand.setLetterSpacing(0.14f);
+        badgeRow.addView(brand);
+        page.addView(badgeRow);
 
-        TextView title = text("Your teaching,\\none calm workspace.", 32, INK, true);
-        title.setLineSpacing(0f, 1.08f);
-        addTop(page, title, 12);
-        TextView intro = text("Classes, students, attendance, assessment and anonymous learning insights — together.",
-                14, MUTED, false);
-        intro.setLineSpacing(dp(3), 1.15f);
-        addTop(page, intro, 10);
+        TextView hero = text("Faculty workspace.", 32, theme.ink, true);
+        hero.setLetterSpacing(-0.02f);
+        addTop(page, hero, 14);
+        TextView sub = text("Attendance, feedback & class tools.", 15, theme.muted, false);
+        addTop(page, sub, 6);
 
-        LinearLayout login = card();
-        addTop(page, login, 28);
-        login.addView(text("FACULTY SIGN IN", 10, GREEN, true));
-        TextView note = text("Use the institutional email and password provided by your college. Faculty accounts are provisioned by an administrator.", 12, MUTED, false);
-        note.setLineSpacing(dp(2), 1.15f);
-        addTop(login, note, 8);
+        LinearLayout card = card();
+        card.setPadding(dp(20), dp(20), dp(20), dp(20));
+        addTop(page, card, 28);
 
-        Spinner college = spinner(new String[]{
-                "Nutan Maharashtra Institute of Engineering and Technology (NMIET)",
-                "Dr. D. Y. Patil Institute of Technology (DYPIT)"
-        });
+        Spinner college = spinner(new String[]{"NMIET", "DYPIT"});
         college.setSelection("DYPIT".equals(institutionId) ? 1 : 0);
-        addTop(login, label("INSTITUTION"), 16);
-        login.addView(college, params(-1, dp(50)));
+        card.addView(microLabel("INSTITUTION"));
+        addTop(card, college, 6);
 
-        EditText email = edit("Faculty email", false);
-        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        addTop(login, label("EMAIL ADDRESS"), 14);
-        login.addView(email, params(-1, dp(52)));
+        EditText email = input("faculty@college.edu", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        addTop(card, microLabel("EMAIL"), 14);
+        addTop(card, email, 6);
 
-        EditText password = edit("Password", false);
-        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        addTop(login, label("PASSWORD"), 14);
-        login.addView(password, params(-1, dp(52)));
+        EditText password = input("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        addTop(card, microLabel("PASSWORD"), 14);
+        addTop(card, password, 6);
 
-        TextView signIn = action("Sign in to Faculty", true);
-        addTop(login, signIn, 18);
+        TextView signIn = button("Sign in", true);
+        addTop(card, signIn, 20);
+
+        if (errorBanner != null && !errorBanner.trim().isEmpty()) {
+            LinearLayout alert = column();
+            alert.setPadding(dp(14), dp(12), dp(14), dp(12));
+            alert.setBackground(theme.rounded(this, theme.dangerBg, Color.TRANSPARENT, 12));
+            alert.addView(text(errorBanner, 12, theme.danger, true));
+            addTop(page, alert, 14);
+        } else if (!repository.isConfigured()) {
+            LinearLayout alert = column();
+            alert.setPadding(dp(14), dp(12), dp(14), dp(12));
+            alert.setBackground(theme.rounded(this, theme.amberBg, Color.TRANSPARENT, 12));
+            alert.addView(text("Firebase client missing for com.nealaringale.nextbelladmin.", 12, theme.amber, true));
+            addTop(page, alert, 14);
+        }
+
         signIn.setOnClickListener(v -> {
+            haptic(v);
             String emailValue = email.getText().toString().trim();
             String passwordValue = password.getText().toString();
             if (emailValue.isEmpty() || passwordValue.isEmpty()) {
-                toast("Enter your faculty email and password.");
+                toast("Enter email and password.");
                 return;
             }
             institutionId = college.getSelectedItemPosition() == 1 ? "DYPIT" : "NMIET";
             preferences.edit().putString(KEY_INSTITUTION, institutionId).apply();
             if (!repository.isConfigured()) {
-                toast("Firebase is not configured for the Faculty app. Register its Android package in Firebase first.");
+                toast("Firebase is not configured for this app.");
                 return;
             }
             signIn.setEnabled(false);
+            signIn.setAlpha(0.6f);
             signIn.setText("Signing in…");
             repository.signIn(institutionId, emailValue, passwordValue)
                     .addOnSuccessListener(result -> verifyAndOpen())
                     .addOnFailureListener(error -> {
                         signIn.setEnabled(true);
-                        signIn.setText("Sign in to Faculty");
-                        toast("Sign in failed: " + safeMessage(error));
+                        signIn.setAlpha(1f);
+                        signIn.setText("Sign in");
+                        toast(safeMessage(error));
                     });
         });
 
-        if (message != null && !message.isEmpty()) {
-            TextView status = text(message, 12, COPPER, true);
-            addTop(page, status, 16);
-        }
-        TextView privacy = text("SECURE ACCESS  ·  ROLE VERIFIED  ·  RAW STUDENT FEEDBACK NEVER EXPOSED",
-                9, MUTED, true);
-        privacy.setLetterSpacing(0.07f);
-        privacy.setGravity(Gravity.CENTER);
-        addTop(page, privacy, 26);
-        TextView config = text(repository.isConfigured()
-                ? "Institutional access is checked after sign-in."
-                : "Setup required: add a Firebase Android client for com.nealaringale.nextbelladmin. This is intentionally separate from the student app.",
-                10, MUTED, false);
-        config.setGravity(Gravity.CENTER);
-        addTop(page, config, 10);
-
-        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        setContentView(shell);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setContentView(root);
     }
 
     private void verifyAndOpen() {
@@ -203,66 +266,186 @@ public class TeacherActivity extends Activity {
         }));
     }
 
-    private void renderWorkspace() {
-        shell = column();
-        shell.setBackgroundColor(BG);
+    // -------------------------------------------------------------------------
+    // Shell, Header & Bottom Navigation
+    // -------------------------------------------------------------------------
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(14), dp(20), dp(12));
+    private void renderWorkspace() {
+        LinearLayout shell = column();
+        shell.setBackgroundColor(theme.bg);
+
+        // Top Bar
+        LinearLayout header = row(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(12), dp(16), dp(12));
+        header.setBackgroundColor(theme.bg);
+
+        if (!subPage.isEmpty()) {
+            ImageView back = iconButton(R.drawable.ic_back, theme.ink, "Back");
+            back.setOnClickListener(v -> {
+                haptic(v);
+                handleInternalBack();
+            });
+            header.addView(back, params(dp(48), dp(48)));
+        }
+
         LinearLayout heading = column();
-        TextView brand = text("NEXTBELL  /  FACULTY", 9, GREEN, true);
-        brand.setLetterSpacing(0.13f);
-        heading.addView(brand);
-        pageTitle = text(subPage.isEmpty() ? activeTab : subPage, 23, INK, true);
-        addTop(heading, pageTitle, 3);
+        if (!subPage.isEmpty()) heading.setPadding(dp(6), 0, dp(8), 0);
+        else heading.setPadding(dp(4), 0, dp(8), 0);
+
+        pageSubtitle = text(headerSubtitle(), 10, theme.accent, true);
+        pageSubtitle.setLetterSpacing(0.10f);
+        heading.addView(pageSubtitle);
+
+        pageTitle = text(headerTitle(), 22, theme.ink, true);
+        pageTitle.setLetterSpacing(-0.02f);
+        pageTitle.setMaxLines(1);
+        pageTitle.setEllipsize(TextUtils.TruncateAt.END);
+        addTop(heading, pageTitle, 2);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView refresh = text("↻", 24, GREEN, true);
-        refresh.setGravity(Gravity.CENTER);
-        refresh.setBackground(shape(GREEN_BG, Color.TRANSPARENT, 99));
-        header.addView(refresh, params(dp(42), dp(42)));
-        refresh.setOnClickListener(v -> refreshData());
+        View trailingAction = buildHeaderTrailingAction();
+        if (trailingAction != null) {
+            header.addView(trailingAction, params(dp(48), dp(48)));
+        }
         shell.addView(header);
 
+        View topDivider = new View(this);
+        topDivider.setBackgroundColor(theme.border);
+        shell.addView(topDivider, params(-1, 1));
+
+        // Scrollable Body
         FrameLayout host = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
+        scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setVerticalScrollBarEnabled(false);
+
         content = column();
-        content.setPadding(dp(18), dp(6), dp(18), dp(28));
+        content.setPadding(dp(16), dp(14), dp(16), dp(28));
         scroll.addView(content);
         host.addView(scroll);
         shell.addView(host, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        bottomNav = new LinearLayout(this);
-        bottomNav.setPadding(dp(8), dp(6), dp(8), dp(8));
-        bottomNav.setBackgroundColor(SURFACE);
-        String[] tabs = {"Today", "Classes", "Students", "Insights", "More"};
-        for (String tab : tabs) {
-            TextView item = text(tab, 10, tab.equals(activeTab) && subPage.isEmpty() ? GREEN : MUTED, true);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(10), dp(4), dp(10));
-            item.setBackground(tab.equals(activeTab) && subPage.isEmpty()
-                    ? shape(GREEN_BG, Color.TRANSPARENT, 13)
-                    : shape(Color.TRANSPARENT, Color.TRANSPARENT, 13));
-            bottomNav.addView(item, new LinearLayout.LayoutParams(0, dp(46), 1f));
-            item.setOnClickListener(v -> {
-                activeTab = tab;
-                subPage = "";
-                selectedSession = null;
-                selectedAssignment = null;
-                renderWorkspace();
-            });
+        // Bottom Navigation (shown on root tabs)
+        if (subPage.isEmpty()) {
+            View navDivider = new View(this);
+            navDivider.setBackgroundColor(theme.border);
+            shell.addView(navDivider, params(-1, 1));
+
+            LinearLayout bottomNav = row(Gravity.CENTER_VERTICAL);
+            bottomNav.setBackgroundColor(theme.surface);
+            bottomNav.setPadding(dp(8), dp(6), dp(8), dp(8));
+
+            String[] tabs = {"Today", "Classes", "Insights", "Tools"};
+            int[] icons = {
+                    R.drawable.ic_nav_today,
+                    R.drawable.ic_nav_classes,
+                    R.drawable.ic_nav_insights,
+                    R.drawable.ic_nav_tools
+            };
+            for (int i = 0; i < tabs.length; i++) {
+                final String tab = tabs[i];
+                final boolean selected = tab.equals(activeTab);
+
+                LinearLayout item = column();
+                item.setGravity(Gravity.CENTER);
+                item.setPadding(dp(4), dp(6), dp(4), dp(6));
+                item.setMinimumHeight(dp(52));
+                item.setBackground(selected
+                        ? theme.interactiveRounded(this, theme.accentBg, Color.TRANSPARENT, 14)
+                        : theme.interactiveRounded(this, Color.TRANSPARENT, Color.TRANSPARENT, 14));
+
+                ImageView icon = new ImageView(this);
+                icon.setImageDrawable(tintedDrawable(icons[i], selected ? theme.accent : theme.muted));
+                item.addView(icon, params(dp(20), dp(20)));
+
+                TextView label = text(tab, 10, selected ? theme.accent : theme.muted, selected);
+                label.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                lp.topMargin = dp(3);
+                item.addView(label, lp);
+
+                item.setClickable(true);
+                item.setFocusable(true);
+                item.setContentDescription(tab);
+                item.setOnClickListener(v -> {
+                    haptic(v);
+                    if (!tab.equals(activeTab)) {
+                        activeTab = tab;
+                        subPage = "";
+                        renderWorkspace();
+                    }
+                });
+                bottomNav.addView(item, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            shell.addView(bottomNav);
         }
-        shell.addView(bottomNav);
+
         setContentView(shell);
         renderCurrentPage();
     }
 
+    private String headerSubtitle() {
+        if (!subPage.isEmpty()) {
+            if ("session".equals(subPage) && selectedSession != null) {
+                return sessionMeta(selectedSession).toUpperCase(Locale.ENGLISH);
+            }
+            return institutionId + (repository.departmentId().isEmpty() ? "" : " · " + repository.departmentId());
+        }
+        return institutionId + (repository.departmentId().isEmpty() ? "" : " · " + repository.departmentId());
+    }
+
+    private String headerTitle() {
+        if (subPage.isEmpty()) return activeTab;
+        switch (subPage) {
+            case "session":
+                return selectedSession == null ? "Class" : firstNonBlank(selectedSession.getString("subject"), "Class");
+            case "student-detail":
+                return selectedStudent == null ? "Student" : firstNonBlank(selectedStudent.getString("studentName"), selectedStudent.getString("name"), "Student");
+            case "assignments": return "Assignments";
+            case "assignment-detail":
+                return selectedAssignment == null ? "Submissions" : firstNonBlank(selectedAssignment.getString("title"), "Submissions");
+            case "announcements": return "Announcements";
+            case "lesson-plan": return "Lesson Plan";
+            case "resources": return "Resources";
+            case "reports": return "Reports";
+            case "tasks": return "Tasks";
+            default: return activeTab;
+        }
+    }
+
+    private View buildHeaderTrailingAction() {
+        if ("assignments".equals(subPage)) {
+            ImageView add = iconButton(R.drawable.ic_plus, theme.accent, "New assignment");
+            add.setOnClickListener(v -> { haptic(v); showCreateAssignmentDialog(); });
+            return add;
+        }
+        if ("announcements".equals(subPage)) {
+            ImageView add = iconButton(R.drawable.ic_plus, theme.accent, "Publish announcement");
+            add.setOnClickListener(v -> { haptic(v); showAnnouncementDialog(); });
+            return add;
+        }
+        if ("resources".equals(subPage)) {
+            ImageView add = iconButton(R.drawable.ic_plus, theme.accent, "Add resource");
+            add.setOnClickListener(v -> { haptic(v); showResourceDialog(); });
+            return add;
+        }
+        if ("tasks".equals(subPage)) {
+            ImageView add = iconButton(R.drawable.ic_plus, theme.accent, "Add task");
+            add.setOnClickListener(v -> { haptic(v); addTaskDialog(); });
+            return add;
+        }
+        if (subPage.isEmpty()) {
+            ImageView refresh = iconButton(R.drawable.ic_refresh, theme.accent, "Refresh");
+            refresh.setOnClickListener(v -> { haptic(v); refreshData(); });
+            return refresh;
+        }
+        return null;
+    }
+
     private void refreshData() {
         if (!repository.hasSignedInUser()) {
-            renderLogin("Your session ended. Sign in again.");
+            renderLogin("Session expired. Sign in again.");
             return;
         }
         repository.loadTeachingSessions()
@@ -285,357 +468,375 @@ public class TeacherActivity extends Activity {
                                         .addOnFailureListener(error -> {
                                             assignments.clear();
                                             renderCurrentPage();
-                                            toast("Assignments unavailable: " + safeMessage(error));
+                                            toast(safeMessage(error));
                                         });
                             })
                             .addOnFailureListener(error -> {
                                 feedbackSummaries.clear();
                                 renderCurrentPage();
-                                toast("Feedback insights unavailable: " + safeMessage(error));
+                                toast(safeMessage(error));
                             });
                 })
-                .addOnFailureListener(error ->
-                        toast("Could not load your teaching data: " + safeMessage(error)));
+                .addOnFailureListener(error -> toast(safeMessage(error)));
     }
 
     private void renderCurrentPage() {
         if (content == null) return;
         content.removeAllViews();
-        if ("session".equals(subPage) && selectedSession != null) {
-            renderSessionDetail();
-            return;
-        }
-        if ("student-detail".equals(subPage) && selectedStudent != null) {
-            renderStudentProfile();
-            return;
-        }
+        if ("session".equals(subPage) && selectedSession != null) { renderSessionDetail(); return; }
+        if ("student-detail".equals(subPage) && selectedStudent != null) { renderStudentProfile(); return; }
         if ("assignments".equals(subPage)) { renderAssignments(); return; }
-        if ("assignment-detail".equals(subPage) && selectedAssignment != null) {
-            renderAssignmentDetail(); return;
-        }
+        if ("assignment-detail".equals(subPage) && selectedAssignment != null) { renderAssignmentDetail(); return; }
         if ("announcements".equals(subPage)) { renderAnnouncements(); return; }
-        if ("lesson-plan".equals(subPage) && selectedSession != null) {
-            renderLessonPlan(); return;
-        }
+        if ("lesson-plan".equals(subPage) && selectedSession != null) { renderLessonPlan(); return; }
         if ("resources".equals(subPage)) { renderResources(); return; }
         if ("reports".equals(subPage)) { renderReports(); return; }
         if ("tasks".equals(subPage)) { renderTasks(); return; }
 
         switch (activeTab) {
             case "Classes": renderClasses(); break;
-            case "Students": renderStudents(); break;
             case "Insights": renderInsights(); break;
-            case "More": renderMore(); break;
+            case "Tools": renderTools(); break;
             default: renderToday(); break;
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Today Tab
+    // -------------------------------------------------------------------------
+
     private void renderToday() {
         String firstName = repository.teacherName().split("\\s+")[0];
-        TextView hello = text("Good day, " + firstName + ".", 27, INK, true);
-        hello.setLineSpacing(0f, 1.04f);
-        content.addView(hello);
-        addTop(content, text(institutionId + "  ·  " + LocalDate.now().format(dateFormat)
-                + "  ·  " + repository.departmentId(), 10, MUTED, false), 5);
+        TextView greeting = text(greetingPrefix() + ", " + firstName, 26, theme.ink, true);
+        greeting.setLetterSpacing(-0.02f);
+        content.addView(greeting);
+
+        TextView dateSub = text(LocalDate.now().format(shortDateFormat), 12, theme.muted, false);
+        addTop(content, dateSub, 3);
 
         List<DocumentSnapshot> today = sessionsForDate(LocalDate.now().toString());
-        int studentRecords = 0;
-        for (DocumentSnapshot summary : feedbackSummaries) {
-            studentRecords += Math.max(0, summary.getLong("responseCount") == null
-                    ? 0 : summary.getLong("responseCount").intValue());
-        }
-        double feedbackAverage = averageFeedback();
-        LinearLayout metrics = new LinearLayout(this);
-        metrics.setOrientation(LinearLayout.HORIZONTAL);
-        metrics.addView(metricCard(String.valueOf(today.size()), "TODAY'S CLASSES", GREEN),
-                new LinearLayout.LayoutParams(0, dp(94), 1f));
-        LinearLayout.LayoutParams metricGap = new LinearLayout.LayoutParams(0, dp(94), 1f);
-        metricGap.leftMargin = dp(8);
-        metrics.addView(metricCard(String.valueOf(studentRecords), "FEEDBACK RECEIVED", COPPER), metricGap);
-        LinearLayout.LayoutParams metricGap2 = new LinearLayout.LayoutParams(0, dp(94), 1f);
-        metricGap2.leftMargin = dp(8);
-        metrics.addView(metricCard(Double.isNaN(feedbackAverage) ? "—"
-                : String.format(Locale.ENGLISH, "%.1f", feedbackAverage), "AVG. TEACHING RATING", GREEN), metricGap2);
-        addTop(content, metrics, 18);
+        double avgRating = averageFeedback();
+        double avgPaceFit = averagePaceFit();
 
-        section(content, "YOUR TEACHING DAY",
-                today.size() + " scheduled");
+        // 3-column Bento KPI strip
+        LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+        kpis.addView(kpiCard(String.valueOf(today.size()), "TODAY", theme.accent), kpiParams(false));
+        kpis.addView(kpiCard(Double.isNaN(avgRating) ? "—" : String.format(Locale.ENGLISH, "%.1f", avgRating),
+                "AVG RATING", theme.ink), kpiParams(true));
+        kpis.addView(kpiCard(Double.isNaN(avgPaceFit) ? "—" : Math.round(avgPaceFit) + "%",
+                "PACE FIT", theme.amber), kpiParams(true));
+        addTop(content, kpis, 16);
+
+        sectionHeader(content, "SCHEDULE", today.size() + (today.size() == 1 ? " class" : " classes"));
         if (today.isEmpty()) {
-            empty(content, "No classes assigned today",
-                    "Your institution has not published a teaching session for your account today. Ask the timetable administrator to assign your faculty UID to the official sessions.");
+            emptyState(content, "No classes today", "Assigned sessions appear here.");
         } else {
-            for (DocumentSnapshot session : today) addSessionCard(content, session);
-        }
-
-        section(content, "RECENT LEARNING SIGNALS", "Anonymous");
-        if (feedbackSummaries.isEmpty()) {
-            empty(content, "Insights appear after enough feedback",
-                    "Feedback is hidden until a lecture has at least five responses. This protects students from being identified in small groups.");
-        } else {
-            int shown = 0;
-            for (DocumentSnapshot summary : latestSummaries(3)) {
-                addInsightCard(content, summary);
-                if (++shown >= 3) break;
+            for (DocumentSnapshot session : today) {
+                addSessionCard(content, session);
             }
         }
-        addTop(content, action("Open teaching insights", false), 14);
-        content.getChildAt(content.getChildCount() - 1).setOnClickListener(v -> {
-            activeTab = "Insights"; subPage = ""; renderWorkspace();
-        });
+
+        if (!feedbackSummaries.isEmpty()) {
+            sectionHeader(content, "RECENT FEEDBACK", "Anonymous");
+            int shown = 0;
+            for (DocumentSnapshot summary : latestSummaries(2)) {
+                addCompactInsightCard(content, summary, true);
+                if (++shown >= 2) break;
+            }
+        }
     }
+
+    // -------------------------------------------------------------------------
+    // Classes Tab
+    // -------------------------------------------------------------------------
 
     private void renderClasses() {
-        section(content, "ASSIGNED TEACHING SESSIONS", sessions.size() + " total");
         if (sessions.isEmpty()) {
-            empty(content, "No assigned sessions yet",
-                    "Your faculty account is verified, but no session documents are assigned to your UID. The college timetable administrator must publish sessions with your teacherUid.");
+            emptyState(content, "No assigned classes", "Sessions published to your account appear here.");
             return;
         }
-        for (DocumentSnapshot session : sessions) addSessionCard(content, session);
+
+        // Collect division filter options
+        List<String> divisions = new ArrayList<>();
+        divisions.add("ALL");
+        Set<String> seen = new HashSet<>();
+        for (DocumentSnapshot s : sessions) {
+            String div = safe(s.getString("divisionId"));
+            if (!div.isEmpty() && seen.add(div)) divisions.add(div);
+        }
+        if (divisions.size() > 2) {
+            addFilterChips(content, divisions, classFilter, chosen -> {
+                classFilter = chosen;
+                renderCurrentPage();
+            });
+        }
+
+        List<DocumentSnapshot> filtered = new ArrayList<>();
+        for (DocumentSnapshot s : sessions) {
+            if ("ALL".equals(classFilter) || classFilter.equals(safe(s.getString("divisionId")))) {
+                filtered.add(s);
+            }
+        }
+
+        sectionHeader(content, "SESSIONS", filtered.size() + " assigned");
+        for (DocumentSnapshot session : filtered) {
+            addSessionCard(content, session);
+        }
     }
 
-    private void renderStudents() {
-        section(content, "CHOOSE A CLASS", "Class-specific roster");
-        if (sessions.isEmpty()) {
-            empty(content, "Your class lists will appear here",
-                    "No teaching sessions are assigned to this faculty account yet.");
-            return;
-        }
-        TextView description = text("Open a class to view its provisioned student roster, student-reported attendance and teacher-verified attendance.", 12, MUTED, false);
-        content.addView(description);
-        for (DocumentSnapshot session : sessions) addSessionCard(content, session);
-    }
-
-    private void renderInsights() {
-        TextView intro = text("Student feedback is anonymous and aggregated by lecture. No raw response, student name or individual comment is shown here.", 12, MUTED, false);
-        intro.setLineSpacing(dp(2), 1.12f);
-        content.addView(intro);
-        List<DocumentSnapshot> trendSessions = latestSummaries(10);
-        if (!trendSessions.isEmpty()) {
-            section(content, "TEACHING EFFECTIVENESS TREND", "Recent lectures · Q1");
-            content.addView(new FeedbackTrendChart(this, trendSessions));
-            addTop(content, text("Each point is the anonymous average for one lecture. Sessions with fewer than five responses are not included.", 9, MUTED, false), 5);
-        }
-        section(content, "TEACHING FEEDBACK", feedbackSummaries.size() + " privacy-safe summaries");
-        if (feedbackSummaries.isEmpty()) {
-            empty(content, "Not enough responses yet",
-                    "A lecture summary appears after five students submit feedback. Q4 is treated as pace fit: 3 means just right, while 1 and 5 mean too slow and too fast.");
-            return;
-        }
-        for (DocumentSnapshot summary : latestSummaries(feedbackSummaries.size())) {
-            addInsightCard(content, summary);
-            addRatingDistribution(content, summary);
-        }
-        LinearLayout note = card();
-        note.addView(text("HOW TO READ THE PACE SCORE", 10, GREEN, true));
-        addTop(note, text("Question 4 is not a quality score. Its ideal value is 3 (just right). The pace-fit index measures closeness to 3, and the full distribution stays visible so a polarized class is not hidden by an average.", 11, MUTED, false), 7);
-        addTop(content, note, 14);
-    }
-
-    private void renderMore() {
-        section(content, "TEACHING TOOLS", "Your workflow");
-        moduleCard("Assignments & grading", "Create work, review submissions and record marks.", () -> {
-            subPage = "assignments"; renderWorkspace();
-        });
-        moduleCard("Announcements", "Publish class-specific notices to a division or batch.", () -> {
-            subPage = "announcements"; renderWorkspace();
-        });
-        moduleCard("Lesson planning", "Record objectives, topics covered, homework and teaching notes.", () -> {
-            if (sessions.isEmpty()) { toast("No assigned session to plan yet."); return; }
-            selectedSession = sessions.get(0);
-            subPage = "lesson-plan"; renderWorkspace();
-        });
-        moduleCard("Learning resources", "Share notes, slides and reference links with a class.", () -> {
-            subPage = "resources"; renderWorkspace();
-        });
-        moduleCard("Reports & exports", "Build attendance and feedback summaries for your classes.", () -> {
-            subPage = "reports"; renderWorkspace();
-        });
-        moduleCard("Teacher task list", "Keep reminders for checking work, preparing lessons and follow-ups.", () -> {
-            subPage = "tasks"; renderWorkspace();
-        });
-        section(content, "ACCOUNT", "Verified faculty access");
-        LinearLayout account = card();
-        account.addView(text(repository.teacherName(), 15, INK, true));
-        addTop(account, text(repository.currentEmail(), 11, MUTED, false), 4);
-        addTop(account, text(institutionId + "  ·  " + repository.departmentId(), 10, MUTED, false), 4);
-        TextView signOut = action("Sign out", false);
-        addTop(account, signOut, 14);
-        signOut.setOnClickListener(v -> {
-            repository.signOut();
-            sessions.clear(); feedbackSummaries.clear(); assignments.clear();
-            activeTab = "Today"; subPage = "";
-            renderLogin("");
-        });
-        addTop(content, account, 12);
-    }
+    // -------------------------------------------------------------------------
+    // Session Workspace (Roster + One-Tap Attendance)
+    // -------------------------------------------------------------------------
 
     private void renderSessionDetail() {
-        DocumentSnapshot session = selectedSession;
-        String subject = firstNonBlank(session.getString("subject"), "Class session");
-        TextView title = text(subject, 25, INK, true);
-        content.addView(title);
-        addTop(content, text(sessionMeta(session), 11, MUTED, false), 5);
+        final DocumentSnapshot session = selectedSession;
+        rosterLoaded = false;
+        currentRoster.clear();
+        currentSelfReports.clear();
+        currentOfficialStatus.clear();
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView lesson = action("Lesson plan", false);
-        TextView assignment = action("New assignment", true);
-        actions.addView(lesson, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(0, dp(44), 1f);
-        second.leftMargin = dp(8);
-        actions.addView(assignment, second);
-        addTop(content, actions, 16);
-        lesson.setOnClickListener(v -> { subPage = "lesson-plan"; renderWorkspace(); });
-        assignment.setOnClickListener(v -> { subPage = "assignments"; renderWorkspace(); showCreateAssignmentDialog(); });
+        // Quick action pills
+        LinearLayout actions = row(Gravity.CENTER_VERTICAL);
+        TextView planBtn = button("Lesson Plan", false);
+        TextView assignBtn = button("New Assignment", true);
+        actions.addView(planBtn, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        p2.leftMargin = dp(8);
+        actions.addView(assignBtn, p2);
+        content.addView(actions);
 
-        section(content, "CLASS ROSTER", "Teacher-verified attendance");
-        TextView privacy = text("A blank status means no attendance has been recorded. Student self-reports and teacher-verified marks are displayed separately.", 10, MUTED, false);
-        content.addView(privacy);
-        TextView loading = text("Loading roster…", 12, MUTED, false);
-        addTop(content, loading, 12);
+        planBtn.setOnClickListener(v -> {
+            haptic(v);
+            subPage = "lesson-plan";
+            renderWorkspace();
+        });
+        assignBtn.setOnClickListener(v -> {
+            haptic(v);
+            subPage = "assignments";
+            renderWorkspace();
+            showCreateAssignmentDialog();
+        });
+
+        LinearLayout rosterHost = column();
+        addTop(content, rosterHost, 12);
+        rosterHost.addView(text("Loading roster…", 12, theme.muted, false));
 
         repository.loadRoster(session.getId()).addOnSuccessListener(roster -> {
-            content.removeView(loading);
             repository.loadStudentAttendance(session.getId()).addOnSuccessListener(studentRows ->
                     repository.loadOfficialAttendance(session.getId()).addOnSuccessListener(officialRows -> {
-                        Map<String, DocumentSnapshot> selfReports = new HashMap<>();
+                        if (!session.getId().equals(selectedSession == null ? "" : selectedSession.getId())) return;
+                        currentRoster.clear();
+                        currentRoster.addAll(roster.getDocuments());
+                        currentRoster.sort(Comparator.comparingInt(d -> {
+                            Long num = d.getLong("rollNumber");
+                            return num == null ? Integer.MAX_VALUE : num.intValue();
+                        }));
+                        currentSelfReports.clear();
                         for (DocumentSnapshot row : studentRows.getDocuments()) {
-                            selfReports.put(safe(row.getString("studentUid")), row);
+                            currentSelfReports.put(safe(row.getString("studentUid")), row);
                         }
-                        Map<String, DocumentSnapshot> official = new HashMap<>();
+                        currentOfficialStatus.clear();
                         for (DocumentSnapshot row : officialRows.getDocuments()) {
-                            official.put(safe(row.getString("studentUid")), row);
+                            currentOfficialStatus.put(safe(row.getString("studentUid")), safe(row.getString("status")));
                         }
-                        addRosterRows(roster, selfReports, official);
+                        rosterLoaded = true;
+                        renderRosterContent(rosterHost);
                     }).addOnFailureListener(error -> {
-                        toast("Teacher attendance unavailable: " + safeMessage(error));
-                        addRosterRows(roster, new HashMap<>(), new HashMap<>());
+                        rosterHost.removeAllViews();
+                        emptyState(rosterHost, "Attendance unavailable", safeMessage(error));
                     })).addOnFailureListener(error -> {
-                        toast("Student attendance unavailable: " + safeMessage(error));
-                        addRosterRows(roster, new HashMap<>(), new HashMap<>());
+                        rosterHost.removeAllViews();
+                        emptyState(rosterHost, "Student reports unavailable", safeMessage(error));
                     });
         }).addOnFailureListener(error -> {
-            content.removeView(loading);
-            empty(content, "Roster unavailable", safeMessage(error));
+            rosterHost.removeAllViews();
+            emptyState(rosterHost, "Roster unavailable", safeMessage(error));
         });
     }
 
-    private void addRosterRows(QuerySnapshot roster,
-                               Map<String, DocumentSnapshot> selfReports,
-                               Map<String, DocumentSnapshot> official) {
-        if (roster.isEmpty()) {
-            empty(content, "No roster has been provisioned",
-                    "The institutional backend must copy eligible student memberships into this session's roster before the teacher app can display students.");
+    private void renderRosterContent(LinearLayout rosterHost) {
+        rosterHost.removeAllViews();
+        if (!rosterLoaded || currentRoster.isEmpty()) {
+            emptyState(rosterHost, "No roster provisioned", "Students appear once synced to this session.");
             return;
         }
-        int present = 0;
-        int verified = 0;
-        for (DocumentSnapshot student : roster.getDocuments()) {
-            DocumentSnapshot officialRow = official.get(student.getId());
-            String officialStatus = officialRow == null ? "" : safe(officialRow.getString("status"));
-            if ("PRESENT".equals(officialStatus) || "LATE".equals(officialStatus)) present++;
-            if (!officialStatus.isEmpty()) verified++;
-        }
-        LinearLayout totals = new LinearLayout(this);
-        totals.addView(metricCard(String.valueOf(roster.size()), "ENROLLED", GREEN),
-                new LinearLayout.LayoutParams(0, dp(82), 1f));
-        LinearLayout.LayoutParams totalGap = new LinearLayout.LayoutParams(0, dp(82), 1f);
-        totalGap.leftMargin = dp(8);
-        totals.addView(metricCard(verified + "/" + roster.size(), "MARKED", COPPER), totalGap);
-        LinearLayout.LayoutParams totalGap2 = new LinearLayout.LayoutParams(0, dp(82), 1f);
-        totalGap2.leftMargin = dp(8);
-        totals.addView(metricCard(TeacherAnalytics.attendancePercentage(present, roster.size()) + "%",
-                "PRESENT / LATE", GREEN), totalGap2);
-        addTop(content, totals, 12);
 
-        List<DocumentSnapshot> students = new ArrayList<>(roster.getDocuments());
-        students.sort(Comparator.comparingInt(d -> {
-            Long number = d.getLong("rollNumber");
-            return number == null ? Integer.MAX_VALUE : number.intValue();
-        }));
-        for (DocumentSnapshot student : students) {
+        int present = 0;
+        int marked = 0;
+        for (DocumentSnapshot student : currentRoster) {
+            String status = currentOfficialStatus.get(student.getId());
+            if ("PRESENT".equals(status) || "LATE".equals(status)) present++;
+            if (status != null && !status.isEmpty()) marked++;
+        }
+
+        LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+        kpis.addView(kpiCard(String.valueOf(currentRoster.size()), "ENROLLED", theme.ink), kpiParams(false));
+        kpis.addView(kpiCard(marked + "/" + currentRoster.size(), "MARKED", theme.amber), kpiParams(true));
+        kpis.addView(kpiCard(TeacherAnalytics.attendancePercentage(present, currentRoster.size()) + "%",
+                "PRESENT", theme.accent), kpiParams(true));
+        rosterHost.addView(kpis);
+
+        // Batch action + filter chips
+        LinearLayout bar = row(Gravity.CENTER_VERTICAL);
+        TextView markAll = pillButton("Mark all present", true);
+        bar.addView(markAll, params(-2, dp(40)));
+        markAll.setOnClickListener(v -> {
+            haptic(v);
+            markAllPresent(rosterHost);
+        });
+        addTop(rosterHost, bar, 12);
+
+        List<String> filters = new ArrayList<>();
+        Collections.addAll(filters, "ALL", "UNMARKED", "PRESENT", "ABSENT");
+        addFilterChips(rosterHost, filters, rosterFilter, chosen -> {
+            rosterFilter = chosen;
+            renderRosterContent(rosterHost);
+        });
+
+        for (DocumentSnapshot student : currentRoster) {
             String uid = student.getId();
+            String official = currentOfficialStatus.getOrDefault(uid, "");
+            if ("UNMARKED".equals(rosterFilter) && !official.isEmpty()) continue;
+            if ("PRESENT".equals(rosterFilter) && !"PRESENT".equals(official) && !"LATE".equals(official)) continue;
+            if ("ABSENT".equals(rosterFilter) && !"ABSENT".equals(official)) continue;
+
             String name = firstNonBlank(student.getString("studentName"), student.getString("name"), "Student");
             Long rollLong = student.getLong("rollNumber");
             int roll = rollLong == null ? 0 : rollLong.intValue();
-            DocumentSnapshot self = selfReports.get(uid);
-            DocumentSnapshot own = official.get(uid);
-            String selfStatus = self == null ? "NOT REPORTED" : safe(self.getString("status"));
-            String officialStatus = own == null ? "NOT MARKED" : safe(own.getString("status"));
-            LinearLayout row = card();
-            LinearLayout top = new LinearLayout(this);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView identity = text((roll > 0 ? "ROLL " + roll + "  ·  " : "") + name + "  ↗", 13, INK, true);
-            top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
-            identity.setOnClickListener(v -> {
+            DocumentSnapshot selfDoc = currentSelfReports.get(uid);
+            String selfStatus = selfDoc == null ? "" : safe(selfDoc.getString("status"));
+
+            LinearLayout rowCard = card();
+            rowCard.setPadding(dp(14), dp(12), dp(10), dp(12));
+
+            LinearLayout top = row(Gravity.CENTER_VERTICAL);
+            LinearLayout nameCol = column();
+            TextView titleView = text((roll > 0 ? roll + " · " : "") + name, 14, theme.ink, true);
+            nameCol.addView(titleView);
+            if (!selfStatus.isEmpty()) {
+                TextView selfTag = text("Self: " + selfStatus, 10, theme.muted, false);
+                addTop(nameCol, selfTag, 2);
+            }
+            nameCol.setClickable(true);
+            nameCol.setFocusable(true);
+            nameCol.setOnClickListener(v -> {
+                haptic(v);
                 selectedStudent = student;
                 subPage = "student-detail";
                 renderWorkspace();
             });
-            TextView mark = text(officialStatus, 8,
-                    "PRESENT".equals(officialStatus) || "LATE".equals(officialStatus) ? GREEN : MUTED, true);
-            mark.setPadding(dp(8), dp(5), dp(8), dp(5));
-            mark.setBackground(shape(GREEN_BG, Color.TRANSPARENT, 99));
-            top.addView(mark);
-            row.addView(top);
-            addTop(row, text("Student report: " + selfStatus + "   ·   Faculty record: " + officialStatus,
-                    9, MUTED, false), 5);
+            top.addView(nameCol, new LinearLayout.LayoutParams(0, -2, 1f));
 
-            LinearLayout controls = new LinearLayout(this);
-            controls.setOrientation(LinearLayout.HORIZONTAL);
-            String[] statuses = {"PRESENT", "ABSENT", "LATE", "EXCUSED"};
-            for (int i = 0; i < statuses.length; i++) {
-                final String value = statuses[i];
-                TextView control = action(value, value.equals("PRESENT"));
-                control.setTextSize(9);
-                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(36), 1f);
-                if (i > 0) cp.leftMargin = dp(5);
-                controls.addView(control, cp);
-                control.setOnClickListener(v -> confirmAttendance(student, value));
+            ImageView noteBtn = iconButton(R.drawable.ic_note, theme.muted, "Private note for " + name);
+            noteBtn.setOnClickListener(v -> {
+                haptic(v);
+                showPrivateNote(student, name);
+            });
+            top.addView(noteBtn, params(dp(48), dp(48)));
+            rowCard.addView(top);
+
+            // One-tap segmented attendance selector
+            LinearLayout seg = row(Gravity.CENTER_VERTICAL);
+            seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+            seg.setBackground(theme.rounded(this, theme.surfaceAlt, Color.TRANSPARENT, 10));
+
+            String[] codes = {"PRESENT", "LATE", "ABSENT", "EXCUSED"};
+            String[] shortLabels = {"Present", "Late", "Absent", "Excused"};
+            for (int i = 0; i < codes.length; i++) {
+                final String targetStatus = codes[i];
+                final boolean active = targetStatus.equals(official);
+                int activeFill = "ABSENT".equals(targetStatus) ? theme.danger
+                        : ("LATE".equals(targetStatus) ? theme.amber : theme.accent);
+                int activeText = "LATE".equals(targetStatus) ? 0xFF141715 : Color.WHITE;
+
+                TextView segItem = text(shortLabels[i], 11, active ? activeText : theme.muted, active);
+                segItem.setGravity(Gravity.CENTER);
+                segItem.setMinimumHeight(dp(40));
+                segItem.setBackground(active
+                        ? theme.rounded(this, activeFill, Color.TRANSPARENT, 8)
+                        : theme.interactiveRounded(this, Color.TRANSPARENT, Color.TRANSPARENT, 8));
+                segItem.setClickable(true);
+                segItem.setFocusable(true);
+                segItem.setOnClickListener(v -> {
+                    haptic(v);
+                    saveAttendanceOptimistic(student, name, roll, targetStatus, rosterHost);
+                });
+                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                if (i > 0) sp.leftMargin = dp(3);
+                seg.addView(segItem, sp);
             }
-            addTop(row, controls, 10);
-            TextView note = text("Add private faculty note", 9, GREEN, true);
-            note.setPadding(0, dp(8), 0, 0);
-            row.addView(note);
-            note.setOnClickListener(v -> showPrivateNote(student, name));
-            addTop(content, row, 9);
+            addTop(rowCard, seg, 8);
+            addTop(rosterHost, rowCard, 8);
         }
     }
+
+    private void saveAttendanceOptimistic(DocumentSnapshot student, String name, int roll,
+                                          String newStatus, LinearLayout rosterHost) {
+        final String uid = student.getId();
+        final String previous = currentOfficialStatus.get(uid);
+        currentOfficialStatus.put(uid, newStatus);
+        renderRosterContent(rosterHost);
+
+        repository.markOfficialAttendance(
+                selectedSession.getId(), uid, name, roll,
+                safe(student.getString("divisionId")), safe(student.getString("batchId")),
+                newStatus, "")
+                .addOnFailureListener(error -> {
+                    if (previous == null) currentOfficialStatus.remove(uid);
+                    else currentOfficialStatus.put(uid, previous);
+                    renderRosterContent(rosterHost);
+                    toast(safeMessage(error));
+                });
+    }
+
+    private void markAllPresent(LinearLayout rosterHost) {
+        if (currentRoster.isEmpty()) return;
+        int updated = 0;
+        for (DocumentSnapshot student : currentRoster) {
+            String uid = student.getId();
+            String cur = currentOfficialStatus.get(uid);
+            if (cur == null || cur.isEmpty()) {
+                String name = firstNonBlank(student.getString("studentName"), student.getString("name"), "Student");
+                Long rollLong = student.getLong("rollNumber");
+                int roll = rollLong == null ? 0 : rollLong.intValue();
+                currentOfficialStatus.put(uid, "PRESENT");
+                repository.markOfficialAttendance(
+                        selectedSession.getId(), uid, name, roll,
+                        safe(student.getString("divisionId")), safe(student.getString("batchId")),
+                        "PRESENT", "");
+                updated++;
+            }
+        }
+        if (updated == 0) {
+            toast("All students already marked.");
+        } else {
+            renderRosterContent(rosterHost);
+            toast("Marked " + updated + " students present.");
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Student Profile
+    // -------------------------------------------------------------------------
 
     private void renderStudentProfile() {
         DocumentSnapshot student = selectedStudent;
         String uid = student.getId();
-        String name = firstNonBlank(student.getString("studentName"),
-                student.getString("name"), "Student");
         Long rollValue = student.getLong("rollNumber");
         int roll = rollValue == null ? 0 : rollValue.intValue();
-
-        TextView back = action("←  Back to class roster", false);
-        content.addView(back);
-        back.setOnClickListener(v -> {
-            subPage = "session";
-            renderWorkspace();
-        });
-
-        TextView title = text(name, 25, INK, true);
-        addTop(content, title, 18);
-        String identity = (roll > 0 ? "Roll " + roll + "  ·  " : "")
+        String meta = (roll > 0 ? "Roll " + roll + " · " : "")
                 + safe(student.getString("divisionId"))
-                + (safe(student.getString("batchId")).isEmpty()
-                    ? "" : " / " + safe(student.getString("batchId")));
-        addTop(content, text(identity, 10, MUTED, false), 5);
-        addTop(content, text("Only classes assigned to your faculty account are included in this profile.",
-                10, MUTED, false), 8);
+                + (safe(student.getString("batchId")).isEmpty() ? "" : " / " + safe(student.getString("batchId")));
+        content.addView(text(meta, 12, theme.muted, false));
 
-        section(content, "ATTENDANCE HISTORY", "Faculty and student records kept separate");
-        TextView loading = text("Loading this student's attendance…", 11, MUTED, false);
-        addTop(content, loading, 10);
+        LinearLayout host = column();
+        addTop(content, host, 14);
+        host.addView(text("Loading profile…", 12, theme.muted, false));
 
         repository.loadOfficialAttendanceForStudent(uid)
                 .addOnSuccessListener(official -> repository.loadStudentSelfReports(uid)
                         .addOnSuccessListener(selfReports -> {
-                            content.removeView(loading);
+                            host.removeAllViews();
                             int present = 0, late = 0, absent = 0, excused = 0;
                             for (DocumentSnapshot row : official.getDocuments()) {
                                 String status = safe(row.getString("status"));
@@ -648,53 +849,42 @@ public class TeacherActivity extends Activity {
                             int eligible = present + late + absent;
                             int pct = TeacherAnalytics.attendancePercentage(present + late, eligible);
 
-                            LinearLayout metrics = new LinearLayout(this);
-                            metrics.setOrientation(LinearLayout.HORIZONTAL);
-                            metrics.addView(metricCard(marked == 0 ? "—" : pct + "%",
-                                    "VERIFIED PRESENT / LATE", GREEN),
-                                    new LinearLayout.LayoutParams(0, dp(88), 1f));
-                            LinearLayout.LayoutParams m2 = new LinearLayout.LayoutParams(0, dp(88), 1f);
-                            m2.leftMargin = dp(8);
-                            metrics.addView(metricCard(String.valueOf(official.size()),
-                                    "FACULTY MARKS", COPPER), m2);
-                            LinearLayout.LayoutParams m3 = new LinearLayout.LayoutParams(0, dp(88), 1f);
-                            m3.leftMargin = dp(8);
-                            metrics.addView(metricCard(String.valueOf(selfReports.size()),
-                                    "STUDENT REPORTS", GREEN), m3);
-                            addTop(content, metrics, 10);
+                            LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+                            kpis.addView(kpiCard(marked == 0 ? "—" : pct + "%", "VERIFIED", theme.accent), kpiParams(false));
+                            kpis.addView(kpiCard(String.valueOf(official.size()), "FACULTY", theme.ink), kpiParams(true));
+                            kpis.addView(kpiCard(String.valueOf(selfReports.size()), "SELF", theme.amber), kpiParams(true));
+                            host.addView(kpis);
+
                             if (marked > 0) {
                                 String risk = TeacherAnalytics.attendanceRisk(pct);
-                                String riskLabel = "HIGH".equals(risk) ? "HIGH ATTENDANCE RISK"
-                                        : "WATCH".equals(risk) ? "ATTENDANCE WATCH" : "ON TRACK";
-                                int riskColor = "HIGH".equals(risk) ? COPPER : GREEN;
-                                LinearLayout riskCard = card();
-                                riskCard.addView(text(riskLabel, 10, riskColor, true));
-                                addTop(riskCard, text(pct + "% of teacher-marked eligible classes present or late. Excused classes are excluded.", 9, MUTED, false), 5);
-                                addTop(content, riskCard, 8);
+                                int badgeColor = "HIGH".equals(risk) ? theme.danger
+                                        : ("WATCH".equals(risk) ? theme.amber : theme.accent);
+                                int badgeBg = "HIGH".equals(risk) ? theme.dangerBg
+                                        : ("WATCH".equals(risk) ? theme.amberBg : theme.accentBg);
+                                String riskText = "HIGH".equals(risk) ? "HIGH RISK"
+                                        : ("WATCH".equals(risk) ? "WATCH" : "ON TRACK");
+
+                                LinearLayout summaryCard = card();
+                                LinearLayout r = row(Gravity.CENTER_VERTICAL);
+                                r.addView(text("P " + present + " · L " + late + " · A " + absent + " · E " + excused,
+                                        12, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+                                r.addView(badge(riskText, badgeColor, badgeBg));
+                                summaryCard.addView(r);
+                                addTop(host, summaryCard, 10);
                             }
 
-                            LinearLayout detail = card();
-                            detail.addView(text("FACULTY-VERIFIED RECORDS", 10, GREEN, true));
-                            addTop(detail, text("Present: " + present + "  ·  Late: " + late
-                                    + "  ·  Absent: " + absent + "  ·  Excused: " + excused,
-                                    10, INK, false), 8);
-                            addTop(detail, text("Student self-reports: " + selfReports.size()
-                                    + ". These are shown separately and are not treated as faculty verification.",
-                                    9, MUTED, false), 6);
-                            addTop(content, detail, 10);
-
-                            section(content, "ASSESSMENT PERFORMANCE", assignments.size() + " assigned assessments");
+                            sectionHeader(host, "GRADES", assignments.size() + " assessments");
                             LinearLayout gradesHost = column();
-                            addTop(content, gradesHost, 8);
+                            addTop(host, gradesHost, 6);
                             loadStudentGrades(uid, 0, new ArrayList<>(), gradesHost);
                         })
                         .addOnFailureListener(error -> {
-                            content.removeView(loading);
-                            empty(content, "Student self-reports unavailable", safeMessage(error));
+                            host.removeAllViews();
+                            emptyState(host, "Self-reports unavailable", safeMessage(error));
                         }))
                 .addOnFailureListener(error -> {
-                    content.removeView(loading);
-                    empty(content, "Faculty attendance unavailable", safeMessage(error));
+                    host.removeAllViews();
+                    emptyState(host, "Attendance unavailable", safeMessage(error));
                 });
     }
 
@@ -702,17 +892,17 @@ public class TeacherActivity extends Activity {
                                    List<Double> percentages, LinearLayout host) {
         if (index >= assignments.size()) {
             if (percentages.isEmpty()) {
-                empty(host, "No grades recorded yet",
-                        "Grades you enter for this student's submitted work will appear here.");
+                emptyState(host, "No grades yet", "Graded work appears here.");
                 return;
             }
-            double average = TeacherAnalytics.mean(percentages);
-            LinearLayout summary = card();
-            summary.addView(text("Average across graded assessments", 10, MUTED, true));
-            addTop(summary, text(String.format(Locale.ENGLISH, "%.1f%%", average),
-                    22, GREEN, true), 5);
-            addTop(summary, text(TeacherAnalytics.gradeBand(average), 9, MUTED, false), 4);
-            addTop(host, summary, 8);
+            double avg = TeacherAnalytics.mean(percentages);
+            LinearLayout avgCard = card();
+            LinearLayout r = row(Gravity.CENTER_VERTICAL);
+            r.addView(text("Average", 13, theme.muted, true), new LinearLayout.LayoutParams(0, -2, 1f));
+            r.addView(text(String.format(Locale.ENGLISH, "%.1f%% · %s", avg, TeacherAnalytics.gradeBand(avg)),
+                    14, theme.accent, true));
+            avgCard.addView(r);
+            host.addView(avgCard, 0);
             return;
         }
 
@@ -721,289 +911,474 @@ public class TeacherActivity extends Activity {
                 .addOnSuccessListener(grade -> {
                     if (grade.exists()) {
                         Object marks = grade.get("marks");
-                        Object maximum = grade.get("maximumMarks");
-                        if (marks instanceof Number && maximum instanceof Number
-                                && ((Number) maximum).doubleValue() > 0d) {
-                            double pct = ((Number) marks).doubleValue()
-                                    * 100d / ((Number) maximum).doubleValue();
+                        Object max = grade.get("maximumMarks");
+                        if (marks instanceof Number && max instanceof Number && ((Number) max).doubleValue() > 0d) {
+                            double pct = ((Number) marks).doubleValue() * 100d / ((Number) max).doubleValue();
                             percentages.add(pct);
                             LinearLayout row = card();
-                            row.addView(text(firstNonBlank(assignment.getString("title"),
-                                    "Assessment"), 12, INK, true));
-                            addTop(row, text(String.format(Locale.ENGLISH, "%.1f / %.1f  ·  %.1f%%",
-                                    ((Number) marks).doubleValue(),
-                                    ((Number) maximum).doubleValue(), pct), 10, GREEN, true), 6);
-                            addTop(row, text(TeacherAnalytics.gradeBand(pct)
-                                    + (safe(grade.getString("remarks")).isEmpty()
-                                        ? "" : "  ·  " + grade.getString("remarks")),
-                                    9, MUTED, false), 4);
+                            LinearLayout top = row(Gravity.CENTER_VERTICAL);
+                            top.addView(text(firstNonBlank(assignment.getString("title"), "Assessment"),
+                                    13, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+                            top.addView(text(String.format(Locale.ENGLISH, "%.1f / %.1f",
+                                    ((Number) marks).doubleValue(), ((Number) max).doubleValue()),
+                                    13, theme.accent, true));
+                            row.addView(top);
+                            String remarks = safe(grade.getString("remarks"));
+                            if (!remarks.isEmpty()) addTop(row, text(remarks, 11, theme.muted, false), 4);
                             addTop(host, row, 8);
                         }
                     }
                     loadStudentGrades(studentUid, index + 1, percentages, host);
                 })
-                .addOnFailureListener(error ->
-                        loadStudentGrades(studentUid, index + 1, percentages, host));
+                .addOnFailureListener(e -> loadStudentGrades(studentUid, index + 1, percentages, host));
     }
 
-    private void confirmAttendance(DocumentSnapshot student, String status) {
-        String name = firstNonBlank(student.getString("studentName"), student.getString("name"), "Student");
-        new AlertDialog.Builder(this)
-                .setTitle("Record " + status.toLowerCase(Locale.ENGLISH) + "?")
-                .setMessage("This creates the teacher-verified attendance record for " + name
-                        + ". The original student self-report is preserved separately.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Confirm", (dialog, which) -> {
-                    Long rollValue = student.getLong("rollNumber");
-                    repository.markOfficialAttendance(selectedSession.getId(), student.getId(), name,
-                            rollValue == null ? 0 : rollValue.intValue(),
-                            safe(student.getString("divisionId")), safe(student.getString("batchId")),
-                            status, "")
-                            .addOnSuccessListener(unused -> {
-                                toast("Teacher attendance saved.");
-                                renderCurrentPage();
-                            })
-                            .addOnFailureListener(error -> toast("Could not save attendance: " + safeMessage(error)));
-                }).show();
+    // -------------------------------------------------------------------------
+    // Insights Tab
+    // -------------------------------------------------------------------------
+
+    private void renderInsights() {
+        if (feedbackSummaries.isEmpty()) {
+            emptyState(content, "No insights yet", "Summaries appear once 5+ anonymous responses are submitted.");
+            return;
+        }
+
+        double avg = averageFeedback();
+        double avgPace = averagePaceFit();
+        int totalResponses = 0;
+        for (DocumentSnapshot s : feedbackSummaries) {
+            Long c = s.getLong("responseCount");
+            if (c != null) totalResponses += c.intValue();
+        }
+
+        LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+        kpis.addView(kpiCard(Double.isNaN(avg) ? "—" : String.format(Locale.ENGLISH, "%.1f", avg), "OVERALL", theme.accent), kpiParams(false));
+        kpis.addView(kpiCard(Double.isNaN(avgPace) ? "—" : Math.round(avgPace) + "%", "PACE FIT", theme.amber), kpiParams(true));
+        kpis.addView(kpiCard(String.valueOf(totalResponses), "RESPONSES", theme.ink), kpiParams(true));
+        content.addView(kpis);
+
+        List<DocumentSnapshot> trend = latestSummaries(10);
+        sectionHeader(content, "TREND", "Q1 avg");
+        LinearLayout chartCard = card();
+        chartCard.addView(new FacultyCharts.TrendChart(this, theme, trend));
+        addTop(content, chartCard, 8);
+
+        sectionHeader(content, "LECTURE BREAKDOWN", feedbackSummaries.size() + " sessions");
+        for (DocumentSnapshot summary : latestSummaries(feedbackSummaries.size())) {
+            addCompactInsightCard(content, summary, false);
+            addDistributionCard(content, summary);
+        }
     }
 
-    private void showPrivateNote(DocumentSnapshot student, String studentName) {
-        EditText note = edit("Private note for your own follow-up");
-        LinearLayout wrapper = column();
-        wrapper.setPadding(dp(8), dp(8), dp(8), 0);
-        wrapper.addView(note, params(-1, dp(110)));
-        new AlertDialog.Builder(this).setTitle("Private student note")
-                .setView(wrapper)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save note", (dialog, which) -> {
-                    String value = note.getText().toString().trim();
-                    if (value.isEmpty()) return;
-                    repository.savePrivateStudentNote(student.getId(), studentName,
-                            selectedSession.getId(), value)
-                            .addOnSuccessListener(unused -> toast("Private note saved for your account."))
-                            .addOnFailureListener(error -> toast("Could not save note: " + safeMessage(error)));
-                }).show();
+    private void addCompactInsightCard(LinearLayout parent, DocumentSnapshot summary, boolean linkToInsights) {
+        LinearLayout card = card();
+        LinearLayout top = row(Gravity.CENTER_VERTICAL);
+        top.addView(text(firstNonBlank(summary.getString("subject"), "Lecture"), 15, theme.ink, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        double q1 = decimal(summary.get("q1Average"));
+        top.addView(badge(score(q1) + " / 5", theme.accent, theme.accentBg));
+        card.addView(top);
+
+        String sub = safe(summary.getString("sessionDate"))
+                + (safe(summary.getString("divisionId")).isEmpty() ? "" : " · Div " + summary.getString("divisionId"))
+                + (safe(summary.getString("batchId")).isEmpty() ? "" : " / " + summary.getString("batchId"));
+        addTop(card, text(sub, 11, theme.muted, false), 4);
+
+        int count = summary.getLong("responseCount") == null ? 0 : summary.getLong("responseCount").intValue();
+        int fit = TeacherAnalytics.paceFitIndex(decimal(summary.get("q4Average")));
+
+        LinearLayout pills = row(Gravity.CENTER_VERTICAL);
+        pills.addView(badge("Clarity " + score(decimal(summary.get("q2Average"))), theme.ink, theme.surfaceAlt));
+        LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(-2, -2);
+        p2.leftMargin = dp(6);
+        pills.addView(badge("Pace " + (fit < 0 ? "—" : fit + "%"), theme.amber, theme.amberBg), p2);
+        LinearLayout.LayoutParams p3 = new LinearLayout.LayoutParams(-2, -2);
+        p3.leftMargin = dp(6);
+        pills.addView(badge(count + " resp", theme.muted, theme.surfaceAlt), p3);
+        addTop(card, pills, 10);
+
+        if (linkToInsights) {
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+            card.setOnClickListener(v -> {
+                haptic(v);
+                activeTab = "Insights";
+                renderWorkspace();
+            });
+        }
+        addTop(parent, card, 8);
     }
+
+    private void addDistributionCard(LinearLayout parent, DocumentSnapshot summary) {
+        LinearLayout card = card();
+        String[] questions = {"Effectiveness", "Clarity", "Understanding", "Pace (3 = Ideal)", "Interaction"};
+        String[] keys = {"q1Distribution", "q2Distribution", "q3Distribution", "q4Distribution", "q5Distribution"};
+        for (int i = 0; i < keys.length; i++) {
+            List<Integer> values = intList(summary.get(keys[i]));
+            LinearLayout qRow = row(Gravity.CENTER_VERTICAL);
+            qRow.addView(text(questions[i], 11, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+            addTop(card, qRow, i == 0 ? 0 : 10);
+            addTop(card, new FacultyCharts.DistributionChart(this, theme, values, i == 3), 4);
+        }
+        addTop(parent, card, 8);
+    }
+
+    // -------------------------------------------------------------------------
+    // Tools Tab (2-Column Bento Grid + Account & Theme)
+    // -------------------------------------------------------------------------
+
+    private void renderTools() {
+        sectionHeader(content, "WORKSPACE", "");
+
+        String[][] items = {
+                {"Assignments", assignments.size() + " active", "assignments"},
+                {"Announcements", "Class notices", "announcements"},
+                {"Lesson Plan", "Notes & topics", "lesson-plan"},
+                {"Resources", "Shared links", "resources"},
+                {"Reports", "Export CSV", "reports"},
+                {"Tasks", "Reminders", "tasks"}
+        };
+
+        for (int i = 0; i < items.length; i += 2) {
+            LinearLayout gridRow = row(Gravity.CENTER_VERTICAL);
+            gridRow.addView(bentoToolCard(items[i][0], items[i][1], items[i][2]),
+                    new LinearLayout.LayoutParams(0, dp(96), 1f));
+            LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, dp(96), 1f);
+            rightParams.leftMargin = dp(10);
+            gridRow.addView(bentoToolCard(items[i + 1][0], items[i + 1][1], items[i + 1][2]), rightParams);
+            addTop(content, gridRow, i == 0 ? 6 : 10);
+        }
+
+        sectionHeader(content, "APPEARANCE", "");
+        LinearLayout themeCard = card();
+        LinearLayout seg = row(Gravity.CENTER_VERTICAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        seg.setBackground(theme.rounded(this, theme.surfaceAlt, Color.TRANSPARENT, 10));
+        String[] modes = {"system", "light", "dark"};
+        String[] labels = {"System", "Light", "Dark"};
+        for (int i = 0; i < modes.length; i++) {
+            final String mode = modes[i];
+            boolean selected = mode.equals(themeMode);
+            TextView item = text(labels[i], 12, selected ? theme.onAccent : theme.muted, selected);
+            item.setGravity(Gravity.CENTER);
+            item.setMinimumHeight(dp(42));
+            item.setBackground(selected
+                    ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 8)
+                    : theme.interactiveRounded(this, Color.TRANSPARENT, Color.TRANSPARENT, 8));
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> {
+                haptic(v);
+                themeMode = mode;
+                preferences.edit().putString(KEY_THEME_MODE, mode).apply();
+                applyTheme();
+                renderWorkspace();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) p.leftMargin = dp(3);
+            seg.addView(item, p);
+        }
+        themeCard.addView(seg);
+        addTop(content, themeCard, 6);
+
+        sectionHeader(content, "ACCOUNT", "");
+        LinearLayout account = card();
+        account.addView(text(repository.teacherName(), 15, theme.ink, true));
+        addTop(account, text(repository.currentEmail(), 12, theme.muted, false), 3);
+        TextView signOut = button("Sign out", false);
+        addTop(account, signOut, 14);
+        signOut.setOnClickListener(v -> {
+            haptic(v);
+            repository.signOut();
+            sessions.clear();
+            feedbackSummaries.clear();
+            assignments.clear();
+            activeTab = "Today";
+            subPage = "";
+            renderLogin("");
+        });
+        addTop(content, account, 6);
+    }
+
+    private LinearLayout bentoToolCard(String title, String subtitle, String target) {
+        LinearLayout card = column();
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        LinearLayout top = row(Gravity.CENTER_VERTICAL);
+        top.addView(text(title, 15, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView chevron = new ImageView(this);
+        chevron.setImageDrawable(tintedDrawable(R.drawable.ic_chevron_right, theme.muted));
+        top.addView(chevron, params(dp(16), dp(16)));
+        card.addView(top);
+        addTop(card, text(subtitle, 11, theme.muted, false), 4);
+
+        card.setOnClickListener(v -> {
+            haptic(v);
+            if ("lesson-plan".equals(target)) {
+                if (sessions.isEmpty()) {
+                    toast("No assigned session.");
+                    return;
+                }
+                if (selectedSession == null) selectedSession = sessions.get(0);
+            }
+            subPage = target;
+            renderWorkspace();
+        });
+        return card;
+    }
+
+    // -------------------------------------------------------------------------
+    // Sub-Pages: Assignments, Announcements, Lesson Plan, Resources, Reports, Tasks
+    // -------------------------------------------------------------------------
 
     private void renderAssignments() {
-        section(content, "ASSIGNMENTS & ASSESSMENTS", assignments.size() + " created");
-        TextView create = action("＋  Create assignment / test", true);
-        content.addView(create);
-        create.setOnClickListener(v -> showCreateAssignmentDialog());
         if (assignments.isEmpty()) {
-            empty(content, "No assessments yet",
-                    "Create an assignment, quiz, practical or test for one of your assigned teaching sessions.");
+            emptyState(content, "No assignments yet", "Tap + above to create one.");
             return;
         }
         for (DocumentSnapshot item : assignments) {
             LinearLayout card = card();
-            card.addView(text(firstNonBlank(item.getString("title"), "Untitled assessment"), 15, INK, true));
+            card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+            card.setClickable(true);
+            card.setFocusable(true);
+
+            LinearLayout top = row(Gravity.CENTER_VERTICAL);
+            top.addView(text(firstNonBlank(item.getString("title"), "Assignment"), 15, theme.ink, true),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+            top.addView(badge(number(item.getDouble("maximumMarks")) + " pts", theme.accent, theme.accentBg));
+            card.addView(top);
+
             addTop(card, text(firstNonBlank(item.getString("type"), "Assignment")
-                    + "  ·  " + firstNonBlank(item.getString("subject"), "Class")
-                    + "  ·  Due " + dateLabel(item.getLong("dueAtMs")), 10, MUTED, false), 6);
-            addTop(card, text("Maximum marks: " + number(item.getDouble("maximumMarks")), 10, GREEN, true), 5);
-            TextView open = action("Open submissions & grade", false);
-            addTop(card, open, 11);
-            open.setOnClickListener(v -> {
+                    + " · " + firstNonBlank(item.getString("subject"), "Class")
+                    + " · Due " + dateLabel(item.getLong("dueAtMs")), 11, theme.muted, false), 5);
+            card.setOnClickListener(v -> {
+                haptic(v);
                 selectedAssignment = item;
                 subPage = "assignment-detail";
                 renderWorkspace();
             });
-            addTop(content, card, 10);
+            addTop(content, card, 8);
         }
     }
 
     private void showCreateAssignmentDialog() {
         if (sessions.isEmpty()) {
-            toast("You need an assigned class before creating an assessment.");
+            toast("No assigned class.");
             return;
         }
         LinearLayout form = dialogForm();
-        EditText title = edit("Assignment or test title");
-        EditText description = edit("Instructions, syllabus coverage and submission expectations");
+        EditText title = input("Title", InputType.TYPE_CLASS_TEXT);
+        EditText description = input("Instructions", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        description.setSingleLine(false);
         description.setMinLines(3);
         description.setGravity(Gravity.TOP | Gravity.START);
-        EditText marks = edit("Maximum marks (e.g. 25)");
-        marks.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText due = edit("Choose due date");
+        EditText marks = input("Max marks (e.g. 25)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText due = input("Due date", InputType.TYPE_NULL);
         due.setFocusable(false);
         final long[] dueAt = {System.currentTimeMillis() + 7L * 24L * 60L * 60L * 1000L};
         due.setText(dateLabel(dueAt[0]));
         due.setOnClickListener(v -> {
-            java.util.Calendar c = java.util.Calendar.getInstance();
+            Calendar c = Calendar.getInstance();
             c.setTimeInMillis(dueAt[0]);
             new DatePickerDialog(this, (picker, year, month, day) -> {
-                java.util.Calendar chosen = java.util.Calendar.getInstance();
+                Calendar chosen = Calendar.getInstance();
                 chosen.set(year, month, day, 23, 59, 0);
                 dueAt[0] = chosen.getTimeInMillis();
                 due.setText(dateLabel(dueAt[0]));
-            }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH),
-                    c.get(java.util.Calendar.DAY_OF_MONTH)).show();
+            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)).show();
         });
         Spinner session = sessionSpinner();
         Spinner type = spinner(new String[]{"Assignment", "Quiz", "Unit test", "Practical", "Project", "Other"});
-        form.addView(label("TITLE")); form.addView(title, fieldParams());
-        addTop(form, label("INSTRUCTIONS"), 12); form.addView(description, params(-1, dp(100)));
-        addTop(form, label("CLASS"), 12); form.addView(session, params(-1, dp(48)));
-        addTop(form, label("ASSESSMENT TYPE"), 12); form.addView(type, params(-1, dp(48)));
-        addTop(form, label("MAXIMUM MARKS"), 12); form.addView(marks, fieldParams());
-        addTop(form, label("DUE DATE"), 12); form.addView(due, fieldParams());
 
-        new AlertDialog.Builder(this).setTitle("Create assessment")
+        form.addView(microLabel("TITLE"));
+        addTop(form, title, 4);
+        addTop(form, microLabel("INSTRUCTIONS"), 10);
+        addTop(form, description, 4);
+        addTop(form, microLabel("CLASS"), 10);
+        addTop(form, session, 4);
+        addTop(form, microLabel("TYPE"), 10);
+        addTop(form, type, 4);
+        addTop(form, microLabel("MAX MARKS"), 10);
+        addTop(form, marks, 4);
+        addTop(form, microLabel("DUE DATE"), 10);
+        addTop(form, due, 4);
+
+        new AlertDialog.Builder(this).setTitle("New assignment")
                 .setView(form)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Publish", (dialog, which) -> {
                     String titleValue = title.getText().toString().trim();
                     double max;
                     try { max = Double.parseDouble(marks.getText().toString().trim()); }
-                    catch (Exception error) { toast("Enter valid maximum marks."); return; }
+                    catch (Exception e) { toast("Enter valid marks."); return; }
                     if (titleValue.isEmpty() || max <= 0 || max > 10000) {
-                        toast("Enter a title and a valid maximum mark."); return;
+                        toast("Enter a title and valid marks.");
+                        return;
                     }
-                    DocumentSnapshot selected = sessions.get(session.getSelectedItemPosition());
-                    repository.createAssignment(selected, titleValue,
-                            description.getText().toString(), dueAt[0], max,
+                    repository.createAssignment(sessions.get(session.getSelectedItemPosition()),
+                            titleValue, description.getText().toString(), dueAt[0], max,
                             type.getSelectedItem().toString())
-                            .addOnSuccessListener(ref -> {
-                                toast("Assessment published to its class.");
-                                refreshData();
-                            }).addOnFailureListener(error ->
-                                    toast("Could not publish assessment: " + safeMessage(error)));
+                            .addOnSuccessListener(ref -> { toast("Published."); refreshData(); })
+                            .addOnFailureListener(e -> toast(safeMessage(e)));
                 }).show();
     }
 
     private void renderAssignmentDetail() {
         DocumentSnapshot item = selectedAssignment;
-        content.addView(text(firstNonBlank(item.getString("title"), "Assessment"), 23, INK, true));
-        addTop(content, text(firstNonBlank(item.getString("subject"), "Class")
-                + "  ·  Maximum " + number(item.getDouble("maximumMarks")) + " marks", 11, MUTED, false), 5);
-        TextView note = text("Submissions are student work. Grades and remarks are visible only to the student and authorised faculty.", 10, MUTED, false);
-        addTop(content, note, 10);
-        TextView loading = text("Loading submissions…", 12, MUTED, false);
-        addTop(content, loading, 12);
+        content.addView(text(firstNonBlank(item.getString("subject"), "Class")
+                + " · Max " + number(item.getDouble("maximumMarks")), 12, theme.muted, false));
+
+        LinearLayout host = column();
+        addTop(content, host, 12);
+        host.addView(text("Loading submissions…", 12, theme.muted, false));
+
         repository.loadSubmissions(item.getId()).addOnSuccessListener(rows -> {
-            content.removeView(loading);
-            section(content, "SUBMISSIONS", rows.size() + " received");
+            host.removeAllViews();
             if (rows.isEmpty()) {
-                empty(content, "No submissions yet", "Student submission sync will appear here when the student app's assignment flow is connected.");
+                emptyState(host, "No submissions yet", "Student work appears here once submitted.");
                 return;
             }
             for (DocumentSnapshot submission : rows.getDocuments()) {
                 LinearLayout card = card();
                 String name = firstNonBlank(submission.getString("studentName"), "Student");
-                card.addView(text(name, 13, INK, true));
-                addTop(card, text("Roll " + String.valueOf(submission.get("rollNumber"))
-                        + "  ·  " + dateLabel(submission.getLong("submittedAtMs")), 9, MUTED, false), 5);
+                LinearLayout top = row(Gravity.CENTER_VERTICAL);
+                top.addView(text(name, 14, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+                top.addView(text("Roll " + submission.get("rollNumber"), 11, theme.muted, false));
+                card.addView(top);
+
                 String response = safe(submission.getString("content"));
-                TextView work = text(response.isEmpty() ? "Attachment or response not included in text." : response,
-                        11, MUTED, false);
-                work.setMaxLines(6);
-                addTop(card, work, 8);
-                TextView grade = action("Grade submission", true);
-                addTop(card, grade, 9);
-                grade.setOnClickListener(v -> showGradeDialog(item, submission));
-                addTop(content, card, 9);
+                if (!response.isEmpty()) {
+                    TextView work = text(response, 12, theme.muted, false);
+                    work.setMaxLines(5);
+                    addTop(card, work, 6);
+                }
+                TextView gradeBtn = button("Grade", true);
+                addTop(card, gradeBtn, 10);
+                gradeBtn.setOnClickListener(v -> { haptic(v); showGradeDialog(item, submission); });
+                addTop(host, card, 8);
             }
         }).addOnFailureListener(error -> {
-            content.removeView(loading);
-            empty(content, "Submissions unavailable", safeMessage(error));
+            host.removeAllViews();
+            emptyState(host, "Submissions unavailable", safeMessage(error));
         });
     }
 
     private void showGradeDialog(DocumentSnapshot assignment, DocumentSnapshot submission) {
         LinearLayout form = dialogForm();
-        EditText marks = edit("Marks awarded");
-        marks.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        EditText remarks = edit("Feedback for the student");
-        remarks.setMinLines(3);
+        EditText marks = input("Marks", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText remarks = input("Remarks (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        remarks.setSingleLine(false);
+        remarks.setMinLines(2);
         remarks.setGravity(Gravity.TOP | Gravity.START);
-        form.addView(label("MARKS")); form.addView(marks, fieldParams());
-        addTop(form, label("REMARKS"), 12); form.addView(remarks, params(-1, dp(88)));
-        double max = assignment.getDouble("maximumMarks") == null ? 0d
-                : assignment.getDouble("maximumMarks");
-        new AlertDialog.Builder(this).setTitle("Grade " + firstNonBlank(submission.getString("studentName"), "student"))
-                .setMessage("Maximum marks: " + number(max))
+        form.addView(microLabel("MARKS"));
+        addTop(form, marks, 4);
+        addTop(form, microLabel("REMARKS"), 10);
+        addTop(form, remarks, 4);
+
+        double max = assignment.getDouble("maximumMarks") == null ? 0d : assignment.getDouble("maximumMarks");
+        new AlertDialog.Builder(this)
+                .setTitle("Grade " + firstNonBlank(submission.getString("studentName"), "student"))
+                .setMessage("Max: " + number(max))
                 .setView(form)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save grade", (dialog, which) -> {
+                .setPositiveButton("Save", (d, w) -> {
                     double score;
                     try { score = Double.parseDouble(marks.getText().toString().trim()); }
-                    catch (Exception error) { toast("Enter a valid mark."); return; }
-                    if (score < 0 || score > max) { toast("Marks must be between 0 and " + number(max)); return; }
+                    catch (Exception e) { toast("Enter valid marks."); return; }
+                    if (score < 0 || score > max) { toast("Marks must be 0–" + number(max)); return; }
                     repository.saveGrade(assignment.getId(), submission.getString("studentUid"),
                             firstNonBlank(submission.getString("studentName"), "Student"),
-                            submission.getLong("rollNumber") == null ? 0
-                                    : submission.getLong("rollNumber").intValue(),
+                            submission.getLong("rollNumber") == null ? 0 : submission.getLong("rollNumber").intValue(),
                             score, max, remarks.getText().toString())
-                            .addOnSuccessListener(unused -> toast("Grade saved."))
-                            .addOnFailureListener(error -> toast("Could not save grade: " + safeMessage(error)));
+                            .addOnSuccessListener(u -> toast("Grade saved."))
+                            .addOnFailureListener(e -> toast(safeMessage(e)));
                 }).show();
     }
 
     private void renderAnnouncements() {
-        section(content, "CLASS ANNOUNCEMENTS", "Targeted to an assigned session");
-        TextView create = action("＋  Publish announcement", true);
-        content.addView(create);
-        create.setOnClickListener(v -> showAnnouncementDialog());
-        if (sessions.isEmpty()) empty(content, "No classes to target", "Announcements are published to an assigned class so the right students receive the notice.");
-        else for (DocumentSnapshot session : sessions) addSessionCard(content, session);
+        if (sessions.isEmpty()) {
+            emptyState(content, "No assigned classes", "Assign a class before publishing notices.");
+            return;
+        }
+        TextView publish = button("Publish announcement", true);
+        content.addView(publish);
+        publish.setOnClickListener(v -> { haptic(v); showAnnouncementDialog(); });
+        sectionHeader(content, "TARGET CLASSES", sessions.size() + " available");
+        for (DocumentSnapshot session : sessions) addSessionCard(content, session);
     }
 
     private void showAnnouncementDialog() {
         if (sessions.isEmpty()) { toast("No assigned class."); return; }
         LinearLayout form = dialogForm();
-        EditText title = edit("Announcement title");
-        EditText body = edit("Write the notice, room change or deadline details");
-        body.setMinLines(4);
+        EditText title = input("Title", InputType.TYPE_CLASS_TEXT);
+        EditText body = input("Message", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        body.setSingleLine(false);
+        body.setMinLines(3);
         body.setGravity(Gravity.TOP | Gravity.START);
         Spinner session = sessionSpinner();
         Spinner priority = spinner(new String[]{"Normal", "Important", "Urgent"});
-        form.addView(label("TITLE")); form.addView(title, fieldParams());
-        addTop(form, label("MESSAGE"), 12); form.addView(body, params(-1, dp(120)));
-        addTop(form, label("CLASS / AUDIENCE"), 12); form.addView(session, params(-1, dp(48)));
-        addTop(form, label("PRIORITY"), 12); form.addView(priority, params(-1, dp(48)));
-        new AlertDialog.Builder(this).setTitle("Publish class announcement")
-                .setView(form).setNegativeButton("Cancel", null)
-                .setPositiveButton("Publish", (dialog, which) -> {
-                    if (title.getText().toString().trim().isEmpty()
-                            || body.getText().toString().trim().isEmpty()) {
-                        toast("Add a title and message."); return;
+
+        form.addView(microLabel("TITLE"));
+        addTop(form, title, 4);
+        addTop(form, microLabel("MESSAGE"), 10);
+        addTop(form, body, 4);
+        addTop(form, microLabel("CLASS"), 10);
+        addTop(form, session, 4);
+        addTop(form, microLabel("PRIORITY"), 10);
+        addTop(form, priority, 4);
+
+        new AlertDialog.Builder(this).setTitle("Publish announcement")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Publish", (d, w) -> {
+                    if (title.getText().toString().trim().isEmpty() || body.getText().toString().trim().isEmpty()) {
+                        toast("Enter title and message.");
+                        return;
                     }
-                    DocumentSnapshot target = sessions.get(session.getSelectedItemPosition());
-                    repository.publishAnnouncement(target, title.getText().toString(),
-                            body.getText().toString(), priority.getSelectedItem().toString(),
-                            System.currentTimeMillis())
-                            .addOnSuccessListener(unused -> toast("Announcement published."))
-                            .addOnFailureListener(error -> toast("Could not publish: " + safeMessage(error)));
+                    repository.publishAnnouncement(sessions.get(session.getSelectedItemPosition()),
+                            title.getText().toString(), body.getText().toString(),
+                            priority.getSelectedItem().toString(), System.currentTimeMillis())
+                            .addOnSuccessListener(u -> toast("Published."))
+                            .addOnFailureListener(e -> toast(safeMessage(e)));
                 }).show();
     }
 
     private void renderLessonPlan() {
         DocumentSnapshot session = selectedSession;
-        content.addView(text("Lesson planning", 24, INK, true));
-        addTop(content, text(sessionMeta(session), 10, MUTED, false), 5);
-        EditText objectives = edit("Learning objectives for this class");
-        EditText topics = edit("Topics covered today");
-        EditText homework = edit("Homework / preparation for next class");
-        EditText notes = edit("Private teaching notes and follow-up");
-        objectives.setMinLines(2); topics.setMinLines(3); homework.setMinLines(2); notes.setMinLines(3);
-        objectives.setGravity(Gravity.TOP | Gravity.START);
-        topics.setGravity(Gravity.TOP | Gravity.START);
-        homework.setGravity(Gravity.TOP | Gravity.START);
-        notes.setGravity(Gravity.TOP | Gravity.START);
+        content.addView(text(firstNonBlank(session.getString("subject"), "Class")
+                + " · " + sessionMeta(session), 12, theme.muted, false));
+
         LinearLayout form = card();
-        addTop(form, label("OBJECTIVES"), 0); form.addView(objectives, params(-1, dp(78)));
-        addTop(form, label("TOPICS COVERED"), 12); form.addView(topics, params(-1, dp(100)));
-        addTop(form, label("HOMEWORK"), 12); form.addView(homework, params(-1, dp(78)));
-        addTop(form, label("PRIVATE NOTES"), 12); form.addView(notes, params(-1, dp(90)));
+        EditText objectives = multiInput("Learning objectives", 2);
+        EditText topics = multiInput("Topics covered", 3);
+        EditText homework = multiInput("Homework", 2);
+        EditText notes = multiInput("Private teaching notes", 3);
+
+        form.addView(microLabel("OBJECTIVES"));
+        addTop(form, objectives, 4);
+        addTop(form, microLabel("TOPICS"), 12);
+        addTop(form, topics, 4);
+        addTop(form, microLabel("HOMEWORK"), 12);
+        addTop(form, homework, 4);
+        addTop(form, microLabel("PRIVATE NOTES"), 12);
+        addTop(form, notes, 4);
         addTop(content, form, 12);
-        TextView save = action("Save lesson plan", true);
+
+        TextView save = button("Save lesson plan", true);
         addTop(content, save, 12);
-        save.setOnClickListener(v -> repository.saveLessonPlan(session,
-                objectives.getText().toString(), topics.getText().toString(),
-                homework.getText().toString(), notes.getText().toString())
-                .addOnSuccessListener(unused -> toast("Lesson plan saved."))
-                .addOnFailureListener(error -> toast("Could not save plan: " + safeMessage(error))));
+        save.setOnClickListener(v -> {
+            haptic(v);
+            repository.saveLessonPlan(session, objectives.getText().toString(),
+                    topics.getText().toString(), homework.getText().toString(), notes.getText().toString())
+                    .addOnSuccessListener(u -> toast("Saved."))
+                    .addOnFailureListener(e -> toast(safeMessage(e)));
+        });
+
         repository.lessonPlanReference(session.getId()).get().addOnSuccessListener(doc -> {
             objectives.setText(safe(doc.getString("objectives")));
             topics.setText(safe(doc.getString("topicsCovered")));
@@ -1013,74 +1388,85 @@ public class TeacherActivity extends Activity {
     }
 
     private void renderResources() {
-        section(content, "CLASS RESOURCES", "Shared links");
-        TextView add = action("＋  Add resource link", true);
-        content.addView(add);
-        add.setOnClickListener(v -> showResourceDialog());
+        LinearLayout host = column();
+        content.addView(host);
+        host.addView(text("Loading resources…", 12, theme.muted, false));
+
         repository.loadResources().addOnSuccessListener(items -> {
+            host.removeAllViews();
             if (items.isEmpty()) {
-                empty(content, "No resources shared yet", "Share a link to lecture notes, reference material, slides or a useful reading.");
+                emptyState(host, "No resources yet", "Tap + above to share a link.");
                 return;
             }
             for (DocumentSnapshot item : items.getDocuments()) {
                 LinearLayout row = card();
-                row.addView(text(firstNonBlank(item.getString("title"), "Resource"), 14, INK, true));
-                addTop(row, text(safe(item.getString("description")), 10, MUTED, false), 4);
-                TextView open = action("Open resource", false);
-                addTop(row, open, 8);
-                open.setOnClickListener(v -> {
+                row.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+                row.setClickable(true);
+                row.setFocusable(true);
+                row.addView(text(firstNonBlank(item.getString("title"), "Resource"), 14, theme.ink, true));
+                String desc = safe(item.getString("description"));
+                if (!desc.isEmpty()) addTop(row, text(desc, 11, theme.muted, false), 4);
+                row.setOnClickListener(v -> {
+                    haptic(v);
                     try {
                         String url = item.getString("url");
                         if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
-                            toast("Only http and https links can be opened."); return;
+                            toast("Invalid link.");
+                            return;
                         }
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception error) { toast("No app can open this link."); }
+                    } catch (Exception e) { toast("Cannot open link."); }
                 });
-                addTop(content, row, 9);
+                addTop(host, row, 8);
             }
-        }).addOnFailureListener(error -> toast("Resources unavailable: " + safeMessage(error)));
+        }).addOnFailureListener(e -> {
+            host.removeAllViews();
+            emptyState(host, "Resources unavailable", safeMessage(e));
+        });
     }
 
     private void showResourceDialog() {
         if (sessions.isEmpty()) { toast("No assigned class."); return; }
         LinearLayout form = dialogForm();
-        EditText title = edit("Resource title");
-        EditText description = edit("Short description");
-        EditText url = edit("https://...");
-        form.addView(label("TITLE")); form.addView(title, fieldParams());
-        addTop(form, label("DESCRIPTION"), 10); form.addView(description, fieldParams());
-        addTop(form, label("WEB LINK"), 10); form.addView(url, fieldParams());
+        EditText title = input("Title", InputType.TYPE_CLASS_TEXT);
+        EditText description = input("Short note (optional)", InputType.TYPE_CLASS_TEXT);
+        EditText url = input("https://...", InputType.TYPE_TEXT_VARIATION_URI);
         Spinner session = sessionSpinner();
-        addTop(form, label("CLASS"), 10); form.addView(session, params(-1, dp(48)));
-        new AlertDialog.Builder(this).setTitle("Share a resource").setView(form)
-                .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+
+        form.addView(microLabel("TITLE"));
+        addTop(form, title, 4);
+        addTop(form, microLabel("NOTE"), 10);
+        addTop(form, description, 4);
+        addTop(form, microLabel("URL"), 10);
+        addTop(form, url, 4);
+        addTop(form, microLabel("CLASS"), 10);
+        addTop(form, session, 4);
+
+        new AlertDialog.Builder(this).setTitle("Share resource")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
                     String link = url.getText().toString().trim();
                     if (!link.startsWith("https://") && !link.startsWith("http://")) {
-                        toast("Enter a valid http or https link."); return;
+                        toast("Enter a valid http/https URL.");
+                        return;
                     }
                     repository.addResource(sessions.get(session.getSelectedItemPosition()),
                             title.getText().toString(), description.getText().toString(), link)
-                            .addOnSuccessListener(ref -> toast("Resource saved."))
-                            .addOnFailureListener(error -> toast("Could not save resource: " + safeMessage(error)));
+                            .addOnSuccessListener(ref -> { toast("Saved."); renderCurrentPage(); })
+                            .addOnFailureListener(e -> toast(safeMessage(e)));
                 }).show();
     }
 
     private void renderReports() {
-        section(content, "TEACHING REPORTS", "Aggregated and exportable");
-        TextView intro = text("Exports include only the data available to your faculty account. Feedback remains anonymous and is hidden below the five-response threshold.", 11, MUTED, false);
-        content.addView(intro);
-        LinearLayout attendanceReport = card();
-        attendanceReport.addView(text("Teaching sessions", 14, INK, true));
-        addTop(attendanceReport, text(sessions.size() + " sessions currently assigned to you.", 11, MUTED, false), 5);
-        addTop(content, attendanceReport, 10);
-        LinearLayout feedbackReport = card();
-        feedbackReport.addView(text("Anonymous feedback", 14, INK, true));
-        addTop(feedbackReport, text(feedbackSummaries.size() + " privacy-safe lecture summaries available.", 11, MUTED, false), 5);
-        addTop(content, feedbackReport, 10);
-        TextView export = action("Export summary CSV", true);
+        LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+        kpis.addView(kpiCard(String.valueOf(sessions.size()), "SESSIONS", theme.ink), kpiParams(false));
+        kpis.addView(kpiCard(String.valueOf(feedbackSummaries.size()), "SUMMARIES", theme.accent), kpiParams(true));
+        content.addView(kpis);
+
+        TextView export = button("Export CSV", true);
         addTop(content, export, 16);
-        export.setOnClickListener(v -> shareCsv());
+        export.setOnClickListener(v -> { haptic(v); shareCsv(); });
     }
 
     private void shareCsv() {
@@ -1098,165 +1484,195 @@ public class TeacherActivity extends Activity {
                     .append(csv(safe(summary.getString("subject")))).append(',')
                     .append(csv(safe(summary.getString("divisionId")))).append(',')
                     .append(csv(safe(summary.getString("batchId"))))
-                    .append(",Teaching effectiveness average,").append(summary.get("q1Average") == null ? "" : summary.get("q1Average"))
-                    .append(',').append(summary.get("responseCount") == null ? 0 : summary.get("responseCount")).append('\n');
+                    .append(",Teaching effectiveness average,")
+                    .append(summary.get("q1Average") == null ? "" : summary.get("q1Average"))
+                    .append(',').append(summary.get("responseCount") == null ? 0 : summary.get("responseCount"))
+                    .append('\n');
         }
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/csv");
-        send.putExtra(Intent.EXTRA_SUBJECT, "NextBell Faculty teaching summary");
+        send.putExtra(Intent.EXTRA_SUBJECT, "NextBell Faculty summary");
         send.putExtra(Intent.EXTRA_TEXT, csv.toString());
-        startActivity(Intent.createChooser(send, "Share teaching report"));
+        startActivity(Intent.createChooser(send, "Share report"));
     }
 
     private void renderTasks() {
-        section(content, "PERSONAL TEACHER TASKS", "Stored on this device");
-        TextView add = action("＋  Add reminder", true);
-        content.addView(add);
-        add.setOnClickListener(v -> addTaskDialog());
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String[] tasks = prefs.getString("teacher_tasks", "").split("\\n");
-        for (String task : tasks) {
-            if (task.trim().isEmpty()) continue;
-            LinearLayout row = card();
-            row.addView(text(task, 13, INK, false));
-            addTop(content, row, 8);
+        String raw = preferences.getString(KEY_TASKS, "");
+        List<String> list = new ArrayList<>();
+        for (String t : raw.split("\\n")) {
+            if (!t.trim().isEmpty()) list.add(t.trim());
         }
-        addTop(content, text("Examples: prepare tomorrow's practical, review submissions, upload notes or follow up with a student.", 10, MUTED, false), 12);
+        if (list.isEmpty()) {
+            emptyState(content, "No tasks", "Tap + above to add a reminder.");
+            return;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            final int index = i;
+            LinearLayout rowCard = card();
+            rowCard.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 14));
+            LinearLayout r = row(Gravity.CENTER_VERTICAL);
+            r.addView(text(list.get(i), 14, theme.ink, false), new LinearLayout.LayoutParams(0, -2, 1f));
+            ImageView done = iconButton(R.drawable.ic_check, theme.accent, "Complete task");
+            done.setOnClickListener(v -> {
+                haptic(v);
+                list.remove(index);
+                preferences.edit().putString(KEY_TASKS, TextUtils.join("\n", list)).apply();
+                renderCurrentPage();
+            });
+            r.addView(done, params(dp(48), dp(48)));
+            rowCard.addView(r);
+            addTop(content, rowCard, 8);
+        }
     }
 
     private void addTaskDialog() {
-        EditText input = edit("Task or reminder");
-        new AlertDialog.Builder(this).setTitle("Add teacher reminder").setView(input)
-                .setNegativeButton("Cancel", null).setPositiveButton("Add", (d, w) -> {
+        EditText input = input("Reminder", InputType.TYPE_CLASS_TEXT);
+        LinearLayout form = dialogForm();
+        form.addView(input);
+        new AlertDialog.Builder(this).setTitle("New reminder")
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add", (d, w) -> {
                     String value = input.getText().toString().trim();
                     if (value.isEmpty()) return;
-                    SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-                    String old = prefs.getString("teacher_tasks", "");
-                    prefs.edit().putString("teacher_tasks", old.isEmpty() ? value : old + "\n" + value).apply();
+                    String old = preferences.getString(KEY_TASKS, "");
+                    preferences.edit().putString(KEY_TASKS, old.isEmpty() ? value : old + "\n" + value).apply();
                     renderCurrentPage();
                 }).show();
     }
 
+    private void showPrivateNote(DocumentSnapshot student, String studentName) {
+        EditText note = multiInput("Private note", 3);
+        LinearLayout form = dialogForm();
+        form.addView(note);
+        new AlertDialog.Builder(this).setTitle("Note · " + studentName)
+                .setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    String value = note.getText().toString().trim();
+                    if (value.isEmpty()) return;
+                    repository.savePrivateStudentNote(student.getId(), studentName, selectedSession.getId(), value)
+                            .addOnSuccessListener(u -> toast("Note saved."))
+                            .addOnFailureListener(e -> toast(safeMessage(e)));
+                }).show();
+    }
+
+    // -------------------------------------------------------------------------
+    // Reusable Components
+    // -------------------------------------------------------------------------
+
     private void addSessionCard(LinearLayout parent, DocumentSnapshot session) {
-        LinearLayout row = card();
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout card = card();
+        card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        LinearLayout top = row(Gravity.CENTER_VERTICAL);
         String start = formatTime(safe(session.getString("startsAt")));
         String end = formatTime(safe(session.getString("endsAt")));
-        TextView time = text(start + (end.isEmpty() ? "" : " – " + end), 11, GREEN, true);
-        top.addView(time, new LinearLayout.LayoutParams(0, -2, 1f));
-        String date = safe(session.getString("sessionDate"));
-        TextView dateLabel = text(date.isEmpty() ? "DATE NOT SET" : date, 9, MUTED, true);
-        top.addView(dateLabel);
-        row.addView(top);
-        addTop(row, text(firstNonBlank(session.getString("subject"), "Class session"), 16, INK, true), 8);
-        String meta = safe(session.getString("subjectCode"));
-        if (!safe(session.getString("divisionId")).isEmpty()) meta += "  ·  Div " + session.getString("divisionId");
-        if (!safe(session.getString("batchId")).isEmpty()) meta += "  ·  " + session.getString("batchId");
-        if (!safe(session.getString("room")).isEmpty()) meta += "  ·  " + session.getString("room");
-        addTop(row, text(meta, 10, MUTED, false), 5);
+        top.addView(text(start + (end.isEmpty() ? "" : " – " + end), 12, theme.accent, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
         String kind = safe(session.getString("kind"));
         if (!kind.isEmpty()) {
-            TextView type = text(kind.toUpperCase(Locale.ENGLISH), 8, COPPER, true);
-            type.setLetterSpacing(0.06f);
-            addTop(row, type, 8);
+            top.addView(badge(kind.toUpperCase(Locale.ENGLISH), theme.amber, theme.amberBg));
         }
-        TextView open = action("Open class workspace  →", false);
-        addTop(row, open, 11);
-        open.setOnClickListener(v -> {
+        card.addView(top);
+
+        addTop(card, text(firstNonBlank(session.getString("subject"), "Class"), 16, theme.ink, true), 6);
+
+        LinearLayout bottom = row(Gravity.CENTER_VERTICAL);
+        bottom.addView(text(sessionMeta(session), 11, theme.muted, false),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        ImageView chevron = new ImageView(this);
+        chevron.setImageDrawable(tintedDrawable(R.drawable.ic_chevron_right, theme.muted));
+        bottom.addView(chevron, params(dp(16), dp(16)));
+        addTop(card, bottom, 6);
+
+        card.setOnClickListener(v -> {
+            haptic(v);
             selectedSession = session;
             subPage = "session";
             renderWorkspace();
         });
-        addTop(parent, row, 10);
+        addTop(parent, card, 8);
     }
 
-    private void addInsightCard(LinearLayout parent, DocumentSnapshot summary) {
-        LinearLayout card = card();
-        String subject = firstNonBlank(summary.getString("subject"), "Lecture");
-        card.addView(text(subject, 14, INK, true));
-        addTop(card, text(safe(summary.getString("sessionDate")) + "  ·  "
-                + safe(summary.getString("divisionId"))
-                + (safe(summary.getString("batchId")).isEmpty() ? "" : " / " + summary.getString("batchId")),
-                9, MUTED, false), 4);
-        int count = summary.getLong("responseCount") == null ? 0
-                : summary.getLong("responseCount").intValue();
-        double overall = decimal(summary.get("q1Average"));
-        double clarity = decimal(summary.get("q2Average"));
-        double understanding = decimal(summary.get("q3Average"));
-        double pace = decimal(summary.get("q4Average"));
-        double participation = decimal(summary.get("q5Average"));
-        addTop(card, text("OVERALL TEACHING  " + score(overall) + " / 5", 11, GREEN, true), 10);
-        addTop(card, text("Clarity " + score(clarity) + "   ·   Understanding " + score(understanding)
-                + "   ·   Participation " + score(participation), 10, MUTED, false), 6);
-        int fit = TeacherAnalytics.paceFitIndex(pace);
-        addTop(card, text("Pace fit  " + (fit < 0 ? "—" : fit + "%")
-                + "   ·   Responses " + count, 10, COPPER, true), 6);
-        addTop(parent, card, 10);
-    }
-
-    private void addRatingDistribution(LinearLayout parent, DocumentSnapshot summary) {
-        LinearLayout card = card();
-        card.addView(text("RATING DISTRIBUTION", 10, GREEN, true));
-        String[] questions = {"Teaching effectiveness", "Concept clarity", "Understanding",
-                "Lecture pace (3 = just right)", "Interaction & participation"};
-        String[] keys = {"q1Distribution", "q2Distribution", "q3Distribution",
-                "q4Distribution", "q5Distribution"};
-        for (int i = 0; i < keys.length; i++) {
-            Object raw = summary.get(keys[i]);
-            List<Integer> values = intList(raw);
-            addTop(card, text(questions[i], 9, MUTED, true), 9);
-            card.addView(new DistributionChart(this, values));
-            addTop(card, text(distributionCaption(values), 8, MUTED, false), 2);
+    private void addFilterChips(LinearLayout parent, List<String> options,
+                                String selected, java.util.function.Consumer<String> onSelect) {
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = row(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < options.size(); i++) {
+            final String opt = options.get(i);
+            boolean active = opt.equals(selected);
+            TextView chip = text(opt, 11, active ? theme.onAccent : theme.muted, true);
+            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            chip.setMinimumHeight(dp(40));
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(active
+                    ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 99)
+                    : theme.interactiveRounded(this, theme.surface, theme.border, 99));
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setOnClickListener(v -> { haptic(v); onSelect.accept(opt); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40));
+            if (i > 0) lp.leftMargin = dp(8);
+            strip.addView(chip, lp);
         }
-        addTop(parent, card, 10);
+        scroll.addView(strip);
+        addTop(parent, scroll, 10);
     }
 
-    private LinearLayout metricCard(String value, String label, int accent) {
+    private LinearLayout kpiCard(String value, String label, int accentColor) {
         LinearLayout card = card();
-        card.setPadding(dp(11), dp(12), dp(11), dp(11));
-        card.addView(text(value, 22, accent, true));
-        addTop(card, text(label, 8, MUTED, true), 5);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TextView val = text(value, 22, accentColor, true);
+        val.setLetterSpacing(-0.02f);
+        card.addView(val);
+        TextView lbl = text(label, 9, theme.muted, true);
+        lbl.setLetterSpacing(0.08f);
+        addTop(card, lbl, 4);
         return card;
     }
 
-    private void moduleCard(String title, String description, Runnable action) {
-        LinearLayout card = card();
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(text(title, 14, INK, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        row.addView(text("↗", 16, GREEN, true));
-        card.addView(row);
-        addTop(card, text(description, 10, MUTED, false), 5);
-        card.setOnClickListener(v -> action.run());
-        addTop(content, card, 9);
+    private LinearLayout.LayoutParams kpiParams(boolean gapLeft) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        if (gapLeft) lp.leftMargin = dp(8);
+        return lp;
     }
 
-    private void section(LinearLayout parent, String title, String trailing) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView left = text(title, 10, GREEN, true);
-        left.setLetterSpacing(0.08f);
-        row.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (trailing != null && !trailing.isEmpty()) row.addView(text(trailing, 9, MUTED, false));
-        addTop(parent, row, 22);
-        addTop(parent, new View(this) {{
-            setBackgroundColor(BORDER);
-        }}, 7);
+    private TextView badge(String label, int textColor, int bgColor) {
+        TextView tv = text(label, 10, textColor, true);
+        tv.setLetterSpacing(0.04f);
+        tv.setPadding(dp(8), dp(4), dp(8), dp(4));
+        tv.setBackground(theme.rounded(this, bgColor, Color.TRANSPARENT, 99));
+        return tv;
     }
 
-    private void empty(LinearLayout parent, String title, String message) {
-        LinearLayout card = card();
-        card.setBackground(shape(SURFACE_2, Color.TRANSPARENT, 18));
-        card.addView(text(title, 14, INK, true));
-        addTop(card, text(message, 11, MUTED, false), 6);
-        addTop(parent, card, 10);
+    private void sectionHeader(LinearLayout parent, String title, String trailing) {
+        LinearLayout r = row(Gravity.CENTER_VERTICAL);
+        TextView left = text(title, 10, theme.muted, true);
+        left.setLetterSpacing(0.10f);
+        r.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (trailing != null && !trailing.isEmpty()) {
+            r.addView(text(trailing, 10, theme.muted, false));
+        }
+        addTop(parent, r, 18);
+    }
+
+    private void emptyState(LinearLayout parent, String title, String subtitle) {
+        LinearLayout card = column();
+        card.setPadding(dp(18), dp(20), dp(18), dp(20));
+        card.setBackground(theme.rounded(this, theme.surfaceAlt, Color.TRANSPARENT, 16));
+        card.addView(text(title, 14, theme.ink, true));
+        addTop(card, text(subtitle, 12, theme.muted, false), 4);
+        addTop(parent, card, 8);
     }
 
     private LinearLayout card() {
         LinearLayout card = column();
         card.setPadding(dp(15), dp(14), dp(15), dp(14));
-        card.setBackground(shape(SURFACE, BORDER, 18));
+        card.setBackground(theme.rounded(this, theme.surface, theme.border, 16));
         return card;
     }
 
@@ -1266,83 +1682,124 @@ public class TeacherActivity extends Activity {
         return layout;
     }
 
+    private LinearLayout row(int gravity) {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        layout.setGravity(gravity);
+        return layout;
+    }
+
     private LinearLayout dialogForm() {
         LinearLayout form = column();
-        form.setPadding(dp(8), dp(6), dp(8), 0);
+        form.setPadding(dp(16), dp(10), dp(16), dp(4));
         return form;
     }
 
-    private TextView label(String value) {
-        TextView label = text(value, 9, MUTED, true);
-        label.setLetterSpacing(0.08f);
-        return label;
+    private TextView microLabel(String value) {
+        TextView l = text(value, 10, theme.muted, true);
+        l.setLetterSpacing(0.08f);
+        return l;
     }
 
-    private EditText edit(String hint) {
-        return edit(hint, false);
-    }
-
-    private EditText edit(String hint, boolean numeric) {
+    private EditText input(String hint, int inputType) {
         EditText edit = new EditText(this);
         edit.setSingleLine(true);
+        edit.setInputType(inputType);
         edit.setTextSize(14);
-        edit.setTextColor(INK);
-        edit.setHintTextColor(MUTED);
+        edit.setTextColor(theme.ink);
+        edit.setHintTextColor(theme.muted);
         edit.setHint(hint);
-        edit.setPadding(dp(13), dp(10), dp(13), dp(10));
-        edit.setBackground(shape(SURFACE, BORDER, 12));
+        edit.setMinimumHeight(dp(48));
+        edit.setPadding(dp(14), dp(10), dp(14), dp(10));
+        edit.setBackground(theme.rounded(this, theme.surfaceAlt, theme.border, 12));
+        return edit;
+    }
+
+    private EditText multiInput(String hint, int minLines) {
+        EditText edit = input(hint, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        edit.setSingleLine(false);
+        edit.setMinLines(minLines);
+        edit.setGravity(Gravity.TOP | Gravity.START);
         return edit;
     }
 
     private Spinner spinner(String[] values) {
         Spinner spinner = new Spinner(this);
-        spinner.setAdapter(new ArrayAdapter<String>(this,
-                android.R.layout.simple_spinner_dropdown_item, values));
+        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, values));
+        spinner.setMinimumHeight(dp(48));
         spinner.setPadding(dp(10), 0, dp(10), 0);
-        spinner.setBackground(shape(SURFACE, BORDER, 12));
+        spinner.setBackground(theme.rounded(this, theme.surfaceAlt, theme.border, 12));
         return spinner;
     }
 
     private Spinner sessionSpinner() {
         String[] values = new String[sessions.size()];
-        for (int i = 0; i < sessions.size(); i++) values[i] = sessionMeta(sessions.get(i));
+        for (int i = 0; i < sessions.size(); i++) {
+            DocumentSnapshot s = sessions.get(i);
+            values[i] = firstNonBlank(s.getString("subject"), "Class") + " · " + sessionMeta(s);
+        }
         return spinner(values);
     }
 
-    private TextView action(String value, boolean primary) {
-        TextView button = text(value, 11, primary ? Color.WHITE : GREEN, true);
-        button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(12), dp(10), dp(12), dp(10));
-        button.setBackground(shape(primary ? GREEN : GREEN_BG, Color.TRANSPARENT, 12));
-        button.setClickable(true);
-        button.setFocusable(true);
-        return button;
+    private TextView button(String value, boolean primary) {
+        TextView btn = text(value, 13, primary ? theme.onAccent : theme.accent, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setMinimumHeight(dp(48));
+        btn.setPadding(dp(16), dp(12), dp(16), dp(12));
+        btn.setBackground(theme.interactiveRounded(this,
+                primary ? theme.accent : theme.accentBg, Color.TRANSPARENT, 12));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        return btn;
     }
 
-    private GradientDrawable shape(int fill, int stroke, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(fill);
-        drawable.setCornerRadius(dp(radius));
-        if (stroke != Color.TRANSPARENT) drawable.setStroke(dp(1), stroke);
-        return drawable;
+    private TextView pillButton(String value, boolean primary) {
+        TextView btn = text(value, 11, primary ? theme.onAccent : theme.accent, true);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        btn.setBackground(theme.interactiveRounded(this,
+                primary ? theme.accent : theme.accentBg, Color.TRANSPARENT, 99));
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        return btn;
     }
 
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView text = new TextView(this);
-        text.setText(value == null ? "" : value);
-        text.setTextSize(size);
-        text.setTextColor(color);
-        if (bold) text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        text.setIncludeFontPadding(false);
-        return text;
+    private ImageView iconButton(int drawableRes, int tint, String contentDesc) {
+        ImageView view = new ImageView(this);
+        view.setScaleType(ImageView.ScaleType.CENTER);
+        view.setImageDrawable(tintedDrawable(drawableRes, tint));
+        view.setContentDescription(contentDesc);
+        view.setBackground(theme.interactiveRounded(this, Color.TRANSPARENT, Color.TRANSPARENT, 99));
+        view.setClickable(true);
+        view.setFocusable(true);
+        return view;
     }
 
-    private LinearLayout.LayoutParams fieldParams() {
-        return params(-1, dp(50));
+    private Drawable tintedDrawable(int resId, int color) {
+        Drawable d = getDrawable(resId);
+        if (d != null) {
+            d = d.mutate();
+            d.setTint(color);
+        }
+        return d;
     }
 
-    private LinearLayout.LayoutParams params(int width, int height) {
-        return new LinearLayout.LayoutParams(width, height);
+    private TextView text(String value, int sp, int color, boolean bold) {
+        TextView tv = new TextView(this);
+        tv.setText(value == null ? "" : value);
+        tv.setTextSize(sp);
+        tv.setTextColor(color);
+        if (bold) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setIncludeFontPadding(false);
+        return tv;
+    }
+
+    private void haptic(View v) {
+        if (v != null) v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+
+    private LinearLayout.LayoutParams params(int w, int h) {
+        return new LinearLayout.LayoutParams(w, h);
     }
 
     private void addTop(ViewGroup parent, View child, int marginDp) {
@@ -1352,7 +1809,18 @@ public class TeacherActivity extends Activity {
     }
 
     private int dp(int value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+        return FacultyTheme.dp(this, value);
+    }
+
+    // -------------------------------------------------------------------------
+    // Data Helpers
+    // -------------------------------------------------------------------------
+
+    private String greetingPrefix() {
+        int hour = LocalTime.now().getHour();
+        if (hour < 12) return "Good morning";
+        if (hour < 17) return "Good afternoon";
+        return "Good evening";
     }
 
     private List<DocumentSnapshot> sessionsForDate(String date) {
@@ -1366,16 +1834,25 @@ public class TeacherActivity extends Activity {
     private List<DocumentSnapshot> latestSummaries(int count) {
         List<DocumentSnapshot> result = new ArrayList<>(feedbackSummaries);
         result.sort((a, b) -> safe(b.getString("sessionDate")).compareTo(safe(a.getString("sessionDate"))));
-        if (result.size() > count) return result.subList(0, count);
-        return result;
+        return result.size() > count ? result.subList(0, count) : result;
     }
 
     private double averageFeedback() {
         double total = 0d;
         int n = 0;
-        for (DocumentSnapshot summary : feedbackSummaries) {
-            double value = decimal(summary.get("q1Average"));
-            if (!Double.isNaN(value)) { total += value; n++; }
+        for (DocumentSnapshot s : feedbackSummaries) {
+            double v = decimal(s.get("q1Average"));
+            if (!Double.isNaN(v)) { total += v; n++; }
+        }
+        return n == 0 ? Double.NaN : total / n;
+    }
+
+    private double averagePaceFit() {
+        double total = 0d;
+        int n = 0;
+        for (DocumentSnapshot s : feedbackSummaries) {
+            int fit = TeacherAnalytics.paceFitIndex(decimal(s.get("q4Average")));
+            if (fit >= 0) { total += fit; n++; }
         }
         return n == 0 ? Double.NaN : total / n;
     }
@@ -1383,17 +1860,18 @@ public class TeacherActivity extends Activity {
     private String sessionMeta(DocumentSnapshot session) {
         StringBuilder b = new StringBuilder();
         String date = safe(session.getString("sessionDate"));
-        if (!date.isEmpty()) b.append(date).append("  ·  ");
-        b.append(formatTime(safe(session.getString("startsAt"))));
-        if (!safe(session.getString("endsAt")).isEmpty()) b.append(" – ").append(formatTime(session.getString("endsAt")));
-        if (!safe(session.getString("divisionId")).isEmpty()) b.append("  ·  ").append(session.getString("divisionId"));
-        if (!safe(session.getString("batchId")).isEmpty()) b.append(" / ").append(session.getString("batchId"));
-        if (!safe(session.getString("room")).isEmpty()) b.append("  ·  ").append(session.getString("room"));
+        if (!date.isEmpty()) b.append(date);
+        String div = safe(session.getString("divisionId"));
+        if (!div.isEmpty()) b.append(b.length() > 0 ? " · Div " : "Div ").append(div);
+        String batch = safe(session.getString("batchId"));
+        if (!batch.isEmpty()) b.append(" / ").append(batch);
+        String room = safe(session.getString("room"));
+        if (!room.isEmpty()) b.append(b.length() > 0 ? " · " : "").append(room);
         return b.toString();
     }
 
     private String formatTime(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return "TIME TBD";
+        if (raw == null || raw.trim().isEmpty()) return "TBD";
         try {
             if (raw.length() == 5) return LocalTime.parse(raw).format(timeFormat);
             return raw;
@@ -1422,8 +1900,7 @@ public class TeacherActivity extends Activity {
     }
 
     private double decimal(Object value) {
-        if (value instanceof Number) return ((Number) value).doubleValue();
-        return Double.NaN;
+        return value instanceof Number ? ((Number) value).doubleValue() : Double.NaN;
     }
 
     private String score(double value) {
@@ -1441,142 +1918,17 @@ public class TeacherActivity extends Activity {
         return result;
     }
 
-    private String distributionCaption(List<Integer> values) {
-        return "1: " + values.get(0) + "    2: " + values.get(1)
-                + "    3: " + values.get(2) + "    4: " + values.get(3)
-                + "    5: " + values.get(4);
-    }
-
     private String csv(String value) {
         return "\"" + (value == null ? "" : value.replace("\"", "\"\"")) + "\"";
     }
 
     private String safeMessage(Exception error) {
         if (error == null || error.getLocalizedMessage() == null) return "Please try again.";
-        String message = error.getLocalizedMessage();
-        return message.length() > 130 ? message.substring(0, 130) : message;
+        String msg = error.getLocalizedMessage();
+        return msg.length() > 130 ? msg.substring(0, 130) : msg;
     }
 
     private void toast(String value) {
-        Toast.makeText(this, value, Toast.LENGTH_LONG).show();
-    }
-
-    private void onTaskFailure(Task<?> task, String fallback) {
-        if (task != null && task.getException() != null) toast(safeMessage(task.getException()));
-        else toast(fallback);
-    }
-
-    private final class FeedbackTrendChart extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final List<Double> values = new ArrayList<>();
-
-        FeedbackTrendChart(Activity context, List<DocumentSnapshot> summariesNewestFirst) {
-            super(context);
-            List<DocumentSnapshot> chronological = new ArrayList<>(summariesNewestFirst);
-            Collections.reverse(chronological);
-            for (DocumentSnapshot summary : chronological) {
-                values.add(decimal(summary.get("q1Average")));
-            }
-            setLayoutParams(new LinearLayout.LayoutParams(-1, dp(164)));
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            if (values.isEmpty()) return;
-            float left = dp(28);
-            float right = getWidth() - dp(14);
-            float top = dp(12);
-            float bottom = dp(126);
-            float width = Math.max(1f, right - left);
-            float height = bottom - top;
-
-            paint.setStrokeWidth(dp(1));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(BORDER);
-            for (int value : new int[]{1, 3, 5}) {
-                float y = bottom - ((value - 1) / 4f) * height;
-                canvas.drawLine(left, y, right, y, paint);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(MUTED);
-                paint.setTextSize(dp(8));
-                canvas.drawText(String.valueOf(value), dp(8), y + dp(3), paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(BORDER);
-            }
-
-            int valid = 0;
-            for (Double value : values) if (value != null && !Double.isNaN(value)) valid++;
-            if (valid == 0) return;
-            float step = valid <= 1 ? 0 : width / (valid - 1f);
-            float previousX = 0f, previousY = 0f;
-            int point = 0;
-            for (Double value : values) {
-                if (value == null || Double.isNaN(value) || Double.isInfinite(value)) continue;
-                float x = left + point * step;
-                float y = bottom - ((float) Math.max(1d, Math.min(5d, value)) - 1f) / 4f * height;
-                if (point > 0) {
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(2));
-                    paint.setStrokeCap(Paint.Cap.ROUND);
-                    paint.setColor(GREEN);
-                    canvas.drawLine(previousX, previousY, x, y, paint);
-                }
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(COPPER);
-                canvas.drawCircle(x, y, dp(4), paint);
-                paint.setColor(SURFACE);
-                canvas.drawCircle(x, y, dp(2), paint);
-                previousX = x;
-                previousY = y;
-                point++;
-            }
-
-            paint.setColor(MUTED);
-            paint.setTextSize(dp(8));
-            paint.setStyle(Paint.Style.FILL);
-            String startLabel = values.size() == 1 ? "ONE LECTURE" : "OLDER";
-            String endLabel = values.size() == 1 ? "" : "LATEST";
-            canvas.drawText(startLabel, left, dp(151), paint);
-            if (!endLabel.isEmpty()) {
-                canvas.drawText(endLabel, right - paint.measureText(endLabel), dp(151), paint);
-            }
-        }
-    }
-
-    private final class DistributionChart extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final List<Integer> values;
-
-        DistributionChart(Activity context, List<Integer> values) {
-            super(context);
-            this.values = values;
-            setLayoutParams(new LinearLayout.LayoutParams(-1, dp(58)));
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float width = getWidth();
-            float gap = dp(8);
-            float barWidth = (width - 4 * gap) / 5f;
-            int max = 1;
-            for (Integer v : values) max = Math.max(max, v == null ? 0 : v);
-            for (int i = 0; i < 5; i++) {
-                float left = i * (barWidth + gap);
-                float barHeight = dp(34) * (values.get(i) / (float) max);
-                paint.setColor(SURFACE_2);
-                canvas.drawRoundRect(left, dp(2), left + barWidth, dp(36),
-                        dp(5), dp(5), paint);
-                paint.setColor(GREEN);
-                if (barHeight > 0) canvas.drawRoundRect(left,
-                        dp(36) - barHeight, left + barWidth, dp(36),
-                        dp(5), dp(5), paint);
-                paint.setColor(MUTED);
-                paint.setTextSize(dp(9));
-                paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                String label = String.valueOf(i + 1);
-                canvas.drawText(label, left + barWidth / 2f - paint.measureText(label) / 2f, dp(52), paint);
-            }
-        }
+        Toast.makeText(this, value, Toast.LENGTH_SHORT).show();
     }
 }
