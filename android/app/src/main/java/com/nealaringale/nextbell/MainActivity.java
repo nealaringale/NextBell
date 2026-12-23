@@ -1894,7 +1894,7 @@ public class MainActivity extends ComponentActivity {
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(7));
         progressParams.topMargin = dp(13);
         summary.addView(progressFrame, progressParams);
-        TextView metricFootnote = text("Based on sessions you have recorded. Unrecorded lectures are not counted.",
+        TextView metricFootnote = text("Self-reported only. Unrecorded lectures remain pending and are not automatically counted as absent.",
                 8, MUTED);
         metricFootnote.setPadding(0, dp(8), 0, 0);
         summary.addView(metricFootnote);
@@ -2019,18 +2019,31 @@ public class MainActivity extends ComponentActivity {
                 boolean attendanceWindowOpen = !java.time.LocalDateTime.now(zone).isBefore(attendanceOpens);
                 if (status.isEmpty()) {
                     if (attendanceWindowOpen) {
+                        boolean lectureEnded = !java.time.LocalDateTime.now(zone).isBefore(
+                                java.time.LocalDateTime.of(selectedDate, LocalTime.parse(item.end)));
                         LinearLayout attendanceChoices = new LinearLayout(this);
                         attendanceChoices.setGravity(Gravity.CENTER_VERTICAL);
                         TextView present = actionButton("MARK PRESENT", true);
-                        TextView absent = actionButton("MARK ABSENT", false);
-                        attendanceChoices.addView(present, new LinearLayout.LayoutParams(0, dp(40), 1f));
-                        LinearLayout.LayoutParams absentParams =
-                                new LinearLayout.LayoutParams(0, dp(40), 1f);
-                        absentParams.setMargins(dp(7), 0, 0, 0);
-                        attendanceChoices.addView(absent, absentParams);
-                        present.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.PRESENT));
-                        absent.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.ABSENT));
+                        attendanceChoices.addView(present,
+                                new LinearLayout.LayoutParams(0, dp(40), lectureEnded ? 1f : 1f));
+                        present.setOnClickListener(v ->
+                                markCampusAttendance(session, CampusAttendanceStore.PRESENT));
+                        if (lectureEnded) {
+                            TextView absent = actionButton("I WAS ABSENT", false);
+                            LinearLayout.LayoutParams absentParams =
+                                    new LinearLayout.LayoutParams(0, dp(40), 1f);
+                            absentParams.setMargins(dp(7), 0, 0, 0);
+                            attendanceChoices.addView(absent, absentParams);
+                            absent.setOnClickListener(v ->
+                                    markCampusAttendance(session, CampusAttendanceStore.ABSENT));
+                        }
                         card.addView(attendanceChoices);
+                        if (!lectureEnded) {
+                            TextView promptHint = text("Attendance is open. Confirm present before the lecture ends.",
+                                    8, MUTED);
+                            promptHint.setPadding(0, dp(5), 0, 0);
+                            card.addView(promptHint);
+                        }
                     } else {
                         TextView waiting = text("Attendance opens 10 minutes before this lecture ends.",
                                 8, MUTED);
