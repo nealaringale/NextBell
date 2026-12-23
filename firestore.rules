@@ -104,7 +104,9 @@ service cloud.firestore {
           && request.resource.data.sessionId is string
           && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
           && request.resource.data.status in ['PRESENT', 'ABSENT']
-          && request.resource.data.divisionId is string
+          && request.resource.data.divisionId == member(institutionId).divisionId
+          && request.resource.data.batchId == member(institutionId).batchId
+          && request.resource.data.rollNumber == member(institutionId).rollNumber
           && request.resource.data.subject is string
           && request.resource.data.sessionDate is string
           && request.resource.data.startsAt is string
@@ -121,6 +123,9 @@ service cloud.firestore {
           && request.resource.data.institutionId == institutionId
           && request.resource.data.sessionId is string
           && responseId == request.resource.data.sessionId + '_' + request.auth.uid
+          && request.resource.data.divisionId == member(institutionId).divisionId
+          && request.resource.data.batchId == member(institutionId).batchId
+          && request.resource.data.rollNumber == member(institutionId).rollNumber
           && request.resource.data.ratings is list
           && request.resource.data.ratings.size() == 5
           && request.resource.data.ratings[0] is int

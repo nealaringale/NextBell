@@ -34,7 +34,7 @@ Attendance and feedback document IDs append the authenticated student's UID.
 ## Firestore contract
 
 - `institutions/{institutionId}/members/{uid}`: provisioned by the college; immutable to client apps.
-  Expected fields include `role` (`student`, `teacher`, `hod`, `management`) and `departmentId`.
+  Expected fields include `role` (`student`, `teacher`, `hod`, `management`), `departmentId`, and the official `rollNumber`, `divisionId` and `batchId`. Student writes are checked against these membership fields.
 - `institutions/{institutionId}/enrollmentRequests/{uid}`: student-submitted request awaiting approval.
 - `institutions/{institutionId}/attendance/{sessionId_uid}`: student attendance and lecture metadata.
 - `institutions/{institutionId}/feedbackResponses/{sessionId_uid}`: identity-protected raw feedback.
