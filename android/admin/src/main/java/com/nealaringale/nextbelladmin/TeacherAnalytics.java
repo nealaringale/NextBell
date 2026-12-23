@@ -34,9 +34,30 @@ public final class TeacherAnalytics {
 
     /**
      * Q4 uses 3 = just right, 1 = much too slow, 5 = much too fast.
-     * This index measures closeness to 3; the raw distribution must always
-     * be displayed beside it to avoid hiding polarized responses.
+     * Score each response before averaging so polarized 1s and 5s do not
+     * appear to be a perfect fit just because their mean is 3.
      */
+    public static int paceFitIndex(List<Integer> ratings) {
+        return paceFitIndex(distribution(ratings));
+    }
+
+    public static int paceFitIndex(int[] countsByRating) {
+        if (countsByRating == null || countsByRating.length != 5) return -1;
+        long total = 0L;
+        long distance = 0L;
+        for (int i = 0; i < countsByRating.length; i++) {
+            int count = countsByRating[i];
+            if (count < 0) return -1;
+            total += count;
+            distance += (long) count * Math.abs((i + 1) - 3);
+        }
+        if (total == 0L) return -1;
+        double averageDistance = distance / (double) total;
+        return Math.max(0, Math.min(100,
+                (int) Math.round(100d - averageDistance * 50d)));
+    }
+
+    /** Legacy approximation for callers that only have the average. */
     public static int paceFitIndex(double averagePaceRating) {
         if (Double.isNaN(averagePaceRating) || Double.isInfinite(averagePaceRating)) return -1;
         double distance = Math.min(2d, Math.abs(averagePaceRating - 3d));
