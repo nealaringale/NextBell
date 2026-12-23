@@ -253,6 +253,18 @@ service cloud.firestore {
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
           && exists(rosterPath(institutionId, request.resource.data.sessionId,
                                request.resource.data.studentUid))
+          && request.resource.data.studentName
+              == get(rosterPath(institutionId, request.resource.data.sessionId,
+                                request.resource.data.studentUid)).data.studentName
+          && request.resource.data.rollNumber
+              == get(rosterPath(institutionId, request.resource.data.sessionId,
+                                request.resource.data.studentUid)).data.rollNumber
+          && request.resource.data.divisionId
+              == get(rosterPath(institutionId, request.resource.data.sessionId,
+                                request.resource.data.studentUid)).data.divisionId
+          && request.resource.data.batchId
+              == get(rosterPath(institutionId, request.resource.data.sessionId,
+                                request.resource.data.studentUid)).data.batchId
           && recordId == request.resource.data.sessionId + '_' + request.resource.data.studentUid
           && request.resource.data.status in ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']
           && request.resource.data.note is string
@@ -277,6 +289,10 @@ service cloud.firestore {
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.divisionId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.divisionId
+          && request.resource.data.batchId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.batchId
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 160
@@ -307,11 +323,17 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.divisionId == member(institutionId).divisionId
             && (get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.batchId == ''
                 || get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.batchId == member(institutionId).batchId)
+            && request.resource.data.keys().hasOnly([
+              'studentUid', 'assignmentId', 'content', 'submittedAtMs'
+            ])
             && request.resource.data.studentUid == request.auth.uid
             && request.resource.data.assignmentId == assignmentId
             && request.resource.data.content is string
             && request.resource.data.content.size() <= 50000
-            && request.resource.data.submittedAtMs is number;
+            && request.resource.data.submittedAtMs is number
+            && request.resource.data.submittedAtMs <= get(
+              /databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)
+            ).data.dueAtMs;
           allow delete: if false;
         }
 
@@ -349,6 +371,10 @@ service cloud.firestore {
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.divisionId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.divisionId
+          && request.resource.data.batchId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.batchId
           && request.resource.data.title is string
           && request.resource.data.title.size() > 0
           && request.resource.data.title.size() <= 160
@@ -362,11 +388,8 @@ service cloud.firestore {
       }
 
       match /lessonPlans/{sessionId} {
-        allow get, list: if isAssignedTeacher(institutionId, sessionId)
-          || (isStudent(institutionId) && isSessionStudent(institutionId, sessionId))
-          || (isHod(institutionId)
-              && resource.data.departmentId == member(institutionId).departmentId)
-          || isManagement(institutionId);
+        // This document includes private teaching notes; only its author can read it.
+        allow get, list: if isAssignedTeacher(institutionId, sessionId);
         allow create, update: if isAssignedTeacher(institutionId, sessionId)
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.sessionId == sessionId
@@ -391,8 +414,18 @@ service cloud.firestore {
           || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
           && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.departmentId == member(institutionId).departmentId
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.divisionId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.divisionId
+          && request.resource.data.batchId
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.batchId
           && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 3000
           && request.resource.data.url is string
           && (request.resource.data.url.matches('https?://.*'));
         allow update, delete: if isTeacher(institutionId)
