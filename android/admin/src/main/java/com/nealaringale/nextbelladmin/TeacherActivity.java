@@ -31,12 +31,12 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 
 import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.QuerySnapshot;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
@@ -57,6 +57,52 @@ public class TeacherActivity extends ComponentActivity {
     private static final String KEY_THEME_MODE = "faculty_theme_mode";
     private static final String KEY_TASKS = "teacher_tasks";
 
+    // Debug-only test account credentials for UI preview before Firebase provisioning.
+    private static final String DEBUG_TEST_EMAIL = "faculty@nextbell.test";
+    private static final String DEBUG_TEST_PASS = "NextBell@2026";
+
+    /** Unified record wrapper for live Firestore DocumentSnapshots and debug test records. */
+    static final class FacultyRecord {
+        final String id;
+        final DocumentSnapshot snapshot;
+        final Map<String, Object> map;
+
+        FacultyRecord(DocumentSnapshot snapshot) {
+            this.id = snapshot.getId();
+            this.snapshot = snapshot;
+            this.map = null;
+        }
+
+        FacultyRecord(String id, Map<String, Object> map) {
+            this.id = id;
+            this.snapshot = null;
+            this.map = map;
+        }
+
+        String getId() { return id; }
+
+        Object get(String key) {
+            return snapshot != null ? snapshot.get(key) : (map == null ? null : map.get(key));
+        }
+
+        String getString(String key) {
+            Object v = get(key);
+            return v == null ? null : String.valueOf(v);
+        }
+
+        Long getLong(String key) {
+            if (snapshot != null) return snapshot.getLong(key);
+            Object v = get(key);
+            return v instanceof Number ? ((Number) v).longValue() : null;
+        }
+
+        Double getDouble(String key) {
+            if (snapshot != null) return snapshot.getDouble(key);
+            Object v = get(key);
+            return v instanceof Number ? ((Number) v).doubleValue() : null;
+        }
+    }
+
     private TeacherCloudRepository repository;
     private SharedPreferences preferences;
     private FacultyTheme theme;
@@ -71,19 +117,25 @@ public class TeacherActivity extends ComponentActivity {
     private String subPage = "";
     private String classFilter = "ALL";
     private String rosterFilter = "ALL";
+    private boolean testPreviewMode = false;
 
-    private DocumentSnapshot selectedSession;
-    private DocumentSnapshot selectedAssignment;
-    private DocumentSnapshot selectedStudent;
+    private FacultyRecord selectedSession;
+    private FacultyRecord selectedAssignment;
+    private FacultyRecord selectedStudent;
 
-    private final List<DocumentSnapshot> sessions = new ArrayList<>();
-    private final List<DocumentSnapshot> feedbackSummaries = new ArrayList<>();
-    private final List<DocumentSnapshot> assignments = new ArrayList<>();
+    private final List<FacultyRecord> sessions = new ArrayList<>();
+    private final List<FacultyRecord> feedbackSummaries = new ArrayList<>();
+    private final List<FacultyRecord> assignments = new ArrayList<>();
+    private final List<FacultyRecord> debugResources = new ArrayList<>();
+    private final Map<String, List<FacultyRecord>> debugSubmissions = new HashMap<>();
+    private final Map<String, Map<String, String>> debugLessonPlans = new HashMap<>();
+    private final Map<String, Map<String, Map<String, Object>>> debugGrades = new HashMap<>();
 
     // Cached session roster state for optimistic one-tap attendance updates.
-    private final List<DocumentSnapshot> currentRoster = new ArrayList<>();
-    private final Map<String, DocumentSnapshot> currentSelfReports = new HashMap<>();
+    private final List<FacultyRecord> currentRoster = new ArrayList<>();
+    private final Map<String, FacultyRecord> currentSelfReports = new HashMap<>();
     private final Map<String, String> currentOfficialStatus = new HashMap<>();
+    private final Map<String, Map<String, String>> debugAttendanceBySession = new HashMap<>();
     private boolean rosterLoaded = false;
 
     private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
@@ -120,7 +172,7 @@ public class TeacherActivity extends ComponentActivity {
         super.onConfigurationChanged(newConfig);
         if ("system".equals(themeMode)) {
             applyTheme();
-            if (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty()) {
+            if (testPreviewMode || (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty())) {
                 renderWorkspace();
             } else {
                 renderLogin("");
@@ -205,8 +257,20 @@ public class TeacherActivity extends ComponentActivity {
         addTop(card, microLabel("PASSWORD"), 14);
         addTop(card, password, 6);
 
+        if (BuildConfig.DEBUG) {
+            email.setText(DEBUG_TEST_EMAIL);
+            password.setText(DEBUG_TEST_PASS);
+        }
+
         TextView signIn = button("Sign in", true);
         addTop(card, signIn, 20);
+
+        if (BuildConfig.DEBUG) {
+            TextView hint = text("Debug test login: " + DEBUG_TEST_EMAIL + " / " + DEBUG_TEST_PASS,
+                    11, theme.muted, false);
+            hint.setGravity(Gravity.CENTER);
+            addTop(card, hint, 10);
+        }
 
         if (errorBanner != null && !errorBanner.trim().isEmpty()) {
             LinearLayout alert = column();
@@ -214,7 +278,7 @@ public class TeacherActivity extends ComponentActivity {
             alert.setBackground(theme.rounded(this, theme.dangerBg, Color.TRANSPARENT, 12));
             alert.addView(text(errorBanner, 12, theme.danger, true));
             addTop(page, alert, 14);
-        } else if (!repository.isConfigured()) {
+        } else if (!BuildConfig.DEBUG && !repository.isConfigured()) {
             LinearLayout alert = column();
             alert.setPadding(dp(14), dp(12), dp(14), dp(12));
             alert.setBackground(theme.rounded(this, theme.amberBg, Color.TRANSPARENT, 12));
@@ -232,6 +296,14 @@ public class TeacherActivity extends ComponentActivity {
             }
             institutionId = college.getSelectedItemPosition() == 1 ? "DYPIT" : "NMIET";
             preferences.edit().putString(KEY_INSTITUTION, institutionId).apply();
+
+            if (BuildConfig.DEBUG
+                    && DEBUG_TEST_EMAIL.equalsIgnoreCase(emailValue)
+                    && DEBUG_TEST_PASS.equals(passwordValue)) {
+                enterDebugTestMode();
+                return;
+            }
+
             if (!repository.isConfigured()) {
                 toast("Firebase is not configured for this app.");
                 return;
@@ -254,6 +326,7 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void verifyAndOpen() {
+        testPreviewMode = false;
         repository.verifyTeacherMembership(institutionId, (allowed, message) -> runOnUiThread(() -> {
             if (!allowed) {
                 renderLogin(message);
@@ -266,6 +339,110 @@ public class TeacherActivity extends ComponentActivity {
         }));
     }
 
+    private void enterDebugTestMode() {
+        if (!BuildConfig.DEBUG) return;
+        testPreviewMode = true;
+        seedDebugSampleData();
+        activeTab = "Today";
+        subPage = "";
+        renderWorkspace();
+    }
+
+    private void seedDebugSampleData() {
+        sessions.clear();
+        feedbackSummaries.clear();
+        assignments.clear();
+        debugResources.clear();
+        debugSubmissions.clear();
+        debugLessonPlans.clear();
+        debugGrades.clear();
+        debugAttendanceBySession.clear();
+
+        String today = LocalDate.now().toString();
+        String yesterday = LocalDate.now().minusDays(1).toString();
+        String twoDaysAgo = LocalDate.now().minusDays(2).toString();
+
+        sessions.add(makeSession("demo-1", today, "09:00", "10:00", "Data Structures & Algorithms", "CS201", "B", "", "Room 204", "CLASS"));
+        sessions.add(makeSession("demo-2", today, "11:15", "13:15", "DSA Practical Lab", "CS201L", "B", "B2", "Lab 109", "PRACTICAL"));
+        sessions.add(makeSession("demo-3", yesterday, "10:00", "11:00", "Discrete Mathematics", "MA201", "A", "", "Room 301", "CLASS"));
+        sessions.add(makeSession("demo-4", twoDaysAgo, "09:00", "10:00", "Data Structures & Algorithms", "CS201", "B", "", "Room 204", "CLASS"));
+
+        feedbackSummaries.add(makeFeedback("demo-3", yesterday, "Discrete Mathematics", "A", "", 18, 4.4, 4.5, 4.2, 3.0, 4.1,
+                Arrays.asList(0, 0, 2, 7, 9), Arrays.asList(0, 0, 1, 7, 10), Arrays.asList(0, 1, 2, 8, 7),
+                Arrays.asList(0, 1, 15, 2, 0), Arrays.asList(0, 1, 3, 7, 7)));
+        feedbackSummaries.add(makeFeedback("demo-4", twoDaysAgo, "Data Structures & Algorithms", "B", "", 22, 4.1, 4.0, 3.9, 3.3, 4.0,
+                Arrays.asList(0, 1, 3, 10, 8), Arrays.asList(0, 1, 4, 11, 6), Arrays.asList(1, 1, 4, 10, 6),
+                Arrays.asList(0, 1, 12, 8, 1), Arrays.asList(0, 2, 3, 10, 7)));
+
+        Map<String, Object> a1 = new HashMap<>();
+        a1.put("title", "Linked List Implementation");
+        a1.put("type", "Assignment");
+        a1.put("subject", "Data Structures & Algorithms");
+        a1.put("maximumMarks", 25d);
+        a1.put("dueAtMs", System.currentTimeMillis() + 4L * 86400_000L);
+        assignments.add(new FacultyRecord("assign-1", a1));
+
+        Map<String, Object> a2 = new HashMap<>();
+        a2.put("title", "Unit Test 1 · Trees & Graphs");
+        a2.put("type", "Unit test");
+        a2.put("subject", "Data Structures & Algorithms");
+        a2.put("maximumMarks", 50d);
+        a2.put("dueAtMs", System.currentTimeMillis() + 10L * 86400_000L);
+        assignments.add(new FacultyRecord("assign-2", a2));
+
+        Map<String, Object> s1 = new HashMap<>();
+        s1.put("studentUid", "stu-34");
+        s1.put("studentName", "Neal Aringale");
+        s1.put("rollNumber", 34L);
+        s1.put("content", "Implemented singly and doubly linked lists with O(1) tail insertion.");
+        debugSubmissions.put("assign-1", new ArrayList<>(Collections.singletonList(new FacultyRecord("stu-34", s1))));
+
+        Map<String, Object> r1 = new HashMap<>();
+        r1.put("title", "Trees & Traversal Notes");
+        r1.put("description", "Lecture slides + solved examples");
+        r1.put("url", "https://developer.android.com");
+        debugResources.add(new FacultyRecord("res-1", r1));
+    }
+
+    private FacultyRecord makeSession(String id, String date, String start, String end,
+                                      String subject, String code, String div, String batch,
+                                      String room, String kind) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("sessionDate", date);
+        m.put("startsAt", start);
+        m.put("endsAt", end);
+        m.put("subject", subject);
+        m.put("subjectCode", code);
+        m.put("divisionId", div);
+        m.put("batchId", batch);
+        m.put("room", room);
+        m.put("kind", kind);
+        return new FacultyRecord(id, m);
+    }
+
+    private FacultyRecord makeFeedback(String id, String date, String subject, String div, String batch,
+                                       int count, double q1, double q2, double q3, double q4, double q5,
+                                       List<Integer> d1, List<Integer> d2, List<Integer> d3,
+                                       List<Integer> d4, List<Integer> d5) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("sessionDate", date);
+        m.put("subject", subject);
+        m.put("divisionId", div);
+        m.put("batchId", batch);
+        m.put("responseCount", (long) count);
+        m.put("q1Average", q1);
+        m.put("q2Average", q2);
+        m.put("q3Average", q3);
+        m.put("q4Average", q4);
+        m.put("q5Average", q5);
+        m.put("q1Distribution", d1);
+        m.put("q2Distribution", d2);
+        m.put("q3Distribution", d3);
+        m.put("q4Distribution", d4);
+        m.put("q5Distribution", d5);
+        return new FacultyRecord(id, m);
+    }
+
     // -------------------------------------------------------------------------
     // Shell, Header & Bottom Navigation
     // -------------------------------------------------------------------------
@@ -274,7 +451,6 @@ public class TeacherActivity extends ComponentActivity {
         LinearLayout shell = column();
         shell.setBackgroundColor(theme.bg);
 
-        // Top Bar
         LinearLayout header = row(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         header.setBackgroundColor(theme.bg);
@@ -313,7 +489,6 @@ public class TeacherActivity extends ComponentActivity {
         topDivider.setBackgroundColor(theme.border);
         shell.addView(topDivider, params(-1, 1));
 
-        // Scrollable Body
         FrameLayout host = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -326,7 +501,6 @@ public class TeacherActivity extends ComponentActivity {
         host.addView(scroll);
         shell.addView(host, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // Bottom Navigation (shown on root tabs)
         if (subPage.isEmpty()) {
             View navDivider = new View(this);
             navDivider.setBackgroundColor(theme.border);
@@ -386,13 +560,11 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private String headerSubtitle() {
-        if (!subPage.isEmpty()) {
-            if ("session".equals(subPage) && selectedSession != null) {
-                return sessionMeta(selectedSession).toUpperCase(Locale.ENGLISH);
-            }
-            return institutionId + (repository.departmentId().isEmpty() ? "" : " · " + repository.departmentId());
+        String dept = testPreviewMode ? "CE · TEST" : repository.departmentId();
+        if (!subPage.isEmpty() && "session".equals(subPage) && selectedSession != null) {
+            return sessionMeta(selectedSession).toUpperCase(Locale.ENGLISH);
         }
-        return institutionId + (repository.departmentId().isEmpty() ? "" : " · " + repository.departmentId());
+        return institutionId + (dept.isEmpty() ? "" : " · " + dept);
     }
 
     private String headerTitle() {
@@ -444,6 +616,11 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void refreshData() {
+        if (testPreviewMode) {
+            renderCurrentPage();
+            toast("Test workspace refreshed.");
+            return;
+        }
         if (!repository.hasSignedInUser()) {
             renderLogin("Session expired. Sign in again.");
             return;
@@ -451,18 +628,18 @@ public class TeacherActivity extends ComponentActivity {
         repository.loadTeachingSessions()
                 .addOnSuccessListener(snapshot -> {
                     sessions.clear();
-                    sessions.addAll(snapshot.getDocuments());
+                    for (DocumentSnapshot d : snapshot.getDocuments()) sessions.add(new FacultyRecord(d));
                     sessions.sort(Comparator
-                            .comparing((DocumentSnapshot d) -> safe(d.getString("sessionDate")))
+                            .comparing((FacultyRecord d) -> safe(d.getString("sessionDate")))
                             .thenComparing(d -> safe(d.getString("startsAt"))));
                     repository.loadFeedbackSummaries()
                             .addOnSuccessListener(summaries -> {
                                 feedbackSummaries.clear();
-                                feedbackSummaries.addAll(summaries.getDocuments());
+                                for (DocumentSnapshot d : summaries.getDocuments()) feedbackSummaries.add(new FacultyRecord(d));
                                 repository.loadAssignments()
                                         .addOnSuccessListener(items -> {
                                             assignments.clear();
-                                            assignments.addAll(items.getDocuments());
+                                            for (DocumentSnapshot d : items.getDocuments()) assignments.add(new FacultyRecord(d));
                                             renderCurrentPage();
                                         })
                                         .addOnFailureListener(error -> {
@@ -506,7 +683,8 @@ public class TeacherActivity extends ComponentActivity {
     // -------------------------------------------------------------------------
 
     private void renderToday() {
-        String firstName = repository.teacherName().split("\\s+")[0];
+        String full = testPreviewMode ? "Prof. Sharma" : repository.teacherName();
+        String firstName = full.split("\\s+")[0];
         TextView greeting = text(greetingPrefix() + ", " + firstName, 26, theme.ink, true);
         greeting.setLetterSpacing(-0.02f);
         content.addView(greeting);
@@ -514,11 +692,10 @@ public class TeacherActivity extends ComponentActivity {
         TextView dateSub = text(LocalDate.now().format(shortDateFormat), 12, theme.muted, false);
         addTop(content, dateSub, 3);
 
-        List<DocumentSnapshot> today = sessionsForDate(LocalDate.now().toString());
+        List<FacultyRecord> today = sessionsForDate(LocalDate.now().toString());
         double avgRating = averageFeedback();
         double avgPaceFit = averagePaceFit();
 
-        // 3-column Bento KPI strip
         LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
         kpis.addView(kpiCard(String.valueOf(today.size()), "TODAY", theme.accent), kpiParams(false));
         kpis.addView(kpiCard(Double.isNaN(avgRating) ? "—" : String.format(Locale.ENGLISH, "%.1f", avgRating),
@@ -531,15 +708,13 @@ public class TeacherActivity extends ComponentActivity {
         if (today.isEmpty()) {
             emptyState(content, "No classes today", "Assigned sessions appear here.");
         } else {
-            for (DocumentSnapshot session : today) {
-                addSessionCard(content, session);
-            }
+            for (FacultyRecord session : today) addSessionCard(content, session);
         }
 
         if (!feedbackSummaries.isEmpty()) {
             sectionHeader(content, "RECENT FEEDBACK", "Anonymous");
             int shown = 0;
-            for (DocumentSnapshot summary : latestSummaries(2)) {
+            for (FacultyRecord summary : latestSummaries(2)) {
                 addCompactInsightCard(content, summary, true);
                 if (++shown >= 2) break;
             }
@@ -556,11 +731,10 @@ public class TeacherActivity extends ComponentActivity {
             return;
         }
 
-        // Collect division filter options
         List<String> divisions = new ArrayList<>();
         divisions.add("ALL");
         Set<String> seen = new HashSet<>();
-        for (DocumentSnapshot s : sessions) {
+        for (FacultyRecord s : sessions) {
             String div = safe(s.getString("divisionId"));
             if (!div.isEmpty() && seen.add(div)) divisions.add(div);
         }
@@ -571,17 +745,15 @@ public class TeacherActivity extends ComponentActivity {
             });
         }
 
-        List<DocumentSnapshot> filtered = new ArrayList<>();
-        for (DocumentSnapshot s : sessions) {
+        List<FacultyRecord> filtered = new ArrayList<>();
+        for (FacultyRecord s : sessions) {
             if ("ALL".equals(classFilter) || classFilter.equals(safe(s.getString("divisionId")))) {
                 filtered.add(s);
             }
         }
 
         sectionHeader(content, "SESSIONS", filtered.size() + " assigned");
-        for (DocumentSnapshot session : filtered) {
-            addSessionCard(content, session);
-        }
+        for (FacultyRecord session : filtered) addSessionCard(content, session);
     }
 
     // -------------------------------------------------------------------------
@@ -589,13 +761,12 @@ public class TeacherActivity extends ComponentActivity {
     // -------------------------------------------------------------------------
 
     private void renderSessionDetail() {
-        final DocumentSnapshot session = selectedSession;
+        final FacultyRecord session = selectedSession;
         rosterLoaded = false;
         currentRoster.clear();
         currentSelfReports.clear();
         currentOfficialStatus.clear();
 
-        // Quick action pills
         LinearLayout actions = row(Gravity.CENTER_VERTICAL);
         TextView planBtn = button("Lesson Plan", false);
         TextView assignBtn = button("New Assignment", true);
@@ -619,6 +790,35 @@ public class TeacherActivity extends ComponentActivity {
 
         LinearLayout rosterHost = column();
         addTop(content, rosterHost, 12);
+
+        if (testPreviewMode) {
+            String div = firstNonBlank(session.getString("divisionId"), "B");
+            String batch = safe(session.getString("batchId"));
+            String[] names = {"Aarav Kulkarni", "Diya Deshmukh", "Neal Aringale", "Riya Joshi", "Kabir Patil", "Ananya Nair"};
+            int[] rolls = {12, 24, 34, 41, 52, 61};
+            String[] selfs = {"PRESENT", "PRESENT", "PRESENT", "", "ABSENT", "PRESENT"};
+            for (int i = 0; i < names.length; i++) {
+                Map<String, Object> m = new HashMap<>();
+                m.put("studentName", names[i]);
+                m.put("rollNumber", (long) rolls[i]);
+                m.put("divisionId", div);
+                m.put("batchId", batch);
+                String stuId = "stu-" + rolls[i];
+                currentRoster.add(new FacultyRecord(stuId, m));
+                if (!selfs[i].isEmpty()) {
+                    Map<String, Object> sr = new HashMap<>();
+                    sr.put("studentUid", stuId);
+                    sr.put("status", selfs[i]);
+                    currentSelfReports.put(stuId, new FacultyRecord(stuId, sr));
+                }
+            }
+            Map<String, String> saved = debugAttendanceBySession.get(session.getId());
+            if (saved != null) currentOfficialStatus.putAll(saved);
+            rosterLoaded = true;
+            renderRosterContent(rosterHost);
+            return;
+        }
+
         rosterHost.addView(text("Loading roster…", 12, theme.muted, false));
 
         repository.loadRoster(session.getId()).addOnSuccessListener(roster -> {
@@ -626,14 +826,14 @@ public class TeacherActivity extends ComponentActivity {
                     repository.loadOfficialAttendance(session.getId()).addOnSuccessListener(officialRows -> {
                         if (!session.getId().equals(selectedSession == null ? "" : selectedSession.getId())) return;
                         currentRoster.clear();
-                        currentRoster.addAll(roster.getDocuments());
+                        for (DocumentSnapshot d : roster.getDocuments()) currentRoster.add(new FacultyRecord(d));
                         currentRoster.sort(Comparator.comparingInt(d -> {
                             Long num = d.getLong("rollNumber");
                             return num == null ? Integer.MAX_VALUE : num.intValue();
                         }));
                         currentSelfReports.clear();
                         for (DocumentSnapshot row : studentRows.getDocuments()) {
-                            currentSelfReports.put(safe(row.getString("studentUid")), row);
+                            currentSelfReports.put(safe(row.getString("studentUid")), new FacultyRecord(row));
                         }
                         currentOfficialStatus.clear();
                         for (DocumentSnapshot row : officialRows.getDocuments()) {
@@ -663,7 +863,7 @@ public class TeacherActivity extends ComponentActivity {
 
         int present = 0;
         int marked = 0;
-        for (DocumentSnapshot student : currentRoster) {
+        for (FacultyRecord student : currentRoster) {
             String status = currentOfficialStatus.get(student.getId());
             if ("PRESENT".equals(status) || "LATE".equals(status)) present++;
             if (status != null && !status.isEmpty()) marked++;
@@ -676,7 +876,6 @@ public class TeacherActivity extends ComponentActivity {
                 "PRESENT", theme.accent), kpiParams(true));
         rosterHost.addView(kpis);
 
-        // Batch action + filter chips
         LinearLayout bar = row(Gravity.CENTER_VERTICAL);
         TextView markAll = pillButton("Mark all present", true);
         bar.addView(markAll, params(-2, dp(40)));
@@ -686,14 +885,13 @@ public class TeacherActivity extends ComponentActivity {
         });
         addTop(rosterHost, bar, 12);
 
-        List<String> filters = new ArrayList<>();
-        Collections.addAll(filters, "ALL", "UNMARKED", "PRESENT", "ABSENT");
+        List<String> filters = Arrays.asList("ALL", "UNMARKED", "PRESENT", "ABSENT");
         addFilterChips(rosterHost, filters, rosterFilter, chosen -> {
             rosterFilter = chosen;
             renderRosterContent(rosterHost);
         });
 
-        for (DocumentSnapshot student : currentRoster) {
+        for (FacultyRecord student : currentRoster) {
             String uid = student.getId();
             String official = currentOfficialStatus.getOrDefault(uid, "");
             if ("UNMARKED".equals(rosterFilter) && !official.isEmpty()) continue;
@@ -703,7 +901,7 @@ public class TeacherActivity extends ComponentActivity {
             String name = firstNonBlank(student.getString("studentName"), student.getString("name"), "Student");
             Long rollLong = student.getLong("rollNumber");
             int roll = rollLong == null ? 0 : rollLong.intValue();
-            DocumentSnapshot selfDoc = currentSelfReports.get(uid);
+            FacultyRecord selfDoc = currentSelfReports.get(uid);
             String selfStatus = selfDoc == null ? "" : safe(selfDoc.getString("status"));
 
             LinearLayout rowCard = card();
@@ -714,8 +912,7 @@ public class TeacherActivity extends ComponentActivity {
             TextView titleView = text((roll > 0 ? roll + " · " : "") + name, 14, theme.ink, true);
             nameCol.addView(titleView);
             if (!selfStatus.isEmpty()) {
-                TextView selfTag = text("Self: " + selfStatus, 10, theme.muted, false);
-                addTop(nameCol, selfTag, 2);
+                addTop(nameCol, text("Self: " + selfStatus, 10, theme.muted, false), 2);
             }
             nameCol.setClickable(true);
             nameCol.setFocusable(true);
@@ -735,7 +932,6 @@ public class TeacherActivity extends ComponentActivity {
             top.addView(noteBtn, params(dp(48), dp(48)));
             rowCard.addView(top);
 
-            // One-tap segmented attendance selector
             LinearLayout seg = row(Gravity.CENTER_VERTICAL);
             seg.setPadding(dp(3), dp(3), dp(3), dp(3));
             seg.setBackground(theme.rounded(this, theme.surfaceAlt, Color.TRANSPARENT, 10));
@@ -770,11 +966,18 @@ public class TeacherActivity extends ComponentActivity {
         }
     }
 
-    private void saveAttendanceOptimistic(DocumentSnapshot student, String name, int roll,
+    private void saveAttendanceOptimistic(FacultyRecord student, String name, int roll,
                                           String newStatus, LinearLayout rosterHost) {
         final String uid = student.getId();
         final String previous = currentOfficialStatus.get(uid);
         currentOfficialStatus.put(uid, newStatus);
+        if (testPreviewMode) {
+            debugAttendanceBySession
+                    .computeIfAbsent(selectedSession.getId(), k -> new HashMap<>())
+                    .put(uid, newStatus);
+            renderRosterContent(rosterHost);
+            return;
+        }
         renderRosterContent(rosterHost);
 
         repository.markOfficialAttendance(
@@ -792,7 +995,7 @@ public class TeacherActivity extends ComponentActivity {
     private void markAllPresent(LinearLayout rosterHost) {
         if (currentRoster.isEmpty()) return;
         int updated = 0;
-        for (DocumentSnapshot student : currentRoster) {
+        for (FacultyRecord student : currentRoster) {
             String uid = student.getId();
             String cur = currentOfficialStatus.get(uid);
             if (cur == null || cur.isEmpty()) {
@@ -800,10 +1003,16 @@ public class TeacherActivity extends ComponentActivity {
                 Long rollLong = student.getLong("rollNumber");
                 int roll = rollLong == null ? 0 : rollLong.intValue();
                 currentOfficialStatus.put(uid, "PRESENT");
-                repository.markOfficialAttendance(
-                        selectedSession.getId(), uid, name, roll,
-                        safe(student.getString("divisionId")), safe(student.getString("batchId")),
-                        "PRESENT", "");
+                if (testPreviewMode) {
+                    debugAttendanceBySession
+                            .computeIfAbsent(selectedSession.getId(), k -> new HashMap<>())
+                            .put(uid, "PRESENT");
+                } else {
+                    repository.markOfficialAttendance(
+                            selectedSession.getId(), uid, name, roll,
+                            safe(student.getString("divisionId")), safe(student.getString("batchId")),
+                            "PRESENT", "");
+                }
                 updated++;
             }
         }
@@ -820,7 +1029,7 @@ public class TeacherActivity extends ComponentActivity {
     // -------------------------------------------------------------------------
 
     private void renderStudentProfile() {
-        DocumentSnapshot student = selectedStudent;
+        FacultyRecord student = selectedStudent;
         String uid = student.getId();
         Long rollValue = student.getLong("rollNumber");
         int roll = rollValue == null ? 0 : rollValue.intValue();
@@ -831,6 +1040,26 @@ public class TeacherActivity extends ComponentActivity {
 
         LinearLayout host = column();
         addTop(content, host, 14);
+
+        if (testPreviewMode) {
+            int present = 4, late = 1, absent = 0, excused = 0;
+            int pct = TeacherAnalytics.attendancePercentage(present + late, present + late + absent);
+            LinearLayout kpis = row(Gravity.CENTER_VERTICAL);
+            kpis.addView(kpiCard(pct + "%", "VERIFIED", theme.accent), kpiParams(false));
+            kpis.addView(kpiCard("5", "FACULTY", theme.ink), kpiParams(true));
+            kpis.addView(kpiCard("5", "SELF", theme.amber), kpiParams(true));
+            host.addView(kpis);
+            LinearLayout summaryCard = card();
+            LinearLayout r = row(Gravity.CENTER_VERTICAL);
+            r.addView(text("P 4 · L 1 · A 0 · E 0", 12, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+            r.addView(badge("ON TRACK", theme.accent, theme.accentBg));
+            summaryCard.addView(r);
+            addTop(host, summaryCard, 10);
+            sectionHeader(host, "GRADES", assignments.size() + " assessments");
+            emptyState(host, "No grades yet", "Graded work appears here.");
+            return;
+        }
+
         host.addView(text("Loading profile…", 12, theme.muted, false));
 
         repository.loadOfficialAttendanceForStudent(uid)
@@ -906,7 +1135,7 @@ public class TeacherActivity extends ComponentActivity {
             return;
         }
 
-        DocumentSnapshot assignment = assignments.get(index);
+        FacultyRecord assignment = assignments.get(index);
         repository.gradeReference(assignment.getId(), studentUid).get()
                 .addOnSuccessListener(grade -> {
                     if (grade.exists()) {
@@ -946,7 +1175,7 @@ public class TeacherActivity extends ComponentActivity {
         double avg = averageFeedback();
         double avgPace = averagePaceFit();
         int totalResponses = 0;
-        for (DocumentSnapshot s : feedbackSummaries) {
+        for (FacultyRecord s : feedbackSummaries) {
             Long c = s.getLong("responseCount");
             if (c != null) totalResponses += c.intValue();
         }
@@ -957,20 +1186,20 @@ public class TeacherActivity extends ComponentActivity {
         kpis.addView(kpiCard(String.valueOf(totalResponses), "RESPONSES", theme.ink), kpiParams(true));
         content.addView(kpis);
 
-        List<DocumentSnapshot> trend = latestSummaries(10);
+        List<FacultyRecord> trend = latestSummaries(10);
         sectionHeader(content, "TREND", "Q1 avg");
         LinearLayout chartCard = card();
         chartCard.addView(new FacultyCharts.TrendChart(this, theme, trend));
         addTop(content, chartCard, 8);
 
         sectionHeader(content, "LECTURE BREAKDOWN", feedbackSummaries.size() + " sessions");
-        for (DocumentSnapshot summary : latestSummaries(feedbackSummaries.size())) {
+        for (FacultyRecord summary : latestSummaries(feedbackSummaries.size())) {
             addCompactInsightCard(content, summary, false);
             addDistributionCard(content, summary);
         }
     }
 
-    private void addCompactInsightCard(LinearLayout parent, DocumentSnapshot summary, boolean linkToInsights) {
+    private void addCompactInsightCard(LinearLayout parent, FacultyRecord summary, boolean linkToInsights) {
         LinearLayout card = card();
         LinearLayout top = row(Gravity.CENTER_VERTICAL);
         top.addView(text(firstNonBlank(summary.getString("subject"), "Lecture"), 15, theme.ink, true),
@@ -1010,7 +1239,7 @@ public class TeacherActivity extends ComponentActivity {
         addTop(parent, card, 8);
     }
 
-    private void addDistributionCard(LinearLayout parent, DocumentSnapshot summary) {
+    private void addDistributionCard(LinearLayout parent, FacultyRecord summary) {
         LinearLayout card = card();
         String[] questions = {"Effectiveness", "Clarity", "Understanding", "Pace (3 = Ideal)", "Interaction"};
         String[] keys = {"q1Distribution", "q2Distribution", "q3Distribution", "q4Distribution", "q5Distribution"};
@@ -1025,7 +1254,7 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     // -------------------------------------------------------------------------
-    // Tools Tab (2-Column Bento Grid + Account & Theme)
+    // Tools Tab
     // -------------------------------------------------------------------------
 
     private void renderTools() {
@@ -1084,12 +1313,15 @@ public class TeacherActivity extends ComponentActivity {
 
         sectionHeader(content, "ACCOUNT", "");
         LinearLayout account = card();
-        account.addView(text(repository.teacherName(), 15, theme.ink, true));
-        addTop(account, text(repository.currentEmail(), 12, theme.muted, false), 3);
+        account.addView(text(testPreviewMode ? "Prof. Sharma (Test Preview)" : repository.teacherName(),
+                15, theme.ink, true));
+        addTop(account, text(testPreviewMode ? DEBUG_TEST_EMAIL : repository.currentEmail(),
+                12, theme.muted, false), 3);
         TextView signOut = button("Sign out", false);
         addTop(account, signOut, 14);
         signOut.setOnClickListener(v -> {
             haptic(v);
+            testPreviewMode = false;
             repository.signOut();
             sessions.clear();
             feedbackSummaries.clear();
@@ -1141,7 +1373,7 @@ public class TeacherActivity extends ComponentActivity {
             emptyState(content, "No assignments yet", "Tap + above to create one.");
             return;
         }
-        for (DocumentSnapshot item : assignments) {
+        for (FacultyRecord item : assignments) {
             LinearLayout card = card();
             card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
             card.setClickable(true);
@@ -1220,7 +1452,20 @@ public class TeacherActivity extends ComponentActivity {
                         toast("Enter a title and valid marks.");
                         return;
                     }
-                    repository.createAssignment(sessions.get(session.getSelectedItemPosition()),
+                    FacultyRecord chosenSession = sessions.get(session.getSelectedItemPosition());
+                    if (testPreviewMode || chosenSession.snapshot == null) {
+                        Map<String, Object> m = new HashMap<>();
+                        m.put("title", titleValue);
+                        m.put("type", type.getSelectedItem().toString());
+                        m.put("subject", firstNonBlank(chosenSession.getString("subject"), "Class"));
+                        m.put("maximumMarks", max);
+                        m.put("dueAtMs", dueAt[0]);
+                        assignments.add(0, new FacultyRecord("assign-" + System.currentTimeMillis(), m));
+                        toast("Published (test mode).");
+                        renderCurrentPage();
+                        return;
+                    }
+                    repository.createAssignment(chosenSession.snapshot,
                             titleValue, description.getText().toString(), dueAt[0], max,
                             type.getSelectedItem().toString())
                             .addOnSuccessListener(ref -> { toast("Published."); refreshData(); })
@@ -1229,46 +1474,59 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void renderAssignmentDetail() {
-        DocumentSnapshot item = selectedAssignment;
+        FacultyRecord item = selectedAssignment;
         content.addView(text(firstNonBlank(item.getString("subject"), "Class")
                 + " · Max " + number(item.getDouble("maximumMarks")), 12, theme.muted, false));
 
         LinearLayout host = column();
         addTop(content, host, 12);
+
+        if (testPreviewMode) {
+            List<FacultyRecord> subs = debugSubmissions.getOrDefault(item.getId(), Collections.emptyList());
+            renderSubmissionsList(host, item, subs);
+            return;
+        }
+
         host.addView(text("Loading submissions…", 12, theme.muted, false));
 
         repository.loadSubmissions(item.getId()).addOnSuccessListener(rows -> {
-            host.removeAllViews();
-            if (rows.isEmpty()) {
-                emptyState(host, "No submissions yet", "Student work appears here once submitted.");
-                return;
-            }
-            for (DocumentSnapshot submission : rows.getDocuments()) {
-                LinearLayout card = card();
-                String name = firstNonBlank(submission.getString("studentName"), "Student");
-                LinearLayout top = row(Gravity.CENTER_VERTICAL);
-                top.addView(text(name, 14, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
-                top.addView(text("Roll " + submission.get("rollNumber"), 11, theme.muted, false));
-                card.addView(top);
-
-                String response = safe(submission.getString("content"));
-                if (!response.isEmpty()) {
-                    TextView work = text(response, 12, theme.muted, false);
-                    work.setMaxLines(5);
-                    addTop(card, work, 6);
-                }
-                TextView gradeBtn = button("Grade", true);
-                addTop(card, gradeBtn, 10);
-                gradeBtn.setOnClickListener(v -> { haptic(v); showGradeDialog(item, submission); });
-                addTop(host, card, 8);
-            }
+            List<FacultyRecord> list = new ArrayList<>();
+            for (DocumentSnapshot d : rows.getDocuments()) list.add(new FacultyRecord(d));
+            renderSubmissionsList(host, item, list);
         }).addOnFailureListener(error -> {
             host.removeAllViews();
             emptyState(host, "Submissions unavailable", safeMessage(error));
         });
     }
 
-    private void showGradeDialog(DocumentSnapshot assignment, DocumentSnapshot submission) {
+    private void renderSubmissionsList(LinearLayout host, FacultyRecord item, List<FacultyRecord> list) {
+        host.removeAllViews();
+        if (list.isEmpty()) {
+            emptyState(host, "No submissions yet", "Student work appears here once submitted.");
+            return;
+        }
+        for (FacultyRecord submission : list) {
+            LinearLayout card = card();
+            String name = firstNonBlank(submission.getString("studentName"), "Student");
+            LinearLayout top = row(Gravity.CENTER_VERTICAL);
+            top.addView(text(name, 14, theme.ink, true), new LinearLayout.LayoutParams(0, -2, 1f));
+            top.addView(text("Roll " + submission.get("rollNumber"), 11, theme.muted, false));
+            card.addView(top);
+
+            String response = safe(submission.getString("content"));
+            if (!response.isEmpty()) {
+                TextView work = text(response, 12, theme.muted, false);
+                work.setMaxLines(5);
+                addTop(card, work, 6);
+            }
+            TextView gradeBtn = button("Grade", true);
+            addTop(card, gradeBtn, 10);
+            gradeBtn.setOnClickListener(v -> { haptic(v); showGradeDialog(item, submission); });
+            addTop(host, card, 8);
+        }
+    }
+
+    private void showGradeDialog(FacultyRecord assignment, FacultyRecord submission) {
         LinearLayout form = dialogForm();
         EditText marks = input("Marks", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         EditText remarks = input("Remarks (optional)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -1291,6 +1549,10 @@ public class TeacherActivity extends ComponentActivity {
                     try { score = Double.parseDouble(marks.getText().toString().trim()); }
                     catch (Exception e) { toast("Enter valid marks."); return; }
                     if (score < 0 || score > max) { toast("Marks must be 0–" + number(max)); return; }
+                    if (testPreviewMode) {
+                        toast("Grade saved (test mode).");
+                        return;
+                    }
                     repository.saveGrade(assignment.getId(), submission.getString("studentUid"),
                             firstNonBlank(submission.getString("studentName"), "Student"),
                             submission.getLong("rollNumber") == null ? 0 : submission.getLong("rollNumber").intValue(),
@@ -1309,7 +1571,7 @@ public class TeacherActivity extends ComponentActivity {
         content.addView(publish);
         publish.setOnClickListener(v -> { haptic(v); showAnnouncementDialog(); });
         sectionHeader(content, "TARGET CLASSES", sessions.size() + " available");
-        for (DocumentSnapshot session : sessions) addSessionCard(content, session);
+        for (FacultyRecord session : sessions) addSessionCard(content, session);
     }
 
     private void showAnnouncementDialog() {
@@ -1340,7 +1602,12 @@ public class TeacherActivity extends ComponentActivity {
                         toast("Enter title and message.");
                         return;
                     }
-                    repository.publishAnnouncement(sessions.get(session.getSelectedItemPosition()),
+                    FacultyRecord target = sessions.get(session.getSelectedItemPosition());
+                    if (testPreviewMode || target.snapshot == null) {
+                        toast("Published (test mode).");
+                        return;
+                    }
+                    repository.publishAnnouncement(target.snapshot,
                             title.getText().toString(), body.getText().toString(),
                             priority.getSelectedItem().toString(), System.currentTimeMillis())
                             .addOnSuccessListener(u -> toast("Published."))
@@ -1349,7 +1616,7 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void renderLessonPlan() {
-        DocumentSnapshot session = selectedSession;
+        FacultyRecord session = selectedSession;
         content.addView(text(firstNonBlank(session.getString("subject"), "Class")
                 + " · " + sessionMeta(session), 12, theme.muted, false));
 
@@ -1373,11 +1640,32 @@ public class TeacherActivity extends ComponentActivity {
         addTop(content, save, 12);
         save.setOnClickListener(v -> {
             haptic(v);
-            repository.saveLessonPlan(session, objectives.getText().toString(),
+            if (testPreviewMode || session.snapshot == null) {
+                Map<String, String> plan = new HashMap<>();
+                plan.put("objectives", objectives.getText().toString());
+                plan.put("topicsCovered", topics.getText().toString());
+                plan.put("homework", homework.getText().toString());
+                plan.put("privateNotes", notes.getText().toString());
+                debugLessonPlans.put(session.getId(), plan);
+                toast("Saved (test mode).");
+                return;
+            }
+            repository.saveLessonPlan(session.snapshot, objectives.getText().toString(),
                     topics.getText().toString(), homework.getText().toString(), notes.getText().toString())
                     .addOnSuccessListener(u -> toast("Saved."))
                     .addOnFailureListener(e -> toast(safeMessage(e)));
         });
+
+        if (testPreviewMode) {
+            Map<String, String> saved = debugLessonPlans.get(session.getId());
+            if (saved != null) {
+                objectives.setText(safe(saved.get("objectives")));
+                topics.setText(safe(saved.get("topicsCovered")));
+                homework.setText(safe(saved.get("homework")));
+                notes.setText(safe(saved.get("privateNotes")));
+            }
+            return;
+        }
 
         repository.lessonPlanReference(session.getId()).get().addOnSuccessListener(doc -> {
             objectives.setText(safe(doc.getString("objectives")));
@@ -1390,39 +1678,51 @@ public class TeacherActivity extends ComponentActivity {
     private void renderResources() {
         LinearLayout host = column();
         content.addView(host);
+
+        if (testPreviewMode) {
+            renderResourcesList(host, debugResources);
+            return;
+        }
+
         host.addView(text("Loading resources…", 12, theme.muted, false));
 
         repository.loadResources().addOnSuccessListener(items -> {
-            host.removeAllViews();
-            if (items.isEmpty()) {
-                emptyState(host, "No resources yet", "Tap + above to share a link.");
-                return;
-            }
-            for (DocumentSnapshot item : items.getDocuments()) {
-                LinearLayout row = card();
-                row.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
-                row.setClickable(true);
-                row.setFocusable(true);
-                row.addView(text(firstNonBlank(item.getString("title"), "Resource"), 14, theme.ink, true));
-                String desc = safe(item.getString("description"));
-                if (!desc.isEmpty()) addTop(row, text(desc, 11, theme.muted, false), 4);
-                row.setOnClickListener(v -> {
-                    haptic(v);
-                    try {
-                        String url = item.getString("url");
-                        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
-                            toast("Invalid link.");
-                            return;
-                        }
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception e) { toast("Cannot open link."); }
-                });
-                addTop(host, row, 8);
-            }
+            List<FacultyRecord> list = new ArrayList<>();
+            for (DocumentSnapshot d : items.getDocuments()) list.add(new FacultyRecord(d));
+            renderResourcesList(host, list);
         }).addOnFailureListener(e -> {
             host.removeAllViews();
             emptyState(host, "Resources unavailable", safeMessage(e));
         });
+    }
+
+    private void renderResourcesList(LinearLayout host, List<FacultyRecord> list) {
+        host.removeAllViews();
+        if (list.isEmpty()) {
+            emptyState(host, "No resources yet", "Tap + above to share a link.");
+            return;
+        }
+        for (FacultyRecord item : list) {
+            LinearLayout row = card();
+            row.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.addView(text(firstNonBlank(item.getString("title"), "Resource"), 14, theme.ink, true));
+            String desc = safe(item.getString("description"));
+            if (!desc.isEmpty()) addTop(row, text(desc, 11, theme.muted, false), 4);
+            row.setOnClickListener(v -> {
+                haptic(v);
+                try {
+                    String url = item.getString("url");
+                    if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                        toast("Invalid link.");
+                        return;
+                    }
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception e) { toast("Cannot open link."); }
+            });
+            addTop(host, row, 8);
+        }
     }
 
     private void showResourceDialog() {
@@ -1451,7 +1751,18 @@ public class TeacherActivity extends ComponentActivity {
                         toast("Enter a valid http/https URL.");
                         return;
                     }
-                    repository.addResource(sessions.get(session.getSelectedItemPosition()),
+                    FacultyRecord target = sessions.get(session.getSelectedItemPosition());
+                    if (testPreviewMode || target.snapshot == null) {
+                        Map<String, Object> m = new HashMap<>();
+                        m.put("title", firstNonBlank(title.getText().toString(), "Resource"));
+                        m.put("description", description.getText().toString().trim());
+                        m.put("url", link);
+                        debugResources.add(0, new FacultyRecord("res-" + System.currentTimeMillis(), m));
+                        toast("Saved (test mode).");
+                        renderCurrentPage();
+                        return;
+                    }
+                    repository.addResource(target.snapshot,
                             title.getText().toString(), description.getText().toString(), link)
                             .addOnSuccessListener(ref -> { toast("Saved."); renderCurrentPage(); })
                             .addOnFailureListener(e -> toast(safeMessage(e)));
@@ -1472,14 +1783,14 @@ public class TeacherActivity extends ComponentActivity {
     private void shareCsv() {
         StringBuilder csv = new StringBuilder();
         csv.append("Type,Date,Subject,Division,Batch,Metric,Value,Responses\n");
-        for (DocumentSnapshot session : sessions) {
+        for (FacultyRecord session : sessions) {
             csv.append("Session,").append(csv(safe(session.getString("sessionDate")))).append(',')
                     .append(csv(safe(session.getString("subject")))).append(',')
                     .append(csv(safe(session.getString("divisionId")))).append(',')
                     .append(csv(safe(session.getString("batchId"))))
                     .append(",Assigned session,1,\n");
         }
-        for (DocumentSnapshot summary : feedbackSummaries) {
+        for (FacultyRecord summary : feedbackSummaries) {
             csv.append("Feedback,").append(csv(safe(summary.getString("sessionDate")))).append(',')
                     .append(csv(safe(summary.getString("subject")))).append(',')
                     .append(csv(safe(summary.getString("divisionId")))).append(',')
@@ -1541,7 +1852,7 @@ public class TeacherActivity extends ComponentActivity {
                 }).show();
     }
 
-    private void showPrivateNote(DocumentSnapshot student, String studentName) {
+    private void showPrivateNote(FacultyRecord student, String studentName) {
         EditText note = multiInput("Private note", 3);
         LinearLayout form = dialogForm();
         form.addView(note);
@@ -1551,6 +1862,10 @@ public class TeacherActivity extends ComponentActivity {
                 .setPositiveButton("Save", (d, w) -> {
                     String value = note.getText().toString().trim();
                     if (value.isEmpty()) return;
+                    if (testPreviewMode) {
+                        toast("Note saved (test mode).");
+                        return;
+                    }
                     repository.savePrivateStudentNote(student.getId(), studentName, selectedSession.getId(), value)
                             .addOnSuccessListener(u -> toast("Note saved."))
                             .addOnFailureListener(e -> toast(safeMessage(e)));
@@ -1561,7 +1876,7 @@ public class TeacherActivity extends ComponentActivity {
     // Reusable Components
     // -------------------------------------------------------------------------
 
-    private void addSessionCard(LinearLayout parent, DocumentSnapshot session) {
+    private void addSessionCard(LinearLayout parent, FacultyRecord session) {
         LinearLayout card = card();
         card.setBackground(theme.interactiveRounded(this, theme.surface, theme.border, 16));
         card.setClickable(true);
@@ -1735,7 +2050,7 @@ public class TeacherActivity extends ComponentActivity {
     private Spinner sessionSpinner() {
         String[] values = new String[sessions.size()];
         for (int i = 0; i < sessions.size(); i++) {
-            DocumentSnapshot s = sessions.get(i);
+            FacultyRecord s = sessions.get(i);
             values[i] = firstNonBlank(s.getString("subject"), "Class") + " · " + sessionMeta(s);
         }
         return spinner(values);
@@ -1823,16 +2138,16 @@ public class TeacherActivity extends ComponentActivity {
         return "Good evening";
     }
 
-    private List<DocumentSnapshot> sessionsForDate(String date) {
-        List<DocumentSnapshot> result = new ArrayList<>();
-        for (DocumentSnapshot session : sessions) {
+    private List<FacultyRecord> sessionsForDate(String date) {
+        List<FacultyRecord> result = new ArrayList<>();
+        for (FacultyRecord session : sessions) {
             if (date.equals(safe(session.getString("sessionDate")))) result.add(session);
         }
         return result;
     }
 
-    private List<DocumentSnapshot> latestSummaries(int count) {
-        List<DocumentSnapshot> result = new ArrayList<>(feedbackSummaries);
+    private List<FacultyRecord> latestSummaries(int count) {
+        List<FacultyRecord> result = new ArrayList<>(feedbackSummaries);
         result.sort((a, b) -> safe(b.getString("sessionDate")).compareTo(safe(a.getString("sessionDate"))));
         return result.size() > count ? result.subList(0, count) : result;
     }
@@ -1840,7 +2155,7 @@ public class TeacherActivity extends ComponentActivity {
     private double averageFeedback() {
         double total = 0d;
         int n = 0;
-        for (DocumentSnapshot s : feedbackSummaries) {
+        for (FacultyRecord s : feedbackSummaries) {
             double v = decimal(s.get("q1Average"));
             if (!Double.isNaN(v)) { total += v; n++; }
         }
@@ -1850,14 +2165,14 @@ public class TeacherActivity extends ComponentActivity {
     private double averagePaceFit() {
         double total = 0d;
         int n = 0;
-        for (DocumentSnapshot s : feedbackSummaries) {
+        for (FacultyRecord s : feedbackSummaries) {
             int fit = TeacherAnalytics.paceFitIndex(decimal(s.get("q4Average")));
             if (fit >= 0) { total += fit; n++; }
         }
         return n == 0 ? Double.NaN : total / n;
     }
 
-    private String sessionMeta(DocumentSnapshot session) {
+    private String sessionMeta(FacultyRecord session) {
         StringBuilder b = new StringBuilder();
         String date = safe(session.getString("sessionDate"));
         if (!date.isEmpty()) b.append(date);

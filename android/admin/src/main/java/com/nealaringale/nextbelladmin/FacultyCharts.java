@@ -10,8 +10,6 @@ import android.graphics.Typeface;
 import android.view.View;
 import android.widget.LinearLayout;
 
-import com.google.firebase.firestore.DocumentSnapshot;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -27,12 +25,12 @@ final class FacultyCharts {
         private final Path linePath = new Path();
         private final Path fillPath = new Path();
 
-        TrendChart(Context context, FacultyTheme theme, List<DocumentSnapshot> summariesNewestFirst) {
+        TrendChart(Context context, FacultyTheme theme, List<TeacherActivity.FacultyRecord> summariesNewestFirst) {
             super(context);
             this.theme = theme;
-            List<DocumentSnapshot> chronological = new ArrayList<>(summariesNewestFirst);
+            List<TeacherActivity.FacultyRecord> chronological = new ArrayList<>(summariesNewestFirst);
             Collections.reverse(chronological);
-            for (DocumentSnapshot summary : chronological) {
+            for (TeacherActivity.FacultyRecord summary : chronological) {
                 Object raw = summary.get("q1Average");
                 if (raw instanceof Number) {
                     values.add(((Number) raw).doubleValue());
