@@ -70,6 +70,7 @@ public class TeacherActivity extends Activity {
     private String subPage = "";
     private DocumentSnapshot selectedSession;
     private DocumentSnapshot selectedAssignment;
+    private DocumentSnapshot selectedStudent;
     private final List<DocumentSnapshot> sessions = new ArrayList<>();
     private final List<DocumentSnapshot> feedbackSummaries = new ArrayList<>();
     private final List<DocumentSnapshot> assignments = new ArrayList<>();
@@ -302,6 +303,10 @@ public class TeacherActivity extends Activity {
         content.removeAllViews();
         if ("session".equals(subPage) && selectedSession != null) {
             renderSessionDetail();
+            return;
+        }
+        if ("student-detail".equals(subPage) && selectedStudent != null) {
+            renderStudentProfile();
             return;
         }
         if ("assignments".equals(subPage)) { renderAssignments(); return; }
@@ -555,8 +560,13 @@ public class TeacherActivity extends Activity {
             LinearLayout row = card();
             LinearLayout top = new LinearLayout(this);
             top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView identity = text((roll > 0 ? "ROLL " + roll + "  ·  " : "") + name, 13, INK, true);
+            TextView identity = text((roll > 0 ? "ROLL " + roll + "  ·  " : "") + name + "  ↗", 13, INK, true);
             top.addView(identity, new LinearLayout.LayoutParams(0, -2, 1f));
+            identity.setOnClickListener(v -> {
+                selectedStudent = student;
+                subPage = "student-detail";
+                renderWorkspace();
+            });
             TextView mark = text(officialStatus, 8,
                     "PRESENT".equals(officialStatus) || "LATE".equals(officialStatus) ? GREEN : MUTED, true);
             mark.setPadding(dp(8), dp(5), dp(8), dp(5));
@@ -585,6 +595,139 @@ public class TeacherActivity extends Activity {
             note.setOnClickListener(v -> showPrivateNote(student, name));
             addTop(content, row, 9);
         }
+    }
+
+    private void renderStudentProfile() {
+        DocumentSnapshot student = selectedStudent;
+        String uid = student.getId();
+        String name = firstNonBlank(student.getString("studentName"),
+                student.getString("name"), "Student");
+        Long rollValue = student.getLong("rollNumber");
+        int roll = rollValue == null ? 0 : rollValue.intValue();
+
+        TextView back = action("←  Back to class roster", false);
+        content.addView(back);
+        back.setOnClickListener(v -> {
+            subPage = "session";
+            renderWorkspace();
+        });
+
+        TextView title = text(name, 25, INK, true);
+        addTop(content, title, 18);
+        String identity = (roll > 0 ? "Roll " + roll + "  ·  " : "")
+                + safe(student.getString("divisionId"))
+                + (safe(student.getString("batchId")).isEmpty()
+                    ? "" : " / " + safe(student.getString("batchId")));
+        addTop(content, text(identity, 10, MUTED, false), 5);
+        addTop(content, text("Only classes assigned to your faculty account are included in this profile.",
+                10, MUTED, false), 8);
+
+        section(content, "ATTENDANCE HISTORY", "Faculty and student records kept separate");
+        TextView loading = text("Loading this student's attendance…", 11, MUTED, false);
+        addTop(content, loading, 10);
+
+        repository.loadOfficialAttendanceForStudent(uid)
+                .addOnSuccessListener(official -> repository.loadStudentSelfReports(uid)
+                        .addOnSuccessListener(selfReports -> {
+                            content.removeView(loading);
+                            int present = 0, late = 0, absent = 0, excused = 0;
+                            for (DocumentSnapshot row : official.getDocuments()) {
+                                String status = safe(row.getString("status"));
+                                if ("PRESENT".equals(status)) present++;
+                                else if ("LATE".equals(status)) late++;
+                                else if ("ABSENT".equals(status)) absent++;
+                                else if ("EXCUSED".equals(status)) excused++;
+                            }
+                            int marked = present + late + absent + excused;
+                            int eligible = present + late + absent;
+                            int pct = TeacherAnalytics.attendancePercentage(present + late, eligible);
+
+                            LinearLayout metrics = new LinearLayout(this);
+                            metrics.setOrientation(LinearLayout.HORIZONTAL);
+                            metrics.addView(metricCard(marked == 0 ? "—" : pct + "%",
+                                    "VERIFIED PRESENT / LATE", GREEN),
+                                    new LinearLayout.LayoutParams(0, dp(88), 1f));
+                            LinearLayout.LayoutParams m2 = new LinearLayout.LayoutParams(0, dp(88), 1f);
+                            m2.leftMargin = dp(8);
+                            metrics.addView(metricCard(String.valueOf(official.size()),
+                                    "FACULTY MARKS", COPPER), m2);
+                            LinearLayout.LayoutParams m3 = new LinearLayout.LayoutParams(0, dp(88), 1f);
+                            m3.leftMargin = dp(8);
+                            metrics.addView(metricCard(String.valueOf(selfReports.size()),
+                                    "STUDENT REPORTS", GREEN), m3);
+                            addTop(content, metrics, 10);
+
+                            LinearLayout detail = card();
+                            detail.addView(text("FACULTY-VERIFIED RECORDS", 10, GREEN, true));
+                            addTop(detail, text("Present: " + present + "  ·  Late: " + late
+                                    + "  ·  Absent: " + absent + "  ·  Excused: " + excused,
+                                    10, INK, false), 8);
+                            addTop(detail, text("Student self-reports: " + selfReports.size()
+                                    + ". These are shown separately and are not treated as faculty verification.",
+                                    9, MUTED, false), 6);
+                            addTop(content, detail, 10);
+
+                            section(content, "ASSESSMENT PERFORMANCE", assignments.size() + " assigned assessments");
+                            LinearLayout gradesHost = column();
+                            addTop(content, gradesHost, 8);
+                            loadStudentGrades(uid, 0, new ArrayList<>(), gradesHost);
+                        })
+                        .addOnFailureListener(error -> {
+                            content.removeView(loading);
+                            empty(content, "Student self-reports unavailable", safeMessage(error));
+                        }))
+                .addOnFailureListener(error -> {
+                    content.removeView(loading);
+                    empty(content, "Faculty attendance unavailable", safeMessage(error));
+                });
+    }
+
+    private void loadStudentGrades(String studentUid, int index,
+                                   List<Double> percentages, LinearLayout host) {
+        if (index >= assignments.size()) {
+            if (percentages.isEmpty()) {
+                empty(host, "No grades recorded yet",
+                        "Grades you enter for this student's submitted work will appear here.");
+                return;
+            }
+            double average = TeacherAnalytics.mean(percentages);
+            LinearLayout summary = card();
+            summary.addView(text("Average across graded assessments", 10, MUTED, true));
+            addTop(summary, text(String.format(Locale.ENGLISH, "%.1f%%", average),
+                    22, GREEN, true), 5);
+            addTop(summary, text(TeacherAnalytics.gradeBand(average), 9, MUTED, false), 4);
+            addTop(host, summary, 8);
+            return;
+        }
+
+        DocumentSnapshot assignment = assignments.get(index);
+        repository.gradeReference(assignment.getId(), studentUid).get()
+                .addOnSuccessListener(grade -> {
+                    if (grade.exists()) {
+                        Object marks = grade.get("marks");
+                        Object maximum = grade.get("maximumMarks");
+                        if (marks instanceof Number && maximum instanceof Number
+                                && ((Number) maximum).doubleValue() > 0d) {
+                            double pct = ((Number) marks).doubleValue()
+                                    * 100d / ((Number) maximum).doubleValue();
+                            percentages.add(pct);
+                            LinearLayout row = card();
+                            row.addView(text(firstNonBlank(assignment.getString("title"),
+                                    "Assessment"), 12, INK, true));
+                            addTop(row, text(String.format(Locale.ENGLISH, "%.1f / %.1f  ·  %.1f%%",
+                                    ((Number) marks).doubleValue(),
+                                    ((Number) maximum).doubleValue(), pct), 10, GREEN, true), 6);
+                            addTop(row, text(TeacherAnalytics.gradeBand(pct)
+                                    + (safe(grade.getString("remarks")).isEmpty()
+                                        ? "" : "  ·  " + grade.getString("remarks")),
+                                    9, MUTED, false), 4);
+                            addTop(host, row, 8);
+                        }
+                    }
+                    loadStudentGrades(studentUid, index + 1, percentages, host);
+                })
+                .addOnFailureListener(error ->
+                        loadStudentGrades(studentUid, index + 1, percentages, host));
     }
 
     private void confirmAttendance(DocumentSnapshot student, String status) {
@@ -939,7 +1082,7 @@ public class TeacherActivity extends Activity {
                     .append(csv(safe(summary.getString("subject")))).append(',')
                     .append(csv(safe(summary.getString("divisionId")))).append(',')
                     .append(csv(safe(summary.getString("batchId"))))
-                    .append(",Overall average,").append(summary.get("q1Average") == null ? "" : summary.get("q1Average"))
+                    .append(",Teaching effectiveness average,").append(summary.get("q1Average") == null ? "" : summary.get("q1Average"))
                     .append(',').append(summary.get("responseCount") == null ? 0 : summary.get("responseCount")).append('\n');
         }
         Intent send = new Intent(Intent.ACTION_SEND);
