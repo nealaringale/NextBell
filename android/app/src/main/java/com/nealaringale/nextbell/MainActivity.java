@@ -2244,26 +2244,28 @@ public class MainActivity extends ComponentActivity {
         details.addView(attendance);
 
         LocalDateTime attendanceOpens = endsAt.minusMinutes(10);
-        boolean attendanceWindowOpen = !now.isBefore(attendanceOpens);
+        boolean attendanceWindowOpen = CampusAttendanceStore.isPresentWindowOpen(session, now);
         if (attendanceStatus.isEmpty()) {
-            if (attendanceWindowOpen) {
+            if (attendanceWindowOpen || lectureEnded) {
                 LinearLayout choices = new LinearLayout(this);
                 choices.setGravity(Gravity.CENTER_VERTICAL);
-                TextView present = actionButton("MARK PRESENT", true);
-                choices.addView(present, new LinearLayout.LayoutParams(0, dp(39), 1f));
-                present.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.PRESENT));
+                if (attendanceWindowOpen) {
+                    TextView present = actionButton("MARK PRESENT", true);
+                    choices.addView(present, new LinearLayout.LayoutParams(0, dp(39), 1f));
+                    present.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.PRESENT));
+                }
                 if (lectureEnded) {
                     TextView absent = actionButton("I WAS ABSENT", false);
                     LinearLayout.LayoutParams absentParams =
                             new LinearLayout.LayoutParams(0, dp(39), 1f);
-                    absentParams.setMargins(dp(7), 0, 0, 0);
+                    if (attendanceWindowOpen) absentParams.setMargins(dp(7), 0, 0, 0);
                     choices.addView(absent, absentParams);
                     absent.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.ABSENT));
                 }
                 LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
                 choicesParams.topMargin = dp(8);
                 details.addView(choices, choicesParams);
-                if (!lectureEnded) {
+                if (attendanceWindowOpen) {
                     TextView prompt = text("Confirm your attendance before this lecture ends.", 8, MUTED);
                     prompt.setPadding(0, dp(5), 0, 0);
                     details.addView(prompt);
