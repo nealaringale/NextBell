@@ -57,6 +57,19 @@ service cloud.firestore {
             || get(sessionPath(institutionId, sessionId)).data.batchId == member(institutionId).batchId);
     }
 
+    function canReadSession(institutionId) {
+      return isManagement(institutionId)
+        || (isHod(institutionId)
+            && resource.data.departmentId == member(institutionId).departmentId)
+        || (isTeacher(institutionId)
+            && resource.data.teacherUid == request.auth.uid)
+        || (isStudent(institutionId)
+            && resource.data.departmentId == member(institutionId).departmentId
+            && resource.data.divisionId == member(institutionId).divisionId
+            && (resource.data.batchId == ''
+                || resource.data.batchId == member(institutionId).batchId));
+    }
+
     function isAssignmentTeacher(institutionId, assignmentId) {
       let path = /databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId);
       return isTeacher(institutionId) && exists(path)
@@ -201,7 +214,7 @@ service cloud.firestore {
       }
 
       match /sessions/{sessionId} {
-        allow get, list: if isMember(institutionId);
+        allow get, list: if canReadSession(institutionId);
         allow create, update: if isManagement(institutionId)
           || (isHod(institutionId)
               && request.resource.data.departmentId == member(institutionId).departmentId);
@@ -257,7 +270,9 @@ service cloud.firestore {
               && resource.data.divisionId == member(institutionId).divisionId
               && (resource.data.batchId == ''
                   || resource.data.batchId == member(institutionId).batchId))
-          || isHod(institutionId) || isManagement(institutionId);
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
@@ -327,7 +342,9 @@ service cloud.firestore {
               && resource.data.divisionId == member(institutionId).divisionId
               && (resource.data.batchId == ''
                   || resource.data.batchId == member(institutionId).batchId))
-          || isHod(institutionId) || isManagement(institutionId);
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
@@ -347,7 +364,9 @@ service cloud.firestore {
       match /lessonPlans/{sessionId} {
         allow get, list: if isAssignedTeacher(institutionId, sessionId)
           || (isStudent(institutionId) && isSessionStudent(institutionId, sessionId))
-          || isHod(institutionId) || isManagement(institutionId);
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || isManagement(institutionId);
         allow create, update: if isAssignedTeacher(institutionId, sessionId)
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.sessionId == sessionId
@@ -367,7 +386,9 @@ service cloud.firestore {
               && resource.data.divisionId == member(institutionId).divisionId
               && (resource.data.batchId == ''
                   || resource.data.batchId == member(institutionId).batchId))
-          || isHod(institutionId) || isManagement(institutionId);
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
           && request.resource.data.teacherUid == request.auth.uid
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
