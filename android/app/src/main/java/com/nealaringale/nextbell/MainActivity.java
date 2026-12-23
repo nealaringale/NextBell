@@ -1751,12 +1751,12 @@ public class MainActivity extends ComponentActivity {
     private void buildWeekScreen() {
         LinearLayout page = scrollPage();
 
-        TextView eyebrow = sectionLabel("YOUR SCHEDULE");
+        TextView eyebrow = sectionLabel("TIMETABLE");
         eyebrow.setTextColor(ACCENT);
         page.addView(eyebrow);
 
         TextView title = text("Your week", themeHeadingSize(), TEXT);
-        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(0, dp(5), 0, 0);
         page.addView(title);
 
