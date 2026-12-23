@@ -140,49 +140,63 @@ exports.syncStudentMembershipToRosters = onDocumentWritten(
   async (event) => {
     const after = event.data && event.data.after;
     const before = event.data && event.data.before;
-    const profile = after && after.exists
-      ? after.data()
-      : (before && before.exists ? before.data() : null);
-    if (!profile) return;
-
+    const beforeProfile = before && before.exists ? before.data() : null;
+    const afterProfile = after && after.exists ? after.data() : null;
     const { institutionId, studentUid } = event.params;
     const institution = institutionRef(institutionId);
-    const eligible = !!(after && after.exists && text(profile.role) === "student");
-    const departmentId = text(profile.departmentId);
-    const divisionId = text(profile.divisionId);
-    const batchId = text(profile.batchId);
-    if (!departmentId || !divisionId) return;
+    const rosterChanges = new Map();
 
-    const sessions = await institution.collection("sessions")
-      .where("departmentId", "==", departmentId)
-      .where("divisionId", "==", divisionId)
-      .get();
-
-    const operations = [];
-    for (const sessionDoc of sessions.docs) {
-      const session = sessionDoc.data();
-      const assignedBatch = text(session.batchId);
-      const applies = !assignedBatch || assignedBatch === batchId;
-      const rosterRef = sessionDoc.ref.collection("roster").doc(studentUid);
-
-      if (eligible && applies) {
-        operations.push((batch) => batch.set(rosterRef, {
-          studentUid,
-          studentName: text(profile.studentName) || text(profile.displayName)
-            || text(profile.name) || "Student",
-          rollNumber: Number(profile.rollNumber || 0),
-          departmentId,
-          divisionId,
-          batchId,
-          sessionId: sessionDoc.id,
-          institutionId,
-          updatedAt: FieldValue.serverTimestamp()
-        }, { merge: true }));
-      } else {
-        operations.push((batch) => batch.delete(rosterRef));
+    // Remove old placement first. If the student remains in the same class,
+    // the new placement below overwrites that pending delete with an upsert.
+    if (beforeProfile && text(beforeProfile.role) === "student") {
+      const oldDepartment = text(beforeProfile.departmentId);
+      const oldDivision = text(beforeProfile.divisionId);
+      const oldBatch = text(beforeProfile.batchId);
+      if (oldDepartment && oldDivision) {
+        const oldSessions = await institution.collection("sessions")
+          .where("departmentId", "==", oldDepartment)
+          .where("divisionId", "==", oldDivision).get();
+        for (const sessionDoc of oldSessions.docs) {
+          const assignedBatch = text(sessionDoc.get("batchId"));
+          if (!assignedBatch || assignedBatch === oldBatch) {
+            const rosterRef = sessionDoc.ref.collection("roster").doc(studentUid);
+            rosterChanges.set(rosterRef.path, (batch) => batch.delete(rosterRef));
+          }
+        }
       }
     }
-    await commitInChunks(operations);
+
+    // Add the current student placement to every matching common or batch session.
+    if (afterProfile && text(afterProfile.role) === "student") {
+      const departmentId = text(afterProfile.departmentId);
+      const divisionId = text(afterProfile.divisionId);
+      const batchId = text(afterProfile.batchId);
+      if (departmentId && divisionId) {
+        const newSessions = await institution.collection("sessions")
+          .where("departmentId", "==", departmentId)
+          .where("divisionId", "==", divisionId).get();
+        for (const sessionDoc of newSessions.docs) {
+          const session = sessionDoc.data();
+          const assignedBatch = text(session.batchId);
+          if (assignedBatch && assignedBatch !== batchId) continue;
+          const rosterRef = sessionDoc.ref.collection("roster").doc(studentUid);
+          rosterChanges.set(rosterRef.path, (batch) => batch.set(rosterRef, {
+            studentUid,
+            studentName: text(afterProfile.studentName) || text(afterProfile.displayName)
+              || text(afterProfile.name) || "Student",
+            rollNumber: Number(afterProfile.rollNumber || 0),
+            departmentId,
+            divisionId,
+            batchId,
+            sessionId: sessionDoc.id,
+            institutionId,
+            updatedAt: FieldValue.serverTimestamp()
+          }, { merge: true }));
+        }
+      }
+    }
+
+    await commitInChunks(Array.from(rosterChanges.values()));
   }
 );
 
