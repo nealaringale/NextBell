@@ -183,29 +183,34 @@ public class MainActivity extends ComponentActivity {
     private android.animation.ObjectAnimator heroPulseAnimator;
     private String lastHeroState = "";
 
+    static final int DEFAULT_THEME_INDEX = 3;
+
     private static final String[] THEME_NAMES = {
-            "Slate", "Porcelain", "Dusk"
+            "Slate", "Porcelain", "Dusk", "Portland"
     };
 
     private static final String[] THEME_TAGS = {
-            "DARK", "LIGHT", "WARM"
+            "DARK", "LIGHT", "WARM", "DEFAULT"
     };
 
     private static final String[] THEME_DESCRIPTIONS = {
             "Quiet deep slate with serene sage-teal focus",
             "Warm alabaster paper with deep ink and calm slate-blue",
-            "Soft espresso-taupe with gentle sand for low-glare evenings"
+            "Soft espresso-taupe with gentle sand for low-glare evenings",
+            "Rain-washed neutrals, evergreen accents and a subtle copper detail"
     };
 
     // Design tokens: background, surface, raised surface, border, text, muted,
     // primary accent, accent container, secondary accent.
     private static final int[][] THEMES = {
-            // 0 · Slate (calm neutral dark)
+            // 0 · Slate (kept at its original index for saved preferences)
             {Color.rgb(14, 17, 22), Color.rgb(21, 26, 34), Color.rgb(29, 36, 48), Color.rgb(42, 51, 66), Color.rgb(238, 242, 246), Color.rgb(154, 166, 184), Color.rgb(124, 196, 184), Color.rgb(25, 48, 46), Color.rgb(167, 184, 216)},
-            // 1 · Porcelain (calm warm editorial light)
+            // 1 · Porcelain (kept at its original index for saved preferences)
             {Color.rgb(245, 244, 240), Color.rgb(252, 251, 249), Color.rgb(235, 233, 226), Color.rgb(218, 214, 204), Color.rgb(28, 32, 38), Color.rgb(91, 98, 110), Color.rgb(46, 94, 122), Color.rgb(227, 236, 241), Color.rgb(74, 120, 108)},
-            // 2 · Dusk (calm warm low-glare evening)
-            {Color.rgb(22, 19, 17), Color.rgb(32, 27, 24), Color.rgb(43, 37, 32), Color.rgb(62, 53, 46), Color.rgb(244, 238, 231), Color.rgb(180, 166, 152), Color.rgb(223, 184, 137), Color.rgb(54, 42, 30), Color.rgb(154, 184, 168)}
+            // 2 · Dusk (kept at its original index for saved preferences)
+            {Color.rgb(22, 19, 17), Color.rgb(32, 27, 24), Color.rgb(43, 37, 32), Color.rgb(62, 53, 46), Color.rgb(244, 238, 231), Color.rgb(180, 166, 152), Color.rgb(223, 184, 137), Color.rgb(54, 42, 30), Color.rgb(154, 184, 168)},
+            // 3 · Portland (mist, evergreen, warm stone and restrained copper)
+            {Color.rgb(241, 244, 238), Color.rgb(251, 252, 249), Color.rgb(229, 235, 226), Color.rgb(207, 216, 204), Color.rgb(32, 43, 36), Color.rgb(97, 112, 101), Color.rgb(47, 104, 83), Color.rgb(222, 235, 225), Color.rgb(181, 116, 73)}
     };
 
     private int BG;
@@ -299,7 +304,7 @@ public class MainActivity extends ComponentActivity {
                     }
                 });
         firebaseSyncManager.attach();
-        themeIndex = clampTheme(preferences.getInt(KEY_THEME, 0));
+        themeIndex = clampTheme(preferences.getInt(KEY_THEME, DEFAULT_THEME_INDEX));
         reducedMotion = preferences.getBoolean(KEY_REDUCED_MOTION, false);
         applyTheme();
 
@@ -481,7 +486,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private boolean isLightTheme() {
-        return themeIndex == 1;
+        return themeIndex == 1 || themeIndex == DEFAULT_THEME_INDEX;
     }
 
     private void applyTheme() {
@@ -837,10 +842,10 @@ public class MainActivity extends ComponentActivity {
                 item.setScaleY(1f);
             } else {
                 item.animate()
-                        .scaleX(selected ? 1.04f : 1f)
-                        .scaleY(selected ? 1.04f : 1f)
-                        .setDuration(210)
-                        .setInterpolator(new OvershootInterpolator(1.2f))
+                        .scaleX(selected ? 1.015f : 1f)
+                        .scaleY(selected ? 1.015f : 1f)
+                        .setDuration(110)
+                        .setInterpolator(new DecelerateInterpolator())
                         .start();
             }
         }
@@ -1842,6 +1847,60 @@ public class MainActivity extends ComponentActivity {
         subtitle.setPadding(0, dp(5), 0, dp(16));
         page.addView(subtitle);
 
+        LinearLayout cloudCard = cardColumn();
+        cloudCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        TextView cloudEyebrow = sectionLabel("CAMPUS ACCOUNT");
+        cloudEyebrow.setTextColor(ACCENT);
+        cloudCard.addView(cloudEyebrow);
+        campusCloudStatus = text("Checking your college connection…", 10, MUTED);
+        campusCloudStatus.setPadding(0, dp(5), 0, dp(10));
+        cloudCard.addView(campusCloudStatus);
+        campusCloudAction = actionButton(
+                CampusCloudRepository.hasSignedInUser(this) ? "REQUEST COLLEGE ACCESS" : "CONNECT ACCOUNT",
+                false);
+        cloudCard.addView(campusCloudAction, new LinearLayout.LayoutParams(-1, dp(42)));
+        campusCloudAction.setOnClickListener(v -> {
+            tap(v);
+            if (CampusCloudRepository.hasSignedInUser(this)) {
+                CampusCloudRepository.requestAccess(this, preferences, (success, message) -> {
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
+                        if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
+                            campusCloudStatus.setText(status);
+                            if (campusCloudAction != null) {
+                                campusCloudAction.setText(active ? "CAMPUS CONNECTED"
+                                        : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
+                                campusCloudAction.setEnabled(!active && !status.contains("submitted"));
+                            }
+                        }
+                    });
+                });
+            } else {
+                showFirebaseSyncDialog();
+            }
+        });
+        TextView privacyHint = text(
+                "Your records stay on this device until your college activates your student account. "
+                        + "Attendance is self-reported for this pilot; classroom verification is not enabled.",
+                8, MUTED);
+        privacyHint.setPadding(0, dp(8), 0, 0);
+        cloudCard.addView(privacyHint);
+        page.addView(cloudCard, sectionParams(0, 17));
+
+        CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
+            if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
+                campusCloudStatus.setText(status);
+                if (campusCloudAction != null) {
+                    campusCloudAction.setText(active ? "CAMPUS CONNECTED"
+                            : !CampusCloudRepository.hasSignedInUser(this)
+                                    ? "CONNECT ACCOUNT"
+                                    : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
+                    campusCloudAction.setEnabled(!active && !status.contains("submitted"));
+                }
+            }
+        });
+        CampusCloudRepository.syncPending(this, preferences);
+
         List<CampusAttendanceStore.AttendanceRecord> allAttendance =
                 CampusAttendanceStore.loadAttendance(preferences);
         int recorded = 0;
@@ -1901,58 +1960,7 @@ public class MainActivity extends ComponentActivity {
         summary.addView(metricFootnote);
         page.addView(summary, cardMargin());
 
-        LinearLayout cloudCard = cardColumn();
-        TextView cloudEyebrow = sectionLabel("COLLEGE CONNECTION");
-        cloudEyebrow.setTextColor(ACCENT);
-        cloudCard.addView(cloudEyebrow);
-        campusCloudStatus = text("Checking your college connection…", 10, MUTED);
-        campusCloudStatus.setPadding(0, dp(5), 0, dp(10));
-        cloudCard.addView(campusCloudStatus);
-        campusCloudAction = actionButton(
-                CampusCloudRepository.hasSignedInUser(this) ? "REQUEST COLLEGE ACCESS" : "CONNECT ACCOUNT",
-                false);
-        cloudCard.addView(campusCloudAction, new LinearLayout.LayoutParams(-1, dp(42)));
-        campusCloudAction.setOnClickListener(v -> {
-            tap(v);
-            if (CampusCloudRepository.hasSignedInUser(this)) {
-                CampusCloudRepository.requestAccess(this, preferences, (success, message) -> {
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-                    CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
-                        if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
-                            campusCloudStatus.setText(status);
-                            if (campusCloudAction != null) {
-                                campusCloudAction.setText(active ? "CAMPUS CONNECTED"
-                                        : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
-                                campusCloudAction.setEnabled(!active && !status.contains("submitted"));
-                            }
-                        }
-                    });
-                });
-            } else {
-                showFirebaseSyncDialog();
-            }
-        });
-        TextView privacyHint = text(
-                "Your records stay on this device until your college activates your student account. "
-                        + "Attendance is self-reported for this pilot; classroom verification is not enabled.",
-                8, MUTED);
-        privacyHint.setPadding(0, dp(8), 0, 0);
-        cloudCard.addView(privacyHint);
-        page.addView(cloudCard, cardMargin());
 
-        CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
-            if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
-                campusCloudStatus.setText(status);
-                if (campusCloudAction != null) {
-                    campusCloudAction.setText(active ? "CAMPUS CONNECTED"
-                            : !CampusCloudRepository.hasSignedInUser(this)
-                                    ? "CONNECT ACCOUNT"
-                                    : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
-                    campusCloudAction.setEnabled(!active && !status.contains("submitted"));
-                }
-            }
-        });
-        CampusCloudRepository.syncPending(this, preferences);
 
         LinearLayout dayHeader = new LinearLayout(this);
         dayHeader.setGravity(Gravity.CENTER_VERTICAL);
@@ -1976,114 +1984,45 @@ public class MainActivity extends ComponentActivity {
         List<TimetableData.ClassItem> classes = CollegeScheduleData.forDate(
                 getCollegeId(), getDivision(), getRollNumber(), getBatch(), selectedDate);
         List<TimetableData.ClassItem> academicClasses = new java.util.ArrayList<>();
-        for (TimetableData.ClassItem item : classes) if (item.isAcademic()) academicClasses.add(item);
+        for (TimetableData.ClassItem item : classes) {
+            if (item.isAcademic()) academicClasses.add(item);
+        }
+
+        String scheduleRange = academicClasses.isEmpty() ? "No scheduled sessions"
+                : formatTime(academicClasses.get(0).start) + " – "
+                        + formatTime(academicClasses.get(academicClasses.size() - 1).end);
+        TextView scheduleMeta = text(
+                academicClasses.size() + (academicClasses.size() == 1 ? " SESSION" : " SESSIONS")
+                        + "  ·  " + scheduleRange + "  ·  " + getStudentGroupLabel(),
+                9, MUTED);
+        scheduleMeta.setPadding(0, dp(2), 0, dp(11));
+        scheduleMeta.setMaxLines(2);
+        scheduleMeta.setLineSpacing(0f, 1.15f);
+        page.addView(scheduleMeta);
 
         if (academicClasses.isEmpty()) {
             page.addView(emptyStateView(R.drawable.ic_empty_calendar, "A clear day",
                     "There are no scheduled lectures for this date.", null, null),
                     sectionParams(0, 8));
         } else {
+            LinearLayout timeline = new LinearLayout(this);
+            timeline.setOrientation(LinearLayout.VERTICAL);
+            timeline.setPadding(dp(15), dp(2), dp(15), dp(2));
+            timeline.setBackground(round(SURFACE, blend(BORDER, BG, 0.22f), CARD_RADIUS));
+            timeline.setElevation(dp(1));
+
+            int lectureNumber = 0;
             for (TimetableData.ClassItem item : academicClasses) {
                 CampusAttendanceStore.Session session = CampusAttendanceStore.Session.from(
                         getCollegeId(), getDivision(), getRollNumber(), getBatch(), selectedDate, item);
                 if (session == null) continue;
-                LinearLayout card = cardColumn();
-                card.setPadding(dp(14), dp(13), dp(14), dp(13));
-                LinearLayout top = new LinearLayout(this);
-                top.setGravity(Gravity.CENTER_VERTICAL);
-                TextView subject = text(item.subject, 12, TEXT);
-                subject.setTypeface(Typeface.DEFAULT_BOLD);
-                subject.setMaxLines(2);
-                top.addView(subject, new LinearLayout.LayoutParams(0, -2, 1f));
-                String status = CampusAttendanceStore.attendanceStatus(preferences, session.id);
-                String attendanceLabel = CampusAttendanceStore.PRESENT.equals(status) ? "PRESENT"
-                        : CampusAttendanceStore.ABSENT.equals(status) ? "ABSENT" : "NOT RECORDED";
-                TextView statusChip = text(attendanceLabel, 8,
-                        CampusAttendanceStore.PRESENT.equals(status) ? ACCENT : MUTED);
-                statusChip.setTypeface(Typeface.DEFAULT_BOLD);
-                statusChip.setPadding(dp(8), dp(5), dp(8), dp(5));
-                statusChip.setBackground(round(
-                        CampusAttendanceStore.PRESENT.equals(status) ? ACCENT_BG : SURFACE_2,
-                        Color.TRANSPARENT, 99));
-                top.addView(statusChip);
-                card.addView(top);
-
-                String details = formatTime(item.start) + " – " + formatTime(item.end);
-                if (!item.room.trim().isEmpty()) details += "  ·  " + item.room;
-                if (!item.teacher.trim().isEmpty()) details += "\n" + item.teacher;
-                TextView meta = text(details, 9, MUTED);
-                meta.setPadding(0, dp(5), 0, dp(10));
-                card.addView(meta);
-
-                java.time.LocalDateTime attendanceOpens = java.time.LocalDateTime
-                        .of(selectedDate, LocalTime.parse(item.end)).minusMinutes(10);
-                boolean attendanceWindowOpen = !java.time.LocalDateTime.now(zone).isBefore(attendanceOpens);
-                if (status.isEmpty()) {
-                    if (attendanceWindowOpen) {
-                        boolean lectureEnded = !java.time.LocalDateTime.now(zone).isBefore(
-                                java.time.LocalDateTime.of(selectedDate, LocalTime.parse(item.end)));
-                        LinearLayout attendanceChoices = new LinearLayout(this);
-                        attendanceChoices.setGravity(Gravity.CENTER_VERTICAL);
-                        TextView present = actionButton("MARK PRESENT", true);
-                        attendanceChoices.addView(present,
-                                new LinearLayout.LayoutParams(0, dp(40), lectureEnded ? 1f : 1f));
-                        present.setOnClickListener(v ->
-                                markCampusAttendance(session, CampusAttendanceStore.PRESENT));
-                        if (lectureEnded) {
-                            TextView absent = actionButton("I WAS ABSENT", false);
-                            LinearLayout.LayoutParams absentParams =
-                                    new LinearLayout.LayoutParams(0, dp(40), 1f);
-                            absentParams.setMargins(dp(7), 0, 0, 0);
-                            attendanceChoices.addView(absent, absentParams);
-                            absent.setOnClickListener(v ->
-                                    markCampusAttendance(session, CampusAttendanceStore.ABSENT));
-                        }
-                        card.addView(attendanceChoices);
-                        if (!lectureEnded) {
-                            TextView promptHint = text("Attendance is open. Confirm present before the lecture ends.",
-                                    8, MUTED);
-                            promptHint.setPadding(0, dp(5), 0, 0);
-                            card.addView(promptHint);
-                        }
-                    } else {
-                        TextView waiting = text("Attendance opens 10 minutes before this lecture ends.",
-                                8, MUTED);
-                        card.addView(waiting);
-                    }
-                } else {
-                    TextView recordedHint = text(
-                            "Your self-reported attendance is saved on this device and will sync when campus access is active.",
-                            8, MUTED);
-                    card.addView(recordedHint);
+                if (lectureNumber > 0) {
+                    timeline.addView(divider(), new LinearLayout.LayoutParams(-1, dp(1)));
                 }
-
-                boolean feedbackReady = !java.time.LocalDateTime.now(zone).isBefore(
-                        java.time.LocalDateTime.of(selectedDate, LocalTime.parse(item.end)));
-                if (feedbackReady && CampusAttendanceStore.PRESENT.equals(status)) {
-                    boolean submitted = CampusAttendanceStore.hasFeedback(preferences, session.id);
-                    TextView feedbackButton = actionButton(
-                            submitted ? "FEEDBACK SUBMITTED" : "RATE THIS LECTURE", !submitted);
-                    feedbackButton.setEnabled(!submitted);
-                    LinearLayout.LayoutParams feedbackParams =
-                            new LinearLayout.LayoutParams(-1, dp(39));
-                    feedbackParams.topMargin = dp(9);
-                    card.addView(feedbackButton, feedbackParams);
-                    feedbackButton.setOnClickListener(v -> {
-                        tap(v);
-                        if (!submitted) showCampusFeedback(session);
-                    });
-                } else {
-                    String feedbackMessage = !feedbackReady
-                            ? "Lecture feedback becomes available after class."
-                            : CampusAttendanceStore.ABSENT.equals(status)
-                                ? "Feedback is available to students who attended this lecture."
-                                : "Mark present to unlock this lecture's feedback.";
-                    TextView feedbackHint = text(feedbackMessage, 8, MUTED);
-                    feedbackHint.setPadding(0, dp(7), 0, 0);
-                    card.addView(feedbackHint);
-                }
-                page.addView(card, sectionParams(0, 8));
+                lectureNumber++;
+                addCampusLectureRow(timeline, item, session, lectureNumber, selectedDate);
             }
+            page.addView(timeline, sectionParams(0, 12));
         }
 
         page.addView(sectionLabel("SUBJECT-WISE RECORD"), sectionParams(0, 17));
@@ -2202,6 +2141,167 @@ public class MainActivity extends ComponentActivity {
         note.setPadding(dp(3), dp(14), dp(3), 0);
         page.addView(note);
         addBottomSpace(page);
+    }
+
+    /**
+     * Timetable-first lecture row with clear class details and attendance actions.
+     */
+    private void addCampusLectureRow(LinearLayout parent, TimetableData.ClassItem item,
+                                     CampusAttendanceStore.Session session, int index,
+                                     LocalDate selectedDate) {
+        LocalDateTime now = LocalDateTime.now(zone);
+        LocalDateTime startsAt = LocalDateTime.of(selectedDate, LocalTime.parse(item.start));
+        LocalDateTime endsAt = LocalDateTime.of(selectedDate, LocalTime.parse(item.end));
+        boolean isToday = selectedDate.equals(LocalDate.now(zone));
+        boolean inProgress = isToday && !now.isBefore(startsAt) && now.isBefore(endsAt);
+        boolean lectureEnded = !now.isBefore(endsAt);
+        int durationMinutes = Math.max(0,
+                (LocalTime.parse(item.end).toSecondOfDay()
+                        - LocalTime.parse(item.start).toSecondOfDay()) / 60);
+
+        String attendanceStatus = CampusAttendanceStore.attendanceStatus(preferences, session.id);
+        String phaseLabel = inProgress ? "IN PROGRESS"
+                : isToday && now.isBefore(startsAt) ? "UPCOMING"
+                : lectureEnded ? "COMPLETED" : "SCHEDULED";
+        String attendanceLabel = CampusAttendanceStore.PRESENT.equals(attendanceStatus) ? "PRESENT"
+                : CampusAttendanceStore.ABSENT.equals(attendanceStatus) ? "ABSENT" : "NOT RECORDED";
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.TOP);
+        row.setBaselineAligned(false);
+        row.setPadding(0, dp(14), 0, dp(14));
+
+        LinearLayout timeRail = new LinearLayout(this);
+        timeRail.setOrientation(LinearLayout.VERTICAL);
+        TextView order = text(String.format(Locale.ENGLISH, "%02d", index), 8, ACCENT);
+        order.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        order.setLetterSpacing(0.08f);
+        timeRail.addView(order);
+        TextView start = text(formatTime(item.start), 12, TEXT);
+        start.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        start.setPadding(0, dp(5), 0, 0);
+        timeRail.addView(start);
+        TextView end = text(formatTime(item.end), 9, MUTED);
+        end.setPadding(0, dp(2), 0, 0);
+        timeRail.addView(end);
+        TextView duration = text(durationMinutes + " MIN", 7, SUBTLE);
+        duration.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        duration.setPadding(0, dp(5), 0, 0);
+        timeRail.addView(duration);
+        row.addView(timeRail, new LinearLayout.LayoutParams(dp(67), -2));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setBaselineAligned(false);
+        LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        detailsParams.leftMargin = dp(8);
+        row.addView(details, detailsParams);
+
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView subject = text(item.subject, 12, TEXT);
+        subject.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        subject.setLineSpacing(0f, 1.12f);
+        titleRow.addView(subject, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView phase = text(phaseLabel, 7, inProgress ? ACCENT : MUTED);
+        phase.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        phase.setLetterSpacing(0.04f);
+        phase.setPadding(dp(7), dp(5), dp(7), dp(5));
+        phase.setBackground(round(inProgress ? ACCENT_BG : SURFACE_2, Color.TRANSPARENT, 99));
+        LinearLayout.LayoutParams phaseParams = new LinearLayout.LayoutParams(-2, -2);
+        phaseParams.leftMargin = dp(7);
+        titleRow.addView(phase, phaseParams);
+        details.addView(titleRow);
+
+        String kindLabel = item.kind == null ? "CLASS" : item.kind.name().replace('_', ' ');
+        String identity = (item.code == null || item.code.trim().isEmpty()
+                ? "" : item.code.trim() + "  ·  ") + kindLabel;
+        if (item.audience != null && !item.audience.trim().isEmpty()
+                && !"COMMON".equalsIgnoreCase(item.audience.trim())) {
+            identity += "  ·  " + item.audience.trim();
+        }
+        TextView identityText = text(identity, 8, ACCENT_2);
+        identityText.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        identityText.setPadding(0, dp(4), 0, 0);
+        details.addView(identityText);
+
+        String room = item.room == null || item.room.trim().isEmpty()
+                ? "Room not listed" : item.room.trim();
+        String teacher = item.teacher == null || item.teacher.trim().isEmpty()
+                ? "Faculty details not listed" : item.teacher.trim();
+        TextView location = text(room + "  ·  " + teacher, 9, MUTED);
+        location.setLineSpacing(0f, 1.12f);
+        location.setPadding(0, dp(6), 0, dp(2));
+        details.addView(location);
+
+        TextView attendance = text("Attendance  ·  " + attendanceLabel, 8,
+                CampusAttendanceStore.PRESENT.equals(attendanceStatus) ? ACCENT : MUTED);
+        attendance.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        attendance.setPadding(0, dp(7), 0, dp(2));
+        details.addView(attendance);
+
+        LocalDateTime attendanceOpens = endsAt.minusMinutes(10);
+        boolean attendanceWindowOpen = !now.isBefore(attendanceOpens);
+        if (attendanceStatus.isEmpty()) {
+            if (attendanceWindowOpen) {
+                LinearLayout choices = new LinearLayout(this);
+                choices.setGravity(Gravity.CENTER_VERTICAL);
+                TextView present = actionButton("MARK PRESENT", true);
+                choices.addView(present, new LinearLayout.LayoutParams(0, dp(39), 1f));
+                present.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.PRESENT));
+                if (lectureEnded) {
+                    TextView absent = actionButton("I WAS ABSENT", false);
+                    LinearLayout.LayoutParams absentParams =
+                            new LinearLayout.LayoutParams(0, dp(39), 1f);
+                    absentParams.setMargins(dp(7), 0, 0, 0);
+                    choices.addView(absent, absentParams);
+                    absent.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.ABSENT));
+                }
+                LinearLayout.LayoutParams choicesParams = new LinearLayout.LayoutParams(-1, -2);
+                choicesParams.topMargin = dp(8);
+                details.addView(choices, choicesParams);
+                if (!lectureEnded) {
+                    TextView prompt = text("Confirm your attendance before this lecture ends.", 8, MUTED);
+                    prompt.setPadding(0, dp(5), 0, 0);
+                    details.addView(prompt);
+                }
+            } else {
+                TextView waiting = text("Attendance opens at "
+                        + formatTime(attendanceOpens.toLocalTime())
+                        + " (10 minutes before the end).", 8, MUTED);
+                waiting.setPadding(0, dp(5), 0, 0);
+                details.addView(waiting);
+            }
+        } else {
+            TextView saved = text("Saved on this device · syncs when campus access is active.", 8, MUTED);
+            saved.setPadding(0, dp(4), 0, 0);
+            details.addView(saved);
+        }
+
+        boolean feedbackReady = !now.isBefore(endsAt);
+        if (feedbackReady && CampusAttendanceStore.PRESENT.equals(attendanceStatus)) {
+            boolean submitted = CampusAttendanceStore.hasFeedback(preferences, session.id);
+            TextView feedbackButton = actionButton(
+                    submitted ? "FEEDBACK SUBMITTED" : "RATE THIS LECTURE", !submitted);
+            feedbackButton.setEnabled(!submitted);
+            LinearLayout.LayoutParams feedbackParams = new LinearLayout.LayoutParams(-1, dp(37));
+            feedbackParams.topMargin = dp(8);
+            details.addView(feedbackButton, feedbackParams);
+            feedbackButton.setOnClickListener(v -> {
+                tap(v);
+                if (!submitted) showCampusFeedback(session);
+            });
+        } else {
+            String feedbackMessage = !feedbackReady ? "Feedback opens after class."
+                    : CampusAttendanceStore.ABSENT.equals(attendanceStatus)
+                        ? "Feedback is available to students who attended."
+                        : "Mark present to unlock lecture feedback.";
+            TextView feedbackHint = text(feedbackMessage, 8, MUTED);
+            feedbackHint.setPadding(0, dp(4), 0, 0);
+            details.addView(feedbackHint);
+        }
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void markCampusAttendance(CampusAttendanceStore.Session session, String status) {
@@ -5071,14 +5171,18 @@ public class MainActivity extends ComponentActivity {
         appearanceHint.setPadding(0, dp(4), 0, dp(10));
         page.addView(appearanceHint);
 
+        HorizontalScrollView themeScroller = new HorizontalScrollView(this);
+        themeScroller.setHorizontalScrollBarEnabled(false);
+        themeScroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout themeRow = new LinearLayout(this);
         themeRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < THEME_NAMES.length; i++) {
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, dp(164), 1f);
-            if (i > 0) tp.setMargins(dp(10), 0, 0, 0);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(122), dp(164));
+            if (i > 0) tp.setMargins(dp(9), 0, 0, 0);
             themeRow.addView(themeCard(i), tp);
         }
-        page.addView(themeRow, sectionParams(0, 22));
+        themeScroller.addView(themeRow);
+        page.addView(themeScroller, sectionParams(0, 22));
 
         page.addView(sectionLabel("MOTION"), sectionParams(0, 7));
 
@@ -7178,7 +7282,7 @@ public class MainActivity extends ComponentActivity {
                 .setPositiveButton("Restore backup", (dialog, which) -> {
                     try {
                         LocalDataBackup.restore(preferences, backup);
-                        themeIndex = clampTheme(preferences.getInt(KEY_THEME, 0));
+                        themeIndex = clampTheme(preferences.getInt(KEY_THEME, DEFAULT_THEME_INDEX));
                         reducedMotion = preferences.getBoolean(KEY_REDUCED_MOTION, false);
                         selectedScreen = "home";
                         lastScreenIndex = 0;
@@ -7382,7 +7486,7 @@ public class MainActivity extends ComponentActivity {
         view.setAlpha(0f);
         view.setScaleX(1f);
         view.setScaleY(1f);
-        view.setTranslationX(forward ? dp(14) : -dp(14));
+        view.setTranslationX(forward ? dp(6) : -dp(6));
         view.setTranslationY(0);
 
         view.animate()
@@ -7391,7 +7495,7 @@ public class MainActivity extends ComponentActivity {
                 .scaleY(1f)
                 .translationX(0)
                 .translationY(0)
-                .setDuration(190)
+                .setDuration(115)
                 .setInterpolator(new DecelerateInterpolator(1.5f))
                 .start();
     }
@@ -7455,8 +7559,8 @@ public class MainActivity extends ComponentActivity {
                             .scaleX(1f)
                             .scaleY(1f)
                             .alpha(1f)
-                            .setDuration(220)
-                            .setInterpolator(new OvershootInterpolator(1.5f))
+                            .setDuration(125)
+                            .setInterpolator(new DecelerateInterpolator())
                             .start();
                     break;
             }
