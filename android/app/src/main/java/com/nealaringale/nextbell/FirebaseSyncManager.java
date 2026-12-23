@@ -187,7 +187,7 @@ public final class FirebaseSyncManager implements SharedPreferences.OnSharedPref
                 .remove("practical_group")
                 .remove("firebase_profile_extras_v1")
                 .remove("firebase_settings_extras_v1")
-                .putInt("theme", 0)
+                .putInt("theme", MainActivity.DEFAULT_THEME_INDEX)
                 .putLong("expense_daily_limit", 0L)
                 .putLong("expense_weekly_allowance", 0L)
                 .putLong("expense_alert_threshold", 5000L)
