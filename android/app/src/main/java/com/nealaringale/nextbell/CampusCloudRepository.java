@@ -27,7 +27,33 @@ public final class CampusCloudRepository {
     public interface ActionCallback { void onResult(boolean success, String message); }
 
     private static final String TAG = "CampusCloud";
+    private static final String KEY_LOCAL_OWNER_UID = "campus_records_owner_uid";
     private CampusCloudRepository() {}
+
+    /**
+     * Prevents private campus records created for one signed-in student from
+     * being uploaded under another student's account on the same device.
+     */
+    private static boolean bindLocalRecordsToUser(
+            SharedPreferences preferences, FirebaseUser user) {
+        if (preferences == null || user == null) return false;
+        String currentUid = user.getUid();
+        String previousUid = preferences.getString(KEY_LOCAL_OWNER_UID, "");
+        if (previousUid.isEmpty()) {
+            preferences.edit().putString(KEY_LOCAL_OWNER_UID, currentUid).apply();
+            return true;
+        }
+        if (previousUid.equals(currentUid)) return true;
+
+        // Account changed: old records stay out of the new account entirely.
+        preferences.edit()
+                .remove(CampusAttendanceStore.ATTENDANCE_KEY)
+                .remove(CampusAttendanceStore.FEEDBACK_KEY)
+                .putString(KEY_LOCAL_OWNER_UID, currentUid)
+                .apply();
+        Log.w(TAG, "Local campus records cleared after a Firebase account switch.");
+        return false;
+    }
 
     private static FirebaseApp firebaseApp(Context context) {
         try {
@@ -116,6 +142,9 @@ public final class CampusCloudRepository {
             callback.onResult(false, "Connect your NextBell account first.");
             return;
         }
+        if (!bindLocalRecordsToUser(preferences, user)) {
+            callback.onResult(false, "Campus records were reset because this device is now using a different account. You can continue with a fresh student record.");
+        }
 
         Map<String, Object> request = new HashMap<>();
         request.put("studentUid", user.getUid());
@@ -151,6 +180,7 @@ public final class CampusCloudRepository {
         FirebaseFirestore db = firestore(context);
         FirebaseUser user = auth == null ? null : auth.getCurrentUser();
         if (user == null || db == null) return;
+        if (!bindLocalRecordsToUser(preferences, user)) return;
 
         db.collection("institutions").document(collegeId).collection("members")
                 .document(user.getUid()).get().addOnSuccessListener(member -> {
@@ -181,6 +211,7 @@ public final class CampusCloudRepository {
         FirebaseFirestore db = firestore(context);
         FirebaseUser user = auth == null ? null : auth.getCurrentUser();
         if (user == null || db == null) return;
+        if (!bindLocalRecordsToUser(preferences, user)) return;
         db.collection("institutions").document(session.institutionId).collection("members")
                 .document(user.getUid()).get().addOnSuccessListener(member -> {
                     if (member.exists() && "student".equals(member.getString("role"))) {
@@ -197,6 +228,7 @@ public final class CampusCloudRepository {
         FirebaseFirestore db = firestore(context);
         FirebaseUser user = auth == null ? null : auth.getCurrentUser();
         if (user == null || db == null) return;
+        if (!bindLocalRecordsToUser(preferences, user)) return;
         db.collection("institutions").document(record.session.institutionId).collection("members")
                 .document(user.getUid()).get().addOnSuccessListener(member -> {
                     if (member.exists() && "student".equals(member.getString("role"))) {
