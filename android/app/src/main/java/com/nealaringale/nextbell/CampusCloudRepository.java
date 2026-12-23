@@ -12,9 +12,12 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.SetOptions;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Institutional cloud boundary for the student app.
@@ -28,6 +31,10 @@ public final class CampusCloudRepository {
 
     private static final String TAG = "CampusCloud";
     private static final String KEY_LOCAL_OWNER_UID = "campus_records_owner_uid";
+    private static final String KEY_SYNCED_ATTENDANCE_IDS = "campus_synced_attendance_v1";
+    private static final String KEY_SYNCED_FEEDBACK_IDS = "campus_synced_feedback_v1";
+    private static final Set<String> IN_FLIGHT_WRITES =
+            Collections.synchronizedSet(new HashSet<>());
     private CampusCloudRepository() {}
 
     /**
@@ -49,6 +56,8 @@ public final class CampusCloudRepository {
         preferences.edit()
                 .remove(CampusAttendanceStore.ATTENDANCE_KEY)
                 .remove(CampusAttendanceStore.FEEDBACK_KEY)
+                .remove(KEY_SYNCED_ATTENDANCE_IDS)
+                .remove(KEY_SYNCED_FEEDBACK_IDS)
                 .putString(KEY_LOCAL_OWNER_UID, currentUid)
                 .apply();
         Log.w(TAG, "Local campus records cleared after a Firebase account switch.");
@@ -256,10 +265,33 @@ public final class CampusCloudRepository {
         data.put("recordedAtMs", recordedAtMs);
         data.put("source", "student-self-report");
         String recordId = session.id + "_" + user.getUid();
-        db.collection("institutions").document(session.institutionId).collection("attendance")
-                .document(recordId).set(data, SetOptions.merge())
-                .addOnFailureListener(error ->
-                        Log.w(TAG, "Attendance is saved locally and will sync when access is available.", error));
+        if (isMarkedSynced(preferences, KEY_SYNCED_ATTENDANCE_IDS, recordId)) return;
+        String workId = "attendance:" + user.getUid() + ":" + recordId;
+        if (!beginWrite(workId)) return;
+
+        DocumentReference target = db.collection("institutions").document(session.institutionId)
+                .collection("attendance").document(recordId);
+        target.get().addOnSuccessListener(existing -> {
+            // Trusted functions may attach teacherUid after creation; never
+            // merge a student payload back over that mapping.
+            if (existing.exists()) {
+                markSynced(preferences, KEY_SYNCED_ATTENDANCE_IDS, recordId);
+                endWrite(workId);
+                return;
+            }
+            target.set(data)
+                    .addOnSuccessListener(unused -> {
+                        markSynced(preferences, KEY_SYNCED_ATTENDANCE_IDS, recordId);
+                        endWrite(workId);
+                    })
+                    .addOnFailureListener(error -> {
+                        endWrite(workId);
+                        Log.w(TAG, "Attendance remains local and will retry when access is available.", error);
+                    });
+        }).addOnFailureListener(error -> {
+            endWrite(workId);
+            Log.w(TAG, "Could not check attendance sync status; the local record is retained.", error);
+        });
     }
 
     private static void writeFeedback(FirebaseFirestore db, FirebaseUser user,
@@ -272,13 +304,59 @@ public final class CampusCloudRepository {
         data.put("ratings", ratings);
         data.put("comment", record.comment);
         data.put("submittedAtMs", record.submittedAtMs);
-        // Feedback responses are identity-protected. Teacher clients must read
-        // only server-produced aggregates, never this raw collection.
+        // Raw responses are immutable; staff read only server-produced aggregates.
         String recordId = record.session.id + "_" + user.getUid();
-        db.collection("institutions").document(record.session.institutionId)
-                .collection("feedbackResponses").document(recordId).set(data, SetOptions.merge())
-                .addOnFailureListener(error ->
-                        Log.w(TAG, "Feedback is saved locally; cloud sync will retry.", error));
+        if (isMarkedSynced(preferences, KEY_SYNCED_FEEDBACK_IDS, recordId)) return;
+        String workId = "feedback:" + user.getUid() + ":" + recordId;
+        if (!beginWrite(workId)) return;
+
+        DocumentReference target = db.collection("institutions").document(record.session.institutionId)
+                .collection("feedbackResponses").document(recordId);
+        target.get().addOnSuccessListener(existing -> {
+            if (existing.exists()) {
+                markSynced(preferences, KEY_SYNCED_FEEDBACK_IDS, recordId);
+                endWrite(workId);
+                return;
+            }
+            target.set(data)
+                    .addOnSuccessListener(unused -> {
+                        markSynced(preferences, KEY_SYNCED_FEEDBACK_IDS, recordId);
+                        endWrite(workId);
+                    })
+                    .addOnFailureListener(error -> {
+                        endWrite(workId);
+                        Log.w(TAG, "Feedback remains local and will retry when access is available.", error);
+                    });
+        }).addOnFailureListener(error -> {
+            endWrite(workId);
+            Log.w(TAG, "Could not check feedback sync status; the local response is retained.", error);
+        });
+    }
+
+    private static boolean isMarkedSynced(
+            SharedPreferences preferences, String key, String recordId) {
+        Set<String> synced = preferences.getStringSet(key, Collections.emptySet());
+        return synced != null && synced.contains(recordId);
+    }
+
+    private static void markSynced(
+            SharedPreferences preferences, String key, String recordId) {
+        Set<String> synced = new HashSet<>(
+                preferences.getStringSet(key, Collections.emptySet()));
+        synced.add(recordId);
+        preferences.edit().putStringSet(key, synced).apply();
+    }
+
+    private static boolean beginWrite(String workId) {
+        synchronized (IN_FLIGHT_WRITES) {
+            return IN_FLIGHT_WRITES.add(workId);
+        }
+    }
+
+    private static void endWrite(String workId) {
+        synchronized (IN_FLIGHT_WRITES) {
+            IN_FLIGHT_WRITES.remove(workId);
+        }
     }
 
     private static Map<String, Object> baseRecord(FirebaseUser user,
