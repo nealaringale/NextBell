@@ -321,9 +321,14 @@ service cloud.firestore {
               && resource.data.departmentId == member(institutionId).departmentId)
           || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
+          && request.resource.data.institutionId == institutionId
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.subject
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subject
+          && request.resource.data.subjectCode
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subjectCode
           && request.resource.data.divisionId
               == get(sessionPath(institutionId, request.resource.data.sessionId)).data.divisionId
           && request.resource.data.batchId
@@ -435,9 +440,14 @@ service cloud.firestore {
               && resource.data.departmentId == member(institutionId).departmentId)
           || isManagement(institutionId);
         allow create: if isTeacher(institutionId)
+          && request.resource.data.institutionId == institutionId
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
           && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.subject
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subject
+          && request.resource.data.teacherName
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.teacherName
           && request.resource.data.divisionId
               == get(sessionPath(institutionId, request.resource.data.sessionId)).data.divisionId
           && request.resource.data.batchId
