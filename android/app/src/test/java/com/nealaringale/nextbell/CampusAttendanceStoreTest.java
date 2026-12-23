@@ -3,6 +3,7 @@ package com.nealaringale.nextbell;
 import static org.junit.Assert.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import org.junit.Test;
 
@@ -59,6 +60,24 @@ public class CampusAttendanceStoreTest {
                 CollegeCatalog.NMIET, "B", 34, "B2", LocalDate.of(2026, 12, 24),
                 classItem("wed-phy", "COMMON", ""));
         assertNotEquals(first.id, second.id);
+    }
+
+    @Test
+    public void presentWindowIsLimitedToFinalTenMinutesOnTheSessionDate() {
+        LocalDate date = LocalDate.of(2026, 12, 24);
+        CampusAttendanceStore.Session session = CampusAttendanceStore.Session.from(
+                CollegeCatalog.NMIET, "B", 34, "B2", date,
+                classItem("wed-phy", "COMMON", ""));
+        assertFalse(CampusAttendanceStore.isPresentWindowOpen(session,
+                LocalDateTime.of(date, java.time.LocalTime.of(10, 49))));
+        assertTrue(CampusAttendanceStore.isPresentWindowOpen(session,
+                LocalDateTime.of(date, java.time.LocalTime.of(10, 50))));
+        assertTrue(CampusAttendanceStore.isPresentWindowOpen(session,
+                LocalDateTime.of(date, java.time.LocalTime.of(10, 59, 59))));
+        assertFalse(CampusAttendanceStore.isPresentWindowOpen(session,
+                LocalDateTime.of(date, java.time.LocalTime.of(11, 0))));
+        assertFalse(CampusAttendanceStore.isPresentWindowOpen(session,
+                LocalDateTime.of(date.plusDays(1), java.time.LocalTime.of(10, 55))));
     }
 
     @Test
