@@ -497,36 +497,27 @@ public class MainActivity extends ComponentActivity {
         BORDER = palette[3];
         TEXT = palette[4];
         MUTED = palette[5];
-        SUBTLE = blend(MUTED, BG, 0.55f);
+        SUBTLE = blend(MUTED, BG, 0.48f);
         ACCENT = palette[6];
         ACCENT_BG = palette[7];
         ACCENT_2 = palette[8];
 
-        switch (themeIndex) {
-            case 2: // Dusk · compact, editorial geometry
-                CARD_RADIUS = 16;
-                BUTTON_RADIUS = 12;
-                SMALL_RADIUS = 11;
-                NAV_RADIUS = 18;
-                CARD_ELEVATION = 3;
-                CONTROL_HEIGHT = 46;
-                break;
-            case 3: // Portland · organic, roomier geometry
-                CARD_RADIUS = 27;
-                BUTTON_RADIUS = 20;
-                SMALL_RADIUS = 17;
-                NAV_RADIUS = 30;
-                CARD_ELEVATION = 5;
-                CONTROL_HEIGHT = 50;
-                break;
-            default: // Slate and Porcelain preserve the original neutral geometry
-                CARD_RADIUS = 24;
-                BUTTON_RADIUS = 15;
-                SMALL_RADIUS = 13;
-                NAV_RADIUS = 28;
-                CARD_ELEVATION = 5;
-                CONTROL_HEIGHT = 48;
-                break;
+        CARD_RADIUS = 22;
+        BUTTON_RADIUS = 16;
+        SMALL_RADIUS = 13;
+        NAV_RADIUS = 25;
+        CARD_ELEVATION = 2;
+        CONTROL_HEIGHT = 48;
+
+        if (themeIndex == 3) {
+            // Portland keeps its roomier geometry; the original three themes
+            // retain the exact proportions from the Gemini UI.
+            CARD_RADIUS = 27;
+            BUTTON_RADIUS = 20;
+            SMALL_RADIUS = 17;
+            NAV_RADIUS = 30;
+            CARD_ELEVATION = 5;
+            CONTROL_HEIGHT = 50;
         }
 
         Window window = getWindow();
@@ -791,21 +782,15 @@ public class MainActivity extends ComponentActivity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(8), dp(7), dp(8), dp(7));
-        nav.setBackground(glassGradient(
-                SURFACE_2,
-                blend(SURFACE_2, BG, 0.45f),
-                BORDER,
-                NAV_RADIUS,
-                GradientDrawable.Orientation.LEFT_RIGHT
-        ));
-        nav.setElevation(dp(9));
+        nav.setPadding(dp(6), dp(5), dp(6), dp(5));
+        nav.setBackground(round(SURFACE, BORDER, NAV_RADIUS));
+        nav.setElevation(dp(12));
 
-        nav.addView(navItem("home", "Home", R.drawable.ic_home), navWeight());
-        nav.addView(navItem("week", "Week", R.drawable.ic_calendar), navWeight());
-        nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
+        nav.addView(navItem("home", "Today", R.drawable.ic_home), navWeight());
+        nav.addView(navItem("week", "Schedule", R.drawable.ic_calendar), navWeight());
         nav.addView(navItem("campus", "Campus", R.drawable.ic_attendance), navWeight());
-        nav.addView(navItem("settings", "Settings", R.drawable.ic_settings), navWeight());
+        nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
+        nav.addView(navItem("settings", "You", R.drawable.ic_settings), navWeight());
         return nav;
     }
 
@@ -817,7 +802,8 @@ public class MainActivity extends ComponentActivity {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(6), dp(5), dp(6), dp(5));
+        item.setPadding(dp(3), dp(6), dp(3), dp(5));
+        item.setMinimumHeight(dp(56));
         item.setClickable(true);
         item.setFocusable(true);
         item.setContentDescription(label);
@@ -826,7 +812,7 @@ public class MainActivity extends ComponentActivity {
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
         icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        item.addView(icon, new LinearLayout.LayoutParams(dp(21), dp(21)));
 
         TextView caption = text(label, 9, MUTED);
         caption.setGravity(Gravity.CENTER);
@@ -859,18 +845,18 @@ public class MainActivity extends ComponentActivity {
             item.setBackground(ripple(
                     selected ? ACCENT_BG : Color.TRANSPARENT,
                     blend(ACCENT_BG, BG, 0.32f),
-                    selected ? ACCENT : Color.TRANSPARENT,
-                    Math.max(10, SMALL_RADIUS)
+                    Color.TRANSPARENT,
+                    Math.max(12, SMALL_RADIUS)
             ));
             if (reducedMotion) {
                 item.setScaleX(1f);
                 item.setScaleY(1f);
             } else {
                 item.animate()
-                        .scaleX(selected ? 1.03f : 1f)
-                        .scaleY(selected ? 1.03f : 1f)
-                        .setDuration(170)
-                        .setInterpolator(new DecelerateInterpolator())
+                        .scaleX(selected ? 1.04f : 1f)
+                        .scaleY(selected ? 1.04f : 1f)
+                        .setDuration(210)
+                        .setInterpolator(new OvershootInterpolator(1.2f))
                         .start();
             }
         }
@@ -893,6 +879,9 @@ public class MainActivity extends ComponentActivity {
         if (sameTab) {
             hapticTick(bottomNav);
             return;
+        }
+        if (bottomNav != null && !previousScreen.equals(screen)) {
+            hapticTick(bottomNav);
         }
         selectedScreen = screen;
         if ("week".equals(screen)) {
@@ -1577,28 +1566,35 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout titleBlock = new LinearLayout(this);
         titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(titleBlock, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView eyebrow = sectionLabel("YOUR DAY");
-        eyebrow.setTextColor(ACCENT);
-        titleBlock.addView(eyebrow);
-
-        TextView brand = text("NextBell", themeHeadingSize(), TEXT);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
-        brand.setPadding(0, dp(3), 0, 0);
-        titleBlock.addView(brand);
+        TextView dateEyebrow = sectionLabel(
+                ZonedDateTime.now(zone).format(DateTimeFormatter.ofPattern("EEEE · d MMM", Locale.ENGLISH))
+                        .toUpperCase(Locale.ENGLISH));
+        dateEyebrow.setTextColor(ACCENT);
+        titleBlock.addView(dateEyebrow);
 
         greetingText = text(
                 greetingForHour(ZonedDateTime.now(zone).getHour()) + ", " + getName(),
-                12,
-                MUTED
+                24,
+                TEXT
         );
-        greetingText.setPadding(0, dp(4), 0, 0);
+        greetingText.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        greetingText.setPadding(0, dp(5), 0, 0);
+        greetingText.setMaxLines(1);
+        greetingText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleBlock.addView(greetingText);
+
+        TextView collegeLine = text(CollegeCatalog.name(getCollegeId()), 10, MUTED);
+        collegeLine.setPadding(0, dp(4), 0, 0);
+        collegeLine.setMaxLines(1);
+        collegeLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleBlock.addView(collegeLine);
 
         LinearLayout clockBlock = new LinearLayout(this);
         clockBlock.setOrientation(LinearLayout.VERTICAL);
-        clockBlock.setGravity(Gravity.END);
+        clockBlock.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
         liveClock = text("--:--", 15, TEXT);
         liveClock.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -1610,10 +1606,10 @@ public class MainActivity extends ComponentActivity {
         liveDate.setPadding(0, dp(3), 0, 0);
         clockBlock.addView(liveDate);
 
-        TextView avatar = avatarText();
-        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(46), dp(46));
-        avatarParams.setMargins(dp(11), 0, 0, 0);
         top.addView(clockBlock);
+        TextView avatar = avatarText();
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        avatarParams.setMargins(dp(10), 0, 0, 0);
         top.addView(avatar, avatarParams);
         page.addView(top);
 
@@ -1623,39 +1619,41 @@ public class MainActivity extends ComponentActivity {
         profileBadge = text(getStudentGroupLabel(), 10, ACCENT);
         profileBadge.setGravity(Gravity.CENTER);
         profileBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        profileBadge.setPadding(dp(13), dp(7), dp(13), dp(7));
-        profileBadge.setBackground(ripple(ACCENT_BG, blend(ACCENT_BG, BG, 0.35f), Color.TRANSPARENT, 999));
+        profileBadge.setPadding(dp(12), dp(7), dp(12), dp(7));
+        profileBadge.setBackground(round(ACCENT_BG, Color.TRANSPARENT, 999));
         profileBadge.setClickable(true);
-        installPressAnimation(profileBadge);
+        profileBadge.setFocusable(true);
         profileBadge.setOnClickListener(v -> navigate("settings"));
         profileRow.addView(profileBadge);
 
-        TextView localTag = text("●  LOCAL TIME", 8, SUBTLE);
+        TextView localTag = text("●  LIVE SCHEDULE", 8, MUTED);
         localTag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        localTag.setLetterSpacing(0.08f);
+        localTag.setLetterSpacing(0.07f);
         localTag.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams localTagParams = new LinearLayout.LayoutParams(0, -2, 1f);
         profileRow.addView(localTag, localTagParams);
 
         LinearLayout.LayoutParams profileParams = new LinearLayout.LayoutParams(-1, -2);
-        profileParams.setMargins(0, dp(13), 0, dp(17));
+        profileParams.setMargins(0, dp(14), 0, dp(18));
         page.addView(profileRow, profileParams);
 
         homeHero = new LinearLayout(this);
         homeHero.setOrientation(LinearLayout.VERTICAL);
-        homeHero.setPadding(dp(19), dp(18), dp(19), dp(18));
+        homeHero.setPadding(dp(19), dp(19), dp(19), dp(18));
         homeHero.setElevation(dp(CARD_ELEVATION + 1));
-        homeHero.setBackground(glassGradient(SURFACE, SURFACE_2, BORDER, CARD_RADIUS,
-                GradientDrawable.Orientation.TL_BR));
+        homeHero.setBackground(gradientRound(
+                SURFACE, SURFACE_2, BORDER, CARD_RADIUS,
+                GradientDrawable.Orientation.TL_BR
+        ));
 
         LinearLayout heroTop = new LinearLayout(this);
         heroTop.setGravity(Gravity.CENTER_VERTICAL);
 
         heroPulseDot = new View(this);
         heroPulseDot.setBackground(round(ACCENT, Color.TRANSPARENT, 999));
-        heroTop.addView(heroPulseDot, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        heroTop.addView(heroPulseDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
 
-        heroLabel = sectionLabel("NEXT CLASS");
+        heroLabel = sectionLabel("UP NEXT");
         heroLabel.setTextColor(ACCENT);
         heroLabel.setPadding(dp(8), 0, 0, 0);
         heroTop.addView(heroLabel, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1666,9 +1664,9 @@ public class MainActivity extends ComponentActivity {
         heroTop.addView(heroTimeRange);
         homeHero.addView(heroTop);
 
-        heroSubject = text("Loading…", 27, TEXT);
-        heroSubject.setTypeface(Typeface.DEFAULT_BOLD);
-        heroSubject.setPadding(0, dp(10), 0, 0);
+        heroSubject = text("Loading schedule…", 25, TEXT);
+        heroSubject.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        heroSubject.setPadding(0, dp(12), 0, 0);
         heroSubject.setMaxLines(2);
         homeHero.addView(heroSubject);
 
@@ -1678,8 +1676,8 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout locationRow = new LinearLayout(this);
         locationRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, dp(56));
-        locationParams.setMargins(0, dp(14), 0, 0);
+        LinearLayout.LayoutParams locationParams = new LinearLayout.LayoutParams(-1, dp(54));
+        locationParams.setMargins(0, dp(15), 0, 0);
 
         heroRoomText = metricText("ROOM", "—", TEXT);
         heroRoomText.setBackground(round(SURFACE_2, Color.TRANSPARENT, SMALL_RADIUS));
@@ -1694,67 +1692,68 @@ public class MainActivity extends ComponentActivity {
 
         LinearLayout countdownRow = new LinearLayout(this);
         countdownRow.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
-        countdownRow.setPadding(0, dp(17), 0, 0);
+        countdownRow.setPadding(0, dp(16), 0, 0);
 
-        heroCountdown = text("--:--", 38, TEXT);
+        heroCountdown = text("—", 34, TEXT);
         heroCountdown.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         countdownRow.addView(heroCountdown, new LinearLayout.LayoutParams(0, -2, 1f));
 
         heroCountdownLabel = text("until it starts", 10, MUTED);
         heroCountdownLabel.setGravity(Gravity.END | Gravity.BOTTOM);
-        heroCountdownLabel.setPadding(0, 0, 0, dp(3));
+        heroCountdownLabel.setPadding(0, 0, 0, dp(4));
         countdownRow.addView(heroCountdownLabel);
         homeHero.addView(countdownRow);
 
         LinearLayout.LayoutParams heroParams = new LinearLayout.LayoutParams(-1, -2);
-        heroParams.setMargins(0, 0, 0, dp(15));
+        heroParams.setMargins(0, 0, 0, dp(16));
         page.addView(homeHero, heroParams);
 
-        LinearLayout quickRow = new LinearLayout(this);
-        quickRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView todayButton = actionButton("TODAY", true);
-        quickRow.addView(todayButton, new LinearLayout.LayoutParams(dp(88), dp(40)));
-        todayButton.setOnClickListener(v -> {
-            tap(v);
-            navigate("home");
-        });
+        TextView timetableAction = actionButton("TIMETABLE", true);
+        TextView aiAction = actionButton("ASK AI", false);
+        TextView campusAction = actionButton("CAMPUS", false);
 
-        TextView weekButton = actionButton("VIEW WEEK  →", false);
-        LinearLayout.LayoutParams weekParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
-        weekParams.setMargins(dp(9), 0, 0, 0);
-        quickRow.addView(weekButton, weekParams);
-        weekButton.setOnClickListener(v -> {
+        shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, dp(44), 0.92f);
+        aiParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(aiAction, aiParams);
+        LinearLayout.LayoutParams campusParams = new LinearLayout.LayoutParams(0, dp(44), 0.92f);
+        campusParams.setMargins(dp(7), 0, 0, 0);
+        shortcuts.addView(campusAction, campusParams);
+
+        timetableAction.setOnClickListener(v -> {
             tap(v);
             navigate("week");
         });
-
-        TextView aiAction = actionButton("ASK AI", false);
-        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(dp(76), dp(40));
-        aiParams.setMargins(dp(9), 0, 0, 0);
-        quickRow.addView(aiAction, aiParams);
         aiAction.setOnClickListener(v -> {
             tap(v);
             startActivity(new Intent(this, NextBellAiActivity.class));
         });
+        campusAction.setOnClickListener(v -> {
+            tap(v);
+            navigate("campus");
+        });
 
-        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2);
-        quickParams.setMargins(0, 0, 0, dp(19));
-        page.addView(quickRow, quickParams);
+        LinearLayout.LayoutParams shortcutParams = new LinearLayout.LayoutParams(-1, -2);
+        shortcutParams.setMargins(0, 0, 0, dp(23));
+        page.addView(shortcuts, shortcutParams);
 
         LinearLayout sectionHeader = new LinearLayout(this);
         sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
 
-        homeDayLabel = text("TODAY", 14, TEXT);
-        homeDayLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        homeDayLabel = text("TODAY'S FLOW", 14, TEXT);
+        homeDayLabel.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         sectionHeader.addView(homeDayLabel, new LinearLayout.LayoutParams(0, -2, 1f));
 
         homeSummary = text("", 9, MUTED);
+        homeSummary.setGravity(Gravity.END);
         sectionHeader.addView(homeSummary);
         page.addView(sectionHeader);
 
-        TextView helper = text("Classes and breaks, in order.", 10, MUTED);
-        helper.setPadding(0, dp(4), 0, dp(12));
+        TextView helper = text("Your classes and breaks, in chronological order.", 10, MUTED);
+        helper.setPadding(0, dp(5), 0, dp(13));
         page.addView(helper);
 
         homeSchedule = new LinearLayout(this);
@@ -1767,12 +1766,12 @@ public class MainActivity extends ComponentActivity {
     private void buildWeekScreen() {
         LinearLayout page = scrollPage();
 
-        TextView eyebrow = sectionLabel("TIMETABLE");
+        TextView eyebrow = sectionLabel("YOUR SCHEDULE");
         eyebrow.setTextColor(ACCENT);
         page.addView(eyebrow);
 
         TextView title = text("Your week", themeHeadingSize(), TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         title.setPadding(0, dp(5), 0, 0);
         page.addView(title);
 
@@ -5478,22 +5477,17 @@ public class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setBackground(gradientRound(
-                BG,
-                blend(BG, ACCENT, themeIndex == 4 ? 0.035f : 0.055f),
-                Color.TRANSPARENT,
-                0,
-                themeGradientOrientation()
-        ));
+        scroll.setBackgroundColor(BG);
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipToPadding(false);
         int horizontalPadding = themeContentPadding();
         body.setPadding(
                 dp(horizontalPadding),
                 dp(themeTopPadding()),
                 dp(horizontalPadding),
-                dp(30)
+                dp(28)
         );
         scroll.addView(body);
 
@@ -6450,16 +6444,19 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void tap(View view) {
-        if (view == null || reducedMotion) return;
+        if (view == null) return;
+        hapticTick(view);
+        if (reducedMotion) return;
+        view.animate().cancel();
         view.animate()
-                .scaleX(0.97f)
-                .scaleY(0.97f)
-                .setDuration(70)
+                .scaleX(0.955f)
+                .scaleY(0.955f)
+                .setDuration(75)
                 .withEndAction(() -> view.animate()
                         .scaleX(1f)
                         .scaleY(1f)
-                        .setDuration(110)
-                        .setInterpolator(new DecelerateInterpolator())
+                        .setDuration(220)
+                        .setInterpolator(new OvershootInterpolator(1.6f))
                         .start())
                 .start();
     }
@@ -7455,30 +7452,15 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int themeHeadingSize() {
-        switch (themeIndex) {
-            case 1: return 30;
-            case 2: return 28;
-            case 3: return 30;
-            default: return 29;
-        }
+        return 30;
     }
 
     private int themeContentPadding() {
-        switch (themeIndex) {
-            case 1: return 20;
-            case 2: return 22;
-            case 3: return 19;
-            default: return 20;
-        }
+        return 20;
     }
 
     private int themeTopPadding() {
-        switch (themeIndex) {
-            case 1: return 18;
-            case 2: return 24;
-            case 3: return 17;
-            default: return 18;
-        }
+        return 20;
     }
 
     private GradientDrawable.Orientation themeGradientOrientation() {
@@ -7565,10 +7547,10 @@ public class MainActivity extends ComponentActivity {
                 case android.view.MotionEvent.ACTION_DOWN:
                     v.animate().cancel();
                     v.animate()
-                            .scaleX(0.985f)
-                            .scaleY(0.985f)
-                            .alpha(0.96f)
-                            .setDuration(65)
+                            .scaleX(0.962f)
+                            .scaleY(0.962f)
+                            .alpha(0.92f)
+                            .setDuration(75)
                             .setInterpolator(new DecelerateInterpolator())
                             .start();
                     break;
@@ -7579,8 +7561,8 @@ public class MainActivity extends ComponentActivity {
                             .scaleX(1f)
                             .scaleY(1f)
                             .alpha(1f)
-                            .setDuration(110)
-                            .setInterpolator(new DecelerateInterpolator())
+                            .setDuration(220)
+                            .setInterpolator(new OvershootInterpolator(1.5f))
                             .start();
                     break;
             }
