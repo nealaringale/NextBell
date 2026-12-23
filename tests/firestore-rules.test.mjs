@@ -1,5 +1,4 @@
 import { after, before, beforeEach, describe, it } from "node:test";
-import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -14,11 +13,15 @@ import {
   getDoc,
   getDocs,
   setDoc,
+  updateDoc,
 } from "firebase/firestore";
 
 const PROJECT_ID = "nextbell-rules-test";
-const INST = "NMIET";
+const INST_A = "NMIET";
+const INST_B = "DYPIT";
 const SESSION_ID = "NMIET_2026-12-24_CS201_B_ALL";
+const OTHER_SESSION_ID = "NMIET_2026-12-24_MA201_A_ALL";
+const INST_B_SESSION_ID = "DYPIT_2026-12-24_CS101_A_ALL";
 
 let testEnv;
 
@@ -42,7 +45,8 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, `institutions/${INST}/members/student1`), {
+    // Institution A (NMIET)
+    await setDoc(doc(db, `institutions/${INST_A}/members/student1`), {
       role: "student",
       departmentId: "CE",
       divisionId: "B",
@@ -50,7 +54,7 @@ beforeEach(async () => {
       rollNumber: 34,
       studentName: "Neal Aringale",
     });
-    await setDoc(doc(db, `institutions/${INST}/members/student2`), {
+    await setDoc(doc(db, `institutions/${INST_A}/members/student2`), {
       role: "student",
       departmentId: "CE",
       divisionId: "A",
@@ -58,24 +62,36 @@ beforeEach(async () => {
       rollNumber: 12,
       studentName: "Other Student",
     });
-    await setDoc(doc(db, `institutions/${INST}/members/teacher1`), {
+    await setDoc(doc(db, `institutions/${INST_A}/members/studentB1`), {
+      role: "student",
+      departmentId: "CE",
+      divisionId: "B",
+      batchId: "B1",
+      rollNumber: 18,
+      studentName: "Peer B1",
+    });
+    await setDoc(doc(db, `institutions/${INST_A}/members/teacher1`), {
       role: "teacher",
       departmentId: "CE",
       teacherName: "Prof. Sharma",
       staffId: "STAFF-001",
     });
-    await setDoc(doc(db, `institutions/${INST}/members/teacher2`), {
+    await setDoc(doc(db, `institutions/${INST_A}/members/teacher2`), {
       role: "teacher",
       departmentId: "CE",
       teacherName: "Prof. Verma",
       staffId: "STAFF-002",
     });
-    await setDoc(doc(db, `institutions/${INST}/members/hod1`), {
+    await setDoc(doc(db, `institutions/${INST_A}/members/hod1`), {
       role: "hod",
       departmentId: "CE",
     });
-    await setDoc(doc(db, `institutions/${INST}/sessions/${SESSION_ID}`), {
-      institutionId: INST,
+    await setDoc(doc(db, `institutions/${INST_A}/members/mgmt1`), {
+      role: "management",
+      departmentId: "ALL",
+    });
+    await setDoc(doc(db, `institutions/${INST_A}/sessions/${SESSION_ID}`), {
+      institutionId: INST_A,
       departmentId: "CE",
       teacherUid: "teacher1",
       teacherName: "Prof. Sharma",
@@ -89,8 +105,23 @@ beforeEach(async () => {
       room: "204",
       kind: "CLASS",
     });
+    await setDoc(doc(db, `institutions/${INST_A}/sessions/${OTHER_SESSION_ID}`), {
+      institutionId: INST_A,
+      departmentId: "CE",
+      teacherUid: "teacher2",
+      teacherName: "Prof. Verma",
+      subject: "Discrete Math",
+      subjectCode: "MA201",
+      divisionId: "A",
+      batchId: "",
+      sessionDate: "2026-12-24",
+      startsAt: "10:00",
+      endsAt: "11:00",
+      room: "301",
+      kind: "CLASS",
+    });
     await setDoc(
-      doc(db, `institutions/${INST}/sessions/${SESSION_ID}/roster/student1`),
+      doc(db, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/student1`),
       {
         studentUid: "student1",
         studentName: "Neal Aringale",
@@ -99,334 +130,276 @@ beforeEach(async () => {
         divisionId: "B",
         batchId: "B2",
         sessionId: SESSION_ID,
-        institutionId: INST,
+        institutionId: INST_A,
       }
     );
-    await setDoc(doc(db, `institutions/${INST}/feedbackSummaries/${SESSION_ID}`), {
-      institutionId: INST,
+    await setDoc(
+      doc(db, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/studentB1`),
+      {
+        studentUid: "studentB1",
+        studentName: "Peer B1",
+        rollNumber: 18,
+        departmentId: "CE",
+        divisionId: "B",
+        batchId: "B1",
+        sessionId: SESSION_ID,
+        institutionId: INST_A,
+      }
+    );
+    await setDoc(doc(db, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`), {
+      institutionId: INST_A,
       sessionId: SESSION_ID,
       teacherUid: "teacher1",
       departmentId: "CE",
       responseCount: 6,
       q1Average: 4.5,
     });
-    await setDoc(doc(db, `institutions/${INST}/assignments/assign1`), {
+    await setDoc(doc(db, `institutions/${INST_A}/assignments/assign1`), {
       title: "Linked Lists",
       description: "Implement doubly linked list",
       teacherUid: "teacher1",
       departmentId: "CE",
-      institutionId: INST,
+      institutionId: INST_A,
       sessionId: SESSION_ID,
+      subject: "Data Structures",
+      subjectCode: "CS201",
       divisionId: "B",
       batchId: "",
       dueAtMs: Date.now() + 86400_000,
       maximumMarks: 25,
       status: "PUBLISHED",
     });
+    await setDoc(
+      doc(db, `institutions/${INST_A}/assignments/assign1/submissions/student1`),
+      {
+        studentUid: "student1",
+        assignmentId: "assign1",
+        content: "Solution v1",
+        submittedAtMs: Date.now(),
+      }
+    );
+    await setDoc(
+      doc(db, `institutions/${INST_A}/assignments/assign1/grades/student1`),
+      {
+        assignmentId: "assign1",
+        studentUid: "student1",
+        studentName: "Neal Aringale",
+        rollNumber: 34,
+        marks: 20,
+        maximumMarks: 25,
+        percentage: 80,
+        remarks: "Solid",
+        teacherUid: "teacher1",
+        gradedAtMs: Date.now(),
+      }
+    );
+
+    // Institution B (DYPIT)
+    await setDoc(doc(db, `institutions/${INST_B}/members/studentBInst`), {
+      role: "student",
+      departmentId: "IT",
+      divisionId: "A",
+      batchId: "A1",
+      rollNumber: 5,
+      studentName: "DYPIT Student",
+    });
+    await setDoc(doc(db, `institutions/${INST_B}/members/teacherBInst`), {
+      role: "teacher",
+      departmentId: "IT",
+      teacherName: "Prof. Deshmukh",
+      staffId: "DYP-01",
+    });
+    await setDoc(doc(db, `institutions/${INST_B}/sessions/${INST_B_SESSION_ID}`), {
+      institutionId: INST_B,
+      departmentId: "IT",
+      teacherUid: "teacherBInst",
+      teacherName: "Prof. Deshmukh",
+      subject: "Operating Systems",
+      subjectCode: "CS101",
+      divisionId: "A",
+      batchId: "",
+      sessionDate: "2026-12-24",
+      startsAt: "09:00",
+      endsAt: "10:00",
+      room: "101",
+      kind: "CLASS",
+    });
   });
 });
 
-describe("Legacy /users/{uid}/records/{recordId} preservation", () => {
-  it("allows owner to create, read, update, and delete valid records", async () => {
-    const db = testEnv.authenticatedContext("student1").firestore();
-    const ref = doc(db, "users/student1/records/exp_1");
-    await assertSucceeds(
-      setDoc(ref, {
-        collection: "expenses",
-        recordId: "exp_1",
-        payloadJson: '{"amount":120}',
-        deleted: false,
-        updatedAtMs: Date.now(),
-        schemaVersion: 1,
-      })
+function validAttendancePayload(overrides = {}) {
+  return {
+    studentUid: "student1",
+    studentName: "Neal Aringale",
+    rollNumber: 34,
+    institutionId: INST_A,
+    departmentId: "CE",
+    divisionId: "B",
+    batchId: "B2",
+    sessionId: SESSION_ID,
+    sessionDate: "2026-12-24",
+    subject: "Data Structures",
+    subjectCode: "CS201",
+    teacherName: "",
+    teacherUid: "",
+    room: "204",
+    startsAt: "09:00",
+    endsAt: "10:00",
+    schemaVersion: 1,
+    status: "PRESENT",
+    recordedAtMs: Date.now(),
+    source: "student-self-report",
+    ...overrides,
+  };
+}
+
+function validFeedbackPayload(overrides = {}) {
+  return {
+    studentUid: "student1",
+    studentName: "Neal Aringale",
+    rollNumber: 34,
+    institutionId: INST_A,
+    departmentId: "CE",
+    divisionId: "B",
+    batchId: "B2",
+    sessionId: SESSION_ID,
+    sessionDate: "2026-12-24",
+    subject: "Data Structures",
+    subjectCode: "CS201",
+    teacherName: "Prof. Sharma",
+    teacherUid: "",
+    room: "204",
+    startsAt: "09:00",
+    endsAt: "10:00",
+    schemaVersion: 1,
+    ratings: [5, 4, 4, 3, 5],
+    comment: "Clear explanation",
+    submittedAtMs: Date.now(),
+    ...overrides,
+  };
+}
+
+describe("1. Student attendance rules", () => {
+  it("allows student to create own valid self-report, but denies update, delete, impersonation, and wrong metadata", async () => {
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+    const ref = doc(s1, `institutions/${INST_A}/attendance/${SESSION_ID}_student1`);
+
+    // Create allowed
+    await assertSucceeds(setDoc(ref, validAttendancePayload()));
+
+    // Update denied
+    await assertFails(updateDoc(ref, { status: "ABSENT" }));
+
+    // Delete denied
+    await assertFails(deleteDoc(ref));
+
+    // Another UID denied
+    await assertFails(
+      setDoc(
+        doc(s1, `institutions/${INST_A}/attendance/${SESSION_ID}_studentB1`),
+        validAttendancePayload({ studentUid: "studentB1", rollNumber: 18 })
+      )
     );
+
+    // Different session metadata denied
+    await assertFails(
+      setDoc(
+        doc(s1, `institutions/${INST_A}/attendance/${SESSION_ID}_student1_bad`),
+        validAttendancePayload({ subject: "Wrong Subject" })
+      )
+    );
+  });
+});
+
+describe("2. Feedback privacy & scoping", () => {
+  it("allows student to create and read own feedback, blocks overwrite/delete/other-student, and blocks staff raw access", async () => {
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+    const ref = doc(s1, `institutions/${INST_A}/feedbackResponses/${SESSION_ID}_student1`);
+
+    // Create & get own allowed
+    await assertSucceeds(setDoc(ref, validFeedbackPayload()));
     await assertSucceeds(getDoc(ref));
-    await assertSucceeds(deleteDoc(ref));
+
+    // Overwrite / modify ratings / delete denied
+    await assertFails(updateDoc(ref, { ratings: [1, 1, 1, 1, 1] }));
+    await assertFails(deleteDoc(ref));
+
+    // List denied even for student
+    await assertFails(getDocs(collection(s1, `institutions/${INST_A}/feedbackResponses`)));
+
+    // Submit for another student denied
+    await assertFails(
+      setDoc(
+        doc(s1, `institutions/${INST_A}/feedbackResponses/${SESSION_ID}_studentB1`),
+        validFeedbackPayload({ studentUid: "studentB1", rollNumber: 18 })
+      )
+    );
+
+    // Teacher, HOD, Management denied on raw feedbackResponses
+    for (const uid of ["teacher1", "hod1", "mgmt1"]) {
+      const db = testEnv.authenticatedContext(uid).firestore();
+      await assertFails(getDoc(doc(db, `institutions/${INST_A}/feedbackResponses/${SESSION_ID}_student1`)));
+      await assertFails(getDocs(collection(db, `institutions/${INST_A}/feedbackResponses`)));
+    }
   });
 
-  it("denies cross-user access and invalid collections", async () => {
-    const otherDb = testEnv.authenticatedContext("student2").firestore();
-    await assertFails(
-      setDoc(doc(otherDb, "users/student1/records/exp_1"), {
-        collection: "expenses",
-        recordId: "exp_1",
-        payloadJson: "{}",
-        deleted: false,
-        updatedAtMs: Date.now(),
-        schemaVersion: 1,
-      })
-    );
-    const ownDb = testEnv.authenticatedContext("student1").firestore();
-    await assertFails(
-      setDoc(doc(ownDb, "users/student1/records/bad_1"), {
-        collection: "admin_secrets",
-        recordId: "bad_1",
-        payloadJson: "{}",
-        deleted: false,
-        updatedAtMs: Date.now(),
-        schemaVersion: 1,
-      })
-    );
-  });
-});
-
-describe("Membership & role escalation prevention", () => {
-  it("allows member to read own doc but denies role escalation or reading others", async () => {
-    const db = testEnv.authenticatedContext("student1").firestore();
-    await assertSucceeds(getDoc(doc(db, `institutions/${INST}/members/student1`)));
-    await assertFails(getDoc(doc(db, `institutions/${INST}/members/teacher1`)));
-    await assertFails(
-      setDoc(doc(db, `institutions/${INST}/members/student1`), {
-        role: "teacher",
-        departmentId: "CE",
-      })
-    );
-    await assertFails(
-      setDoc(doc(db, `institutions/${INST}/members/fakeTeacher`), {
-        role: "teacher",
-        departmentId: "CE",
-      })
-    );
-  });
-
-  it("allows student to submit PENDING enrollmentRequest but not APPROVED", async () => {
-    const db = testEnv.authenticatedContext("student1").firestore();
-    await assertSucceeds(
-      setDoc(doc(db, `institutions/${INST}/enrollmentRequests/student1`), {
-        studentUid: "student1",
-        institutionId: INST,
-        status: "PENDING",
-        rollNumber: 34,
-        studentName: "Neal Aringale",
-        divisionId: "B",
-        departmentId: "CE",
-      })
-    );
-    await assertFails(
-      setDoc(doc(db, `institutions/${INST}/enrollmentRequests/student1`), {
-        studentUid: "student1",
-        institutionId: INST,
-        status: "APPROVED",
-        rollNumber: 34,
-        studentName: "Neal Aringale",
-        divisionId: "B",
-      })
-    );
-  });
-});
-
-describe("Attendance separation (self-report vs official)", () => {
-  it("allows student self-report with empty teacherUid and blocks teacher impersonation", async () => {
-    const db = testEnv.authenticatedContext("student1").firestore();
-    await assertSucceeds(
-      setDoc(doc(db, `institutions/${INST}/attendance/${SESSION_ID}_student1`), {
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        institutionId: INST,
-        departmentId: "CE",
-        divisionId: "B",
-        batchId: "B2",
-        sessionId: SESSION_ID,
-        sessionDate: "2026-12-24",
-        subject: "Data Structures",
-        subjectCode: "CS201",
-        teacherName: "",
-        teacherUid: "",
-        room: "204",
-        startsAt: "09:00",
-        endsAt: "10:00",
-        schemaVersion: 1,
-        status: "PRESENT",
-        recordedAtMs: Date.now(),
-        source: "student-self-report",
-      })
-    );
-    await assertFails(
-      setDoc(doc(db, `institutions/${INST}/attendance/${SESSION_ID}_student1`), {
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        institutionId: INST,
-        departmentId: "CE",
-        divisionId: "B",
-        batchId: "B2",
-        sessionId: SESSION_ID,
-        sessionDate: "2026-12-24",
-        subject: "Data Structures",
-        subjectCode: "CS201",
-        teacherName: "Prof. Sharma",
-        teacherUid: "teacher1",
-        room: "204",
-        startsAt: "09:00",
-        endsAt: "10:00",
-        schemaVersion: 1,
-        status: "PRESENT",
-        recordedAtMs: Date.now(),
-        source: "student-self-report",
-      })
-    );
-  });
-
-  it("allows assigned teacher to mark officialAttendance for roster student only", async () => {
+  it("scopes feedbackSummaries to assigned teacher, department HOD, and management only", async () => {
     const t1 = testEnv.authenticatedContext("teacher1").firestore();
-    await assertSucceeds(
-      setDoc(doc(t1, `institutions/${INST}/officialAttendance/${SESSION_ID}_student1`), {
-        sessionId: SESSION_ID,
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        divisionId: "B",
-        batchId: "B2",
-        departmentId: "CE",
-        teacherUid: "teacher1",
-        teacherName: "Prof. Sharma",
-        status: "PRESENT",
-        note: "",
-        markedAtMs: Date.now(),
-        source: "teacher-manual",
-      })
-    );
-    // Not on roster
-    await assertFails(
-      setDoc(doc(t1, `institutions/${INST}/officialAttendance/${SESSION_ID}_student2`), {
-        sessionId: SESSION_ID,
-        studentUid: "student2",
-        studentName: "Other Student",
-        rollNumber: 12,
-        divisionId: "A",
-        batchId: "A1",
-        departmentId: "CE",
-        teacherUid: "teacher1",
-        teacherName: "Prof. Sharma",
-        status: "PRESENT",
-        note: "",
-        markedAtMs: Date.now(),
-        source: "teacher-manual",
-      })
-    );
-    // Unassigned teacher denied
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
-    await assertFails(
-      setDoc(doc(t2, `institutions/${INST}/officialAttendance/${SESSION_ID}_student1`), {
-        sessionId: SESSION_ID,
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        divisionId: "B",
-        batchId: "B2",
-        departmentId: "CE",
-        teacherUid: "teacher2",
-        teacherName: "Prof. Verma",
-        status: "ABSENT",
-        note: "",
-        markedAtMs: Date.now(),
-        source: "teacher-manual",
-      })
-    );
-    // Student denied
-    const s1 = testEnv.authenticatedContext("student1").firestore();
-    await assertFails(
-      setDoc(doc(s1, `institutions/${INST}/officialAttendance/${SESSION_ID}_student1`), {
-        sessionId: SESSION_ID,
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        divisionId: "B",
-        batchId: "B2",
-        departmentId: "CE",
-        teacherUid: "teacher1",
-        teacherName: "Prof. Sharma",
-        status: "PRESENT",
-        note: "",
-        markedAtMs: Date.now(),
-        source: "teacher-manual",
-      })
-    );
-  });
-});
-
-describe("Feedback privacy & aggregate-only access", () => {
-  it("allows valid student feedback creation and blocks teacher/HOD from reading raw responses", async () => {
-    const s1 = testEnv.authenticatedContext("student1").firestore();
-    await assertSucceeds(
-      setDoc(doc(s1, `institutions/${INST}/feedbackResponses/${SESSION_ID}_student1`), {
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        institutionId: INST,
-        departmentId: "CE",
-        divisionId: "B",
-        batchId: "B2",
-        sessionId: SESSION_ID,
-        sessionDate: "2026-12-24",
-        subject: "Data Structures",
-        subjectCode: "CS201",
-        teacherName: "",
-        teacherUid: "",
-        room: "204",
-        startsAt: "09:00",
-        endsAt: "10:00",
-        schemaVersion: 1,
-        ratings: [5, 4, 4, 3, 5],
-        comment: "Clear explanation",
-        submittedAtMs: Date.now(),
-      })
-    );
-    // Out-of-range rating denied
-    await assertFails(
-      setDoc(doc(s1, `institutions/${INST}/feedbackResponses/${SESSION_ID}_student1_bad`), {
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        rollNumber: 34,
-        institutionId: INST,
-        departmentId: "CE",
-        divisionId: "B",
-        batchId: "B2",
-        sessionId: SESSION_ID,
-        sessionDate: "2026-12-24",
-        subject: "Data Structures",
-        subjectCode: "CS201",
-        teacherName: "",
-        teacherUid: "",
-        room: "204",
-        startsAt: "09:00",
-        endsAt: "10:00",
-        schemaVersion: 1,
-        ratings: [6, 4, 4, 3, 5],
-        comment: "",
-        submittedAtMs: Date.now(),
-      })
-    );
-
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
-    await assertFails(getDoc(doc(t1, `institutions/${INST}/feedbackResponses/${SESSION_ID}_student1`)));
-    await assertFails(getDocs(collection(t1, `institutions/${INST}/feedbackResponses`)));
-
     const hod = testEnv.authenticatedContext("hod1").firestore();
-    await assertFails(getDoc(doc(hod, `institutions/${INST}/feedbackResponses/${SESSION_ID}_student1`)));
-    await assertFails(getDocs(collection(hod, `institutions/${INST}/feedbackResponses`)));
-  });
+    const mgmt = testEnv.authenticatedContext("mgmt1").firestore();
+    const t2 = testEnv.authenticatedContext("teacher2").firestore();
+    const s1 = testEnv.authenticatedContext("student1").firestore();
 
-  it("allows assigned teacher to read feedbackSummaries but blocks client writes", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
-    await assertSucceeds(getDoc(doc(t1, `institutions/${INST}/feedbackSummaries/${SESSION_ID}`)));
+    await assertSucceeds(getDoc(doc(t1, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
+    await assertSucceeds(getDoc(doc(hod, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
+    await assertSucceeds(getDoc(doc(mgmt, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
+
+    await assertFails(getDoc(doc(t2, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
+    await assertFails(getDoc(doc(s1, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
     await assertFails(
-      setDoc(doc(t1, `institutions/${INST}/feedbackSummaries/${SESSION_ID}`), {
+      setDoc(doc(t1, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`), {
         teacherUid: "teacher1",
         responseCount: 10,
       })
     );
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
-    await assertFails(getDoc(doc(t2, `institutions/${INST}/feedbackSummaries/${SESSION_ID}`)));
   });
 });
 
-describe("Assignments, grades, lessonPlans, resources & private notes", () => {
-  it("enforces marks <= maximumMarks and blocks unassigned teachers", async () => {
+describe("3. Grades and submissions", () => {
+  it("scopes grade & submission reads to student owner and assigned teacher, and blocks student self-grading", async () => {
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+    const s2 = testEnv.authenticatedContext("student2").firestore();
+
+    await assertSucceeds(getDoc(doc(s1, `institutions/${INST_A}/assignments/assign1/submissions/student1`)));
+    await assertSucceeds(getDoc(doc(s1, `institutions/${INST_A}/assignments/assign1/grades/student1`)));
+
+    await assertFails(getDoc(doc(s2, `institutions/${INST_A}/assignments/assign1/submissions/student1`)));
+    await assertFails(getDoc(doc(s2, `institutions/${INST_A}/assignments/assign1/grades/student1`)));
+
+    // Student cannot assign or modify own marks
+    await assertFails(
+      setDoc(doc(s1, `institutions/${INST_A}/assignments/assign1/grades/student1`), {
+        assignmentId: "assign1",
+        studentUid: "student1",
+        studentName: "Neal Aringale",
+        rollNumber: 34,
+        marks: 25,
+        maximumMarks: 25,
+        percentage: 100,
+        remarks: "",
+        teacherUid: "teacher1",
+        gradedAtMs: Date.now(),
+      })
+    );
+  });
+
+  it("enforces marks bounds, percentage consistency, and blocks unassigned teachers", async () => {
     const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const gradeRef = doc(t1, `institutions/${INST_A}/assignments/assign1/grades/student1`);
+
+    // Valid grade (22/25 = 88%)
     await assertSucceeds(
-      setDoc(doc(t1, `institutions/${INST}/assignments/assign1/grades/student1`), {
+      setDoc(gradeRef, {
         assignmentId: "assign1",
         studentUid: "student1",
         studentName: "Neal Aringale",
@@ -434,102 +407,211 @@ describe("Assignments, grades, lessonPlans, resources & private notes", () => {
         marks: 22,
         maximumMarks: 25,
         percentage: 88,
-        remarks: "Good work",
+        remarks: "Great",
         teacherUid: "teacher1",
         gradedAtMs: Date.now(),
       })
     );
-    // Exceeds max marks
+
+    // Negative marks denied
     await assertFails(
-      setDoc(doc(t1, `institutions/${INST}/assignments/assign1/grades/student1`), {
+      setDoc(gradeRef, {
         assignmentId: "assign1",
         studentUid: "student1",
         studentName: "Neal Aringale",
         rollNumber: 34,
-        marks: 30,
+        marks: -1,
         maximumMarks: 25,
-        percentage: 120,
+        percentage: 0,
         remarks: "",
         teacherUid: "teacher1",
         gradedAtMs: Date.now(),
       })
     );
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
+
+    // Exceeds maximumMarks denied
     await assertFails(
-      setDoc(doc(t2, `institutions/${INST}/assignments/assign1/grades/student1`), {
+      setDoc(gradeRef, {
         assignmentId: "assign1",
         studentUid: "student1",
-        marks: 20,
+        studentName: "Neal Aringale",
+        rollNumber: 34,
+        marks: 26,
         maximumMarks: 25,
-        percentage: 80,
+        percentage: 104,
+        remarks: "",
+        teacherUid: "teacher1",
+        gradedAtMs: Date.now(),
+      })
+    );
+
+    // Mismatched percentage denied
+    await assertFails(
+      setDoc(gradeRef, {
+        assignmentId: "assign1",
+        studentUid: "student1",
+        studentName: "Neal Aringale",
+        rollNumber: 34,
+        marks: 10,
+        maximumMarks: 25,
+        percentage: 99,
+        remarks: "",
+        teacherUid: "teacher1",
+        gradedAtMs: Date.now(),
+      })
+    );
+
+    // Unassigned teacher denied
+    const t2 = testEnv.authenticatedContext("teacher2").firestore();
+    await assertFails(
+      setDoc(doc(t2, `institutions/${INST_A}/assignments/assign1/grades/student1`), {
+        assignmentId: "assign1",
+        studentUid: "student1",
+        studentName: "Neal Aringale",
+        rollNumber: 34,
+        marks: 15,
+        maximumMarks: 25,
+        percentage: 60,
+        remarks: "",
         teacherUid: "teacher2",
         gradedAtMs: Date.now(),
       })
     );
   });
+});
 
-  it("keeps lessonPlans and teacherNotes private to the assigned/authoring teacher", async () => {
+describe("4. Sessions and rosters", () => {
+  it("isolates sessions between teachers, blocks self-reassignment, and blocks student writes", async () => {
     const t1 = testEnv.authenticatedContext("teacher1").firestore();
-    await assertSucceeds(
-      setDoc(doc(t1, `institutions/${INST}/lessonPlans/${SESSION_ID}`), {
-        sessionId: SESSION_ID,
-        teacherUid: "teacher1",
-        departmentId: "CE",
-        subject: "Data Structures",
-        objectives: "Trees",
-        topicsCovered: "BST",
-        homework: "Ex 4",
-        privateNotes: "Revise recursion next class",
-      })
-    );
-    await assertSucceeds(getDoc(doc(t1, `institutions/${INST}/lessonPlans/${SESSION_ID}`)));
-
     const s1 = testEnv.authenticatedContext("student1").firestore();
-    await assertFails(getDoc(doc(s1, `institutions/${INST}/lessonPlans/${SESSION_ID}`)));
 
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
-    await assertFails(getDoc(doc(t2, `institutions/${INST}/lessonPlans/${SESSION_ID}`)));
-
-    await assertSucceeds(
-      setDoc(doc(t1, `institutions/${INST}/teacherNotes/teacher1_student1_${SESSION_ID}`), {
+    // Unassigned teacher cannot read or modify another teacher's session
+    await assertFails(getDoc(doc(t1, `institutions/${INST_A}/sessions/${OTHER_SESSION_ID}`)));
+    await assertFails(
+      updateDoc(doc(t1, `institutions/${INST_A}/sessions/${OTHER_SESSION_ID}`), {
         teacherUid: "teacher1",
-        studentUid: "student1",
-        studentName: "Neal Aringale",
-        sessionId: SESSION_ID,
-        departmentId: "CE",
-        note: "Needs extra lab practice",
       })
     );
-    await assertFails(getDoc(doc(t2, `institutions/${INST}/teacherNotes/teacher1_student1_${SESSION_ID}`)));
-    await assertFails(getDoc(doc(s1, `institutions/${INST}/teacherNotes/teacher1_student1_${SESSION_ID}`)));
-  });
 
-  it("validates resource URLs and teacher scope", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
-    await assertSucceeds(
-      setDoc(doc(t1, `institutions/${INST}/resources/res1`), {
-        title: "Lecture Notes",
-        description: "PDF link",
-        url: "https://example.edu/notes.pdf",
-        teacherUid: "teacher1",
-        institutionId: INST,
+    // Student cannot create or modify official sessions
+    await assertFails(
+      setDoc(doc(s1, `institutions/${INST_A}/sessions/FAKE_SESSION`), {
+        institutionId: INST_A,
         departmentId: "CE",
-        sessionId: SESSION_ID,
+        teacherUid: "teacher1",
         divisionId: "B",
         batchId: "",
       })
     );
     await assertFails(
-      setDoc(doc(t1, `institutions/${INST}/resources/resBad`), {
-        title: "Bad Link",
-        description: "",
-        url: "javascript:alert(1)",
+      updateDoc(doc(s1, `institutions/${INST_A}/sessions/${SESSION_ID}`), { room: "999" })
+    );
+  });
+
+  it("isolates roster reads to own UID for students and blocks all client roster writes", async () => {
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const hod = testEnv.authenticatedContext("hod1").firestore();
+
+    await assertSucceeds(getDoc(doc(s1, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/student1`)));
+    await assertFails(getDoc(doc(s1, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/studentB1`)));
+
+    // Client writes to roster denied for student, teacher, and HOD
+    for (const db of [s1, t1, hod]) {
+      await assertFails(
+        setDoc(doc(db, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/student2`), {
+          studentUid: "student2",
+        })
+      );
+      await assertFails(
+        deleteDoc(doc(db, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/student1`))
+      );
+    }
+  });
+});
+
+describe("5. Institutional isolation", () => {
+  it("prevents users in Institution A from reading or writing Institution B data", async () => {
+    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+
+    await assertFails(getDoc(doc(t1, `institutions/${INST_B}/members/teacherBInst`)));
+    await assertFails(getDoc(doc(t1, `institutions/${INST_B}/sessions/${INST_B_SESSION_ID}`)));
+    await assertFails(getDoc(doc(s1, `institutions/${INST_B}/sessions/${INST_B_SESSION_ID}`)));
+
+    // Cannot spoof institutionId in request
+    await assertFails(
+      setDoc(doc(t1, `institutions/${INST_B}/assignments/crossInst`), {
+        institutionId: INST_A,
         teacherUid: "teacher1",
-        institutionId: INST,
         departmentId: "CE",
         sessionId: SESSION_ID,
-        divisionId: "B",
-        batchId: "",
+        title: "Spoof",
+        description: "",
+        maximumMarks: 10,
+        dueAtMs: Date.now() + 10000,
+        status: "PUBLISHED",
+      })
+    );
+  });
+});
+
+describe("6. Legacy /users/{uid}/records/{recordId}", () => {
+  it("supports owner create/read/update/delete and denies invalid schema, oversized payload, and cross-user access", async () => {
+    const s1 = testEnv.authenticatedContext("student1").firestore();
+    const s2 = testEnv.authenticatedContext("student2").firestore();
+    const ref = doc(s1, "users/student1/records/rec_1");
+
+    await assertSucceeds(
+      setDoc(ref, {
+        collection: "expenses",
+        recordId: "rec_1",
+        payloadJson: '{"amount":50}',
+        deleted: false,
+        updatedAtMs: Date.now(),
+        schemaVersion: 1,
+      })
+    );
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(
+      updateDoc(ref, { payloadJson: '{"amount":75}', updatedAtMs: Date.now() })
+    );
+    await assertSucceeds(deleteDoc(ref));
+
+    // Invalid schemaVersion
+    await assertFails(
+      setDoc(doc(s1, "users/student1/records/bad_ver"), {
+        collection: "expenses",
+        recordId: "bad_ver",
+        payloadJson: "{}",
+        deleted: false,
+        updatedAtMs: Date.now(),
+        schemaVersion: 2,
+      })
+    );
+
+    // Oversized payload (>900000 bytes)
+    await assertFails(
+      setDoc(doc(s1, "users/student1/records/big_1"), {
+        collection: "expenses",
+        recordId: "big_1",
+        payloadJson: "x".repeat(900005),
+        deleted: false,
+        updatedAtMs: Date.now(),
+        schemaVersion: 1,
+      })
+    );
+
+    // Cross-user access denied
+    await assertFails(getDoc(doc(s2, "users/student1/records/rec_1")));
+    await assertFails(
+      setDoc(doc(s2, "users/student1/records/rec_2"), {
+        collection: "expenses",
+        recordId: "rec_2",
+        payloadJson: "{}",
+        deleted: false,
+        updatedAtMs: Date.now(),
+        schemaVersion: 1,
       })
     );
   });

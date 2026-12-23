@@ -417,8 +417,9 @@ service cloud.firestore {
             && request.resource.data.marks >= 0
             && request.resource.data.marks <= request.resource.data.maximumMarks
             && request.resource.data.percentage is number
-            && request.resource.data.percentage >= 0
-            && request.resource.data.percentage <= 100
+            && request.resource.data.maximumMarks > 0
+            && request.resource.data.percentage >= (request.resource.data.marks * 100.0 / request.resource.data.maximumMarks) - 0.01
+            && request.resource.data.percentage <= (request.resource.data.marks * 100.0 / request.resource.data.maximumMarks) + 0.01
             && request.resource.data.remarks is string
             && request.resource.data.remarks.size() <= 2000
             && request.resource.data.gradedAtMs is number;
