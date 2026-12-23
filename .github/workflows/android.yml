@@ -30,6 +30,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node for institutional functions
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate institutional Cloud Functions
+        working-directory: functions
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+
       - name: Configure Firebase Android client when provided
         env:
           NEXTBELL_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.NEXTBELL_GOOGLE_SERVICES_JSON_BASE64 }}
@@ -37,9 +48,27 @@ jobs:
           if [ -n "${NEXTBELL_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
             printf '%s' "$NEXTBELL_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
             python3 -m json.tool android/app/google-services.json > /dev/null
-            echo "Firebase Android client configuration is ready."
+            if python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text(encoding="utf-8"))
+          package_names = {
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in config.get("client", [])
+          }
+          raise SystemExit(0 if "com.nealaringale.nextbelladmin" in package_names else 1)
+          PY
+            then
+              cp android/app/google-services.json android/admin/google-services.json
+              echo "Firebase configuration includes both student and faculty Android clients."
+            else
+              rm -f android/admin/google-services.json
+              echo "::notice::Firebase JSON does not yet include com.nealaringale.nextbelladmin; Faculty APK will compile, but faculty sign-in will remain unavailable until that Android app is added in Firebase."
+            fi
+            echo "Student Firebase Android client configuration is ready."
           else
-            echo "::notice::No Firebase Android client secret configured; APK will build but cloud sign-in will remain unavailable."
+            rm -f android/admin/google-services.json
+            echo "::notice::No Firebase Android client secret configured; student and faculty APKs will build without cloud sign-in."
           fi
 
       - name: Set up Java
@@ -87,7 +116,7 @@ jobs:
           NEXTBELL_KEY_PASSWORD: ${{ secrets.NEXTBELL_KEY_PASSWORD }}
           NEXTBELL_VERSION_NAME: ${{ github.ref == 'refs/heads/nextbell-v0.7.2' && '0.7.2' || '' }}
           NEXTBELL_VERSION_CODE: ${{ github.ref == 'refs/heads/nextbell-v0.7.2' && '10346' || '' }}
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug assembleDebug
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :admin:testDebugUnitTest :admin:lintDebug assembleDebug
 
       - name: Upload NextBell student APK
         uses: actions/upload-artifact@v4
@@ -96,10 +125,10 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Upload NextBell Admin APK
+      - name: Upload NextBell Faculty APK
         uses: actions/upload-artifact@v4
         with:
-          name: NextBell-admin-debug-apk
+          name: NextBell-teacher-debug-apk
           path: android/admin/build/outputs/apk/debug/admin-debug.apk
           if-no-files-found: error
 

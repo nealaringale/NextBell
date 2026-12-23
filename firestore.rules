@@ -34,6 +34,35 @@ service cloud.firestore {
       return isMember(institutionId) && member(institutionId).role == 'management';
     }
 
+    function sessionPath(institutionId, sessionId) {
+      return /databases/$(database)/documents/institutions/$(institutionId)/sessions/$(sessionId);
+    }
+
+    function isAssignedTeacher(institutionId, sessionId) {
+      return isTeacher(institutionId)
+        && exists(sessionPath(institutionId, sessionId))
+        && get(sessionPath(institutionId, sessionId)).data.teacherUid == request.auth.uid;
+    }
+
+    function rosterPath(institutionId, sessionId, studentUid) {
+      return /databases/$(database)/documents/institutions/$(institutionId)/sessions/$(sessionId)/roster/$(studentUid);
+    }
+
+    function isSessionStudent(institutionId, sessionId) {
+      return isStudent(institutionId)
+        && exists(sessionPath(institutionId, sessionId))
+        && get(sessionPath(institutionId, sessionId)).data.departmentId == member(institutionId).departmentId
+        && get(sessionPath(institutionId, sessionId)).data.divisionId == member(institutionId).divisionId
+        && (get(sessionPath(institutionId, sessionId)).data.batchId == ''
+            || get(sessionPath(institutionId, sessionId)).data.batchId == member(institutionId).batchId);
+    }
+
+    function isAssignmentTeacher(institutionId, assignmentId) {
+      let path = /databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId);
+      return isTeacher(institutionId) && exists(path)
+        && get(path).data.teacherUid == request.auth.uid;
+    }
+
     function canReadAttendance(institutionId) {
       return isManagement(institutionId)
         || (isHod(institutionId)
@@ -177,6 +206,194 @@ service cloud.firestore {
           || (isHod(institutionId)
               && request.resource.data.departmentId == member(institutionId).departmentId);
         allow delete: if isManagement(institutionId) || isHod(institutionId);
+
+        match /roster/{studentUid} {
+          allow get, list: if (isAssignedTeacher(institutionId, sessionId))
+            || (isStudent(institutionId) && request.auth.uid == studentUid)
+            || (isHod(institutionId)
+                && get(sessionPath(institutionId, sessionId)).data.departmentId
+                    == member(institutionId).departmentId)
+            || isManagement(institutionId);
+          allow create, update, delete: if false;
+        }
+      }
+
+      // Official attendance is a teacher-verified layer. It never overwrites
+      // the student's original self-reported attendance document.
+      match /officialAttendance/{recordId} {
+        allow get, list: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid)
+          || (isStudent(institutionId)
+              && resource.data.studentUid == request.auth.uid)
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || isManagement(institutionId);
+        allow create, update: if isTeacher(institutionId)
+          && request.resource.data.keys().hasOnly([
+            'sessionId', 'studentUid', 'studentName', 'rollNumber', 'divisionId',
+            'batchId', 'departmentId', 'teacherUid', 'teacherName', 'status',
+            'note', 'markedAtMs', 'source'
+          ])
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && request.resource.data.sessionId is string
+          && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && exists(rosterPath(institutionId, request.resource.data.sessionId,
+                               request.resource.data.studentUid))
+          && recordId == request.resource.data.sessionId + '_' + request.resource.data.studentUid
+          && request.resource.data.status in ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.markedAtMs is number
+          && request.resource.data.source == 'teacher-manual';
+        allow delete: if false;
+      }
+
+      match /assignments/{assignmentId} {
+        allow get, list: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid)
+          || (isStudent(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId
+              && resource.data.divisionId == member(institutionId).divisionId
+              && (resource.data.batchId == ''
+                  || resource.data.batchId == member(institutionId).batchId))
+          || isHod(institutionId) || isManagement(institutionId);
+        allow create: if isTeacher(institutionId)
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 10000
+          && request.resource.data.maximumMarks is number
+          && request.resource.data.maximumMarks > 0
+          && request.resource.data.dueAtMs is number
+          && request.resource.data.status == 'PUBLISHED';
+        allow update: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.sessionId == resource.data.sessionId
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
+        allow delete: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid)
+          || isManagement(institutionId)
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId);
+
+        match /submissions/{studentUid} {
+          allow get, list: if (isAssignmentTeacher(institutionId, assignmentId))
+            || (isStudent(institutionId) && request.auth.uid == studentUid);
+          allow create, update: if isStudent(institutionId)
+            && request.auth.uid == studentUid
+            && get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.status == 'PUBLISHED'
+            && get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.departmentId == member(institutionId).departmentId
+            && get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.divisionId == member(institutionId).divisionId
+            && (get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.batchId == ''
+                || get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.batchId == member(institutionId).batchId)
+            && request.resource.data.studentUid == request.auth.uid
+            && request.resource.data.assignmentId == assignmentId
+            && request.resource.data.content is string
+            && request.resource.data.content.size() <= 50000
+            && request.resource.data.submittedAtMs is number;
+          allow delete: if false;
+        }
+
+        match /grades/{studentUid} {
+          allow get, list: if isAssignmentTeacher(institutionId, assignmentId)
+            || (isStudent(institutionId) && request.auth.uid == studentUid);
+          allow create, update: if isAssignmentTeacher(institutionId, assignmentId)
+            && exists(rosterPath(institutionId,
+                get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.sessionId,
+                studentUid))
+            && request.resource.data.teacherUid == request.auth.uid
+            && request.resource.data.studentUid == studentUid
+            && request.resource.data.marks is number
+            && request.resource.data.maximumMarks is number
+            && request.resource.data.marks >= 0
+            && request.resource.data.marks <= request.resource.data.maximumMarks
+            && request.resource.data.percentage is number
+            && request.resource.data.gradedAtMs is number;
+          allow delete: if false;
+        }
+      }
+
+      match /announcements/{announcementId} {
+        allow get, list: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid)
+          || (isStudent(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId
+              && resource.data.divisionId == member(institutionId).divisionId
+              && (resource.data.batchId == ''
+                  || resource.data.batchId == member(institutionId).batchId))
+          || isHod(institutionId) || isManagement(institutionId);
+        allow create: if isTeacher(institutionId)
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 10000
+          && request.resource.data.priority in ['Normal', 'Important', 'Urgent']
+          && request.resource.data.status == 'PUBLISHED';
+        allow update, delete: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
+      }
+
+      match /lessonPlans/{sessionId} {
+        allow get, list: if isAssignedTeacher(institutionId, sessionId)
+          || (isStudent(institutionId) && isSessionStudent(institutionId, sessionId))
+          || isHod(institutionId) || isManagement(institutionId);
+        allow create, update: if isAssignedTeacher(institutionId, sessionId)
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && request.resource.data.objectives is string
+          && request.resource.data.topicsCovered is string
+          && request.resource.data.homework is string
+          && request.resource.data.privateNotes is string;
+        allow delete: if isAssignedTeacher(institutionId, sessionId);
+      }
+
+      match /resources/{resourceId} {
+        allow get, list: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid)
+          || (isStudent(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId
+              && resource.data.divisionId == member(institutionId).divisionId
+              && (resource.data.batchId == ''
+                  || resource.data.batchId == member(institutionId).batchId))
+          || isHod(institutionId) || isManagement(institutionId);
+        allow create: if isTeacher(institutionId)
+          && request.resource.data.teacherUid == request.auth.uid
+          && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && request.resource.data.title is string
+          && request.resource.data.url is string
+          && (request.resource.data.url.matches('https?://.*'));
+        allow update, delete: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
+      }
+
+      match /teacherNotes/{noteId} {
+        allow get, list: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid;
+        allow create, update: if isTeacher(institutionId)
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && request.resource.data.studentUid is string
+          && request.resource.data.sessionId is string
+          && isAssignedTeacher(institutionId, request.resource.data.sessionId)
+          && exists(rosterPath(institutionId, request.resource.data.sessionId,
+                               request.resource.data.studentUid))
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 5000;
+        allow delete: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid;
       }
     }
   }

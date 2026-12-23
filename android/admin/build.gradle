@@ -2,17 +2,22 @@ plugins {
     id "com.android.application"
 }
 
+// The Faculty APK is a separate Firebase Android client. CI and local setup
+// only enable Google Services when a matching faculty client JSON is present.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 android {
     namespace "com.nealaringale.nextbelladmin"
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.nealaringale.nextbelladmin"
         minSdk 26
-        targetSdk 35
+        targetSdk 36
         versionCode 1
-        versionName "0.1.0"
-
+        versionName "0.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -21,9 +26,20 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
     buildTypes {
         release {
             minifyEnabled false
         }
     }
+}
+
+dependencies {
+    implementation platform("com.google.firebase:firebase-bom:35.3.0")
+    implementation "com.google.firebase:firebase-auth"
+    implementation "com.google.firebase:firebase-firestore"
+    testImplementation "junit:junit:4.13.2"
 }
