@@ -110,8 +110,7 @@ public class TeacherActivity extends Activity {
         brand.setLetterSpacing(0.16f);
         page.addView(brand);
 
-        TextView title = text("Your teaching,
-one calm workspace.", 32, INK, true);
+        TextView title = text("Your teaching,\\none calm workspace.", 32, INK, true);
         title.setLineSpacing(0f, 1.08f);
         addTop(page, title, 12);
         TextView intro = text("Classes, students, attendance, assessment and anonymous learning insights — together.",
