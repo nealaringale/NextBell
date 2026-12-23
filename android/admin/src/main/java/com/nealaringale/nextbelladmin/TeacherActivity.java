@@ -1119,6 +1119,10 @@ public class TeacherActivity extends Activity {
         return label;
     }
 
+    private EditText edit(String hint) {
+        return edit(hint, false);
+    }
+
     private EditText edit(String hint, boolean numeric) {
         EditText edit = new EditText(this);
         edit.setSingleLine(true);
@@ -1243,6 +1247,12 @@ public class TeacherActivity extends Activity {
     }
 
     private String safe(String value) { return value == null ? "" : value.trim(); }
+
+    private String firstNonBlank(String a, String b, String fallback) {
+        if (a != null && !a.trim().isEmpty()) return a.trim();
+        if (b != null && !b.trim().isEmpty()) return b.trim();
+        return fallback;
+    }
 
     private String firstNonBlank(String a, String fallback) {
         return a == null || a.trim().isEmpty() ? fallback : a.trim();
