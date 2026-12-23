@@ -242,7 +242,7 @@ public final class TeacherCloudRepository {
         value.put("publishedAtMs", publishAtMs);
         value.put("status", "PUBLISHED");
         value.put("createdAtMs", System.currentTimeMillis());
-        return institution().collection("announcements").add(value).continueWith(task -> null);
+        return institution().collection("announcements").add(value).continueWith(task -> (Void) null);
     }
 
     public Task<Void> saveLessonPlan(DocumentSnapshot session, String objectives,
@@ -304,7 +304,7 @@ public final class TeacherCloudRepository {
         return institution().collection("assignments").whereEqualTo("teacherUid", teacherUid);
     }
 
-    private com.google.firebase.firestore.CollectionReference institution() {
+    private DocumentReference institution() {
         if (db == null || institutionId.isEmpty() || teacherUid.isEmpty()) {
             throw new IllegalStateException("Faculty access has not been verified.");
         }
