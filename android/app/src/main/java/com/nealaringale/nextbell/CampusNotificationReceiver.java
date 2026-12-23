@@ -10,6 +10,8 @@ import android.content.SharedPreferences;
 import android.os.Build;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 /** Handles scheduled campus prompts and the one-tap self-reported attendance action. */
 public class CampusNotificationReceiver extends BroadcastReceiver {
@@ -114,6 +116,11 @@ public class CampusNotificationReceiver extends BroadcastReceiver {
     }
 
     private void showFeedbackPrompt(Context context, CampusAttendanceStore.Session session) {
+        SharedPreferences preferences = context.getSharedPreferences(
+                "nextbell_profile", Context.MODE_PRIVATE);
+        if (!CampusAttendanceStore.PRESENT.equals(
+                CampusAttendanceStore.attendanceStatus(preferences, session.id))
+                || CampusAttendanceStore.hasFeedback(preferences, session.id)) return;
         NotificationManager manager = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null || !manager.areNotificationsEnabled()) return;
@@ -131,17 +138,43 @@ public class CampusNotificationReceiver extends BroadcastReceiver {
     private void markPresent(Context context, CampusAttendanceStore.Session session) {
         SharedPreferences preferences = context.getSharedPreferences(
                 "nextbell_profile", Context.MODE_PRIVATE);
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return;
+        manager.cancel(notificationId(session.id));
+
+        LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Kolkata"));
+        if (!CampusAttendanceStore.isPresentWindowOpen(session, now)) {
+            android.app.Notification expired = builder(context)
+                    .setContentTitle("Attendance window closed")
+                    .setContentText("Open NextBell to review this lecture.")
+                    .setContentIntent(openCampus(context))
+                    .setAutoCancel(true)
+                    .build();
+            manager.notify(notificationId(session.id) + 2, expired);
+            return;
+        }
+
+        // Resolve account changes before checking local status, so an old
+        // user's saved status cannot block the new user's fresh attendance.
         CampusCloudRepository.prepareLocalRecordsForCurrentUser(context, preferences);
+        if (!CampusAttendanceStore.attendanceStatus(preferences, session.id).isEmpty()) {
+            android.app.Notification existing = builder(context)
+                    .setContentTitle("Attendance already recorded")
+                    .setContentText(session.subject + " · Your choice is saved.")
+                    .setContentIntent(openCampus(context))
+                    .setAutoCancel(true)
+                    .build();
+            manager.notify(notificationId(session.id) + 2, existing);
+            return;
+        }
+
         boolean saved = CampusAttendanceStore.recordAttendance(
                 preferences, session, CampusAttendanceStore.PRESENT);
         if (saved) {
             CampusCloudRepository.submitAttendance(context, preferences, session,
                     CampusAttendanceStore.PRESENT);
         }
-        NotificationManager manager = (NotificationManager)
-                context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
-        manager.cancel(notificationId(session.id));
         android.app.Notification notification = builder(context)
                 .setContentTitle(saved ? "Attendance saved" : "Could not save attendance")
                 .setContentText(saved
