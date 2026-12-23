@@ -1199,33 +1199,67 @@ public class TeacherActivity extends ComponentActivity {
 
     private void markAllPresent(LinearLayout rosterHost) {
         if (currentRoster.isEmpty()) return;
-        int updated = 0;
+        List<FacultyRecord> pending = new ArrayList<>();
         for (FacultyRecord student : currentRoster) {
+            String status = currentOfficialStatus.get(student.getId());
+            if (status == null || status.isEmpty()) pending.add(student);
+        }
+        if (pending.isEmpty()) {
+            toast("All students already marked.");
+            return;
+        }
+
+        final String sessionId = selectedSession == null ? "" : selectedSession.getId();
+        for (FacultyRecord student : pending) {
             String uid = student.getId();
-            String cur = currentOfficialStatus.get(uid);
-            if (cur == null || cur.isEmpty()) {
-                String name = firstNonBlank(student.getString("studentName"), student.getString("name"), "Student");
-                Long rollLong = student.getLong("rollNumber");
-                int roll = rollLong == null ? 0 : rollLong.intValue();
-                currentOfficialStatus.put(uid, "PRESENT");
-                if (testPreviewMode) {
-                    debugAttendanceBySession
-                            .computeIfAbsent(selectedSession.getId(), k -> new HashMap<>())
-                            .put(uid, "PRESENT");
-                } else {
-                    repository.markOfficialAttendance(
-                            selectedSession.getId(), uid, name, roll,
-                            safe(student.getString("divisionId")), safe(student.getString("batchId")),
-                            "PRESENT", "");
-                }
-                updated++;
+            currentOfficialStatus.put(uid, "PRESENT");
+            if (testPreviewMode) {
+                debugAttendanceBySession.computeIfAbsent(sessionId, k -> new HashMap<>())
+                        .put(uid, "PRESENT");
             }
         }
-        if (updated == 0) {
-            toast("All students already marked.");
-        } else {
-            renderRosterContent(rosterHost);
-            toast("Marked " + updated + " students present.");
+        renderRosterContent(rosterHost);
+        if (testPreviewMode) {
+            toast("Marked " + pending.size() + " students present (preview).");
+            return;
+        }
+
+        final int total = pending.size();
+        final int[] remaining = {total};
+        final int[] saved = {0};
+        final int[] failed = {0};
+        toast("Saving attendance for " + total + " students…");
+        for (FacultyRecord student : pending) {
+            String uid = student.getId();
+            String name = firstNonBlank(student.getString("studentName"),
+                    student.getString("name"), "Student");
+            Long rollLong = student.getLong("rollNumber");
+            int roll = rollLong == null ? 0 : rollLong.intValue();
+
+            repository.markOfficialAttendance(sessionId, uid, name, roll,
+                    safe(student.getString("divisionId")), safe(student.getString("batchId")),
+                    "PRESENT", "").addOnCompleteListener(this, task -> {
+                if (task.isSuccessful()) {
+                    saved[0]++;
+                } else {
+                    failed[0]++;
+                    if (selectedSession != null && sessionId.equals(selectedSession.getId())) {
+                        currentOfficialStatus.remove(uid);
+                    }
+                }
+                remaining[0]--;
+                if (remaining[0] == 0) {
+                    if (selectedSession != null && sessionId.equals(selectedSession.getId())) {
+                        renderRosterContent(rosterHost);
+                    }
+                    if (failed[0] == 0) {
+                        toast("Marked " + saved[0] + " students present.");
+                    } else {
+                        toast("Saved " + saved[0] + " of " + total + ". "
+                                + failed[0] + " could not be saved; retry those students.");
+                    }
+                }
+            });
         }
     }
 
@@ -1448,7 +1482,7 @@ public class TeacherActivity extends ComponentActivity {
         ui.addTop(card, ui.text(sub, 11.5f, theme.muted, false), 4);
 
         int count = summary.getLong("responseCount") == null ? 0 : summary.getLong("responseCount").intValue();
-        int fit = TeacherAnalytics.paceFitIndex(decimal(summary.get("q4Average")));
+        int fit = TeacherAnalytics.paceFitIndex(intList(summary.get("q4Distribution")));
 
         LinearLayout pills = ui.row(Gravity.CENTER_VERTICAL);
         pills.addView(ui.badge("Clarity " + score(decimal(summary.get("q2Average"))), theme.ink, theme.surfaceAlt));
@@ -2283,23 +2317,26 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private double averageFeedback() {
-        double total = 0d;
-        int n = 0;
-        for (FacultyRecord s : feedbackSummaries) {
-            double v = decimal(s.get("q1Average"));
-            if (!Double.isNaN(v)) { total += v; n++; }
+        double weightedTotal = 0d;
+        long responseTotal = 0L;
+        for (FacultyRecord summary : feedbackSummaries) {
+            double average = decimal(summary.get("q1Average"));
+            Long countValue = summary.getLong("responseCount");
+            long count = countValue == null ? 0L : Math.max(0L, countValue);
+            if (Double.isNaN(average) || Double.isInfinite(average) || count == 0L) continue;
+            weightedTotal += average * count;
+            responseTotal += count;
         }
-        return n == 0 ? Double.NaN : total / n;
+        return responseTotal == 0L ? Double.NaN : weightedTotal / responseTotal;
     }
 
     private double averagePaceFit() {
-        double total = 0d;
-        int n = 0;
-        for (FacultyRecord s : feedbackSummaries) {
-            int fit = TeacherAnalytics.paceFitIndex(decimal(s.get("q4Average")));
-            if (fit >= 0) { total += fit; n++; }
+        List<Integer> allPaceRatings = new ArrayList<>();
+        for (FacultyRecord summary : feedbackSummaries) {
+            allPaceRatings.addAll(intList(summary.get("q4Distribution")));
         }
-        return n == 0 ? Double.NaN : total / n;
+        int fit = TeacherAnalytics.paceFitIndex(allPaceRatings);
+        return fit < 0 ? Double.NaN : fit;
     }
 
     private String sessionMeta(FacultyRecord session) {
