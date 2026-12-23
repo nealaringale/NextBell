@@ -131,6 +131,7 @@ public class CampusNotificationReceiver extends BroadcastReceiver {
     private void markPresent(Context context, CampusAttendanceStore.Session session) {
         SharedPreferences preferences = context.getSharedPreferences(
                 "nextbell_profile", Context.MODE_PRIVATE);
+        CampusCloudRepository.prepareLocalRecordsForCurrentUser(context, preferences);
         boolean saved = CampusAttendanceStore.recordAttendance(
                 preferences, session, CampusAttendanceStore.PRESENT);
         if (saved) {

@@ -82,6 +82,14 @@ public final class CampusCloudRepository {
         return auth != null && auth.getCurrentUser() != null;
     }
 
+    /** Bind or clear local campus records before a new attendance/feedback action is saved. */
+    public static boolean prepareLocalRecordsForCurrentUser(
+            Context context, SharedPreferences preferences) {
+        FirebaseAuth auth = auth(context);
+        FirebaseUser user = auth == null ? null : auth.getCurrentUser();
+        return user == null || bindLocalRecordsToUser(preferences, user);
+    }
+
     public static void checkAccess(Context context, SharedPreferences preferences,
                                    StatusCallback callback) {
         String collegeId = CollegeCatalog.normalize(
@@ -144,6 +152,7 @@ public final class CampusCloudRepository {
         }
         if (!bindLocalRecordsToUser(preferences, user)) {
             callback.onResult(false, "Campus records were reset because this device is now using a different account. You can continue with a fresh student record.");
+            return;
         }
 
         Map<String, Object> request = new HashMap<>();

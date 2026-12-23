@@ -2204,6 +2204,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void markCampusAttendance(CampusAttendanceStore.Session session, String status) {
+        CampusCloudRepository.prepareLocalRecordsForCurrentUser(this, preferences);
         if (!CampusAttendanceStore.recordAttendance(preferences, session, status)) {
             Toast.makeText(this, "Could not save this attendance record.", Toast.LENGTH_LONG).show();
             return;
