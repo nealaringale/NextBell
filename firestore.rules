@@ -340,7 +340,27 @@ service cloud.firestore {
         allow update: if isTeacher(institutionId)
           && resource.data.teacherUid == request.auth.uid
           && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.institutionId == resource.data.institutionId
+          && request.resource.data.departmentId == resource.data.departmentId
           && request.resource.data.sessionId == resource.data.sessionId
+          && request.resource.data.subject == resource.data.subject
+          && request.resource.data.subjectCode == resource.data.subjectCode
+          && request.resource.data.divisionId == resource.data.divisionId
+          && request.resource.data.batchId == resource.data.batchId
+          && request.resource.data.teacherName == resource.data.teacherName
+          && request.resource.data.createdAtMs == resource.data.createdAtMs
+          && request.resource.data.maximumMarks == resource.data.maximumMarks
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 10000
+          && request.resource.data.type is string
+          && request.resource.data.type.size() <= 80
+          && request.resource.data.dueAtMs is number
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.updatedAtMs is number
           && isAssignedTeacher(institutionId, resource.data.sessionId);
         allow delete: if (isTeacher(institutionId)
               && resource.data.teacherUid == request.auth.uid)
@@ -429,7 +449,27 @@ service cloud.firestore {
           && request.resource.data.body.size() <= 10000
           && request.resource.data.priority in ['Normal', 'Important', 'Urgent']
           && request.resource.data.status == 'PUBLISHED';
-        allow update, delete: if isTeacher(institutionId)
+        allow update: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.institutionId == resource.data.institutionId
+          && request.resource.data.departmentId == resource.data.departmentId
+          && request.resource.data.sessionId == resource.data.sessionId
+          && request.resource.data.subject == resource.data.subject
+          && request.resource.data.divisionId == resource.data.divisionId
+          && request.resource.data.batchId == resource.data.batchId
+          && request.resource.data.teacherName == resource.data.teacherName
+          && request.resource.data.createdAtMs == resource.data.createdAtMs
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 10000
+          && request.resource.data.priority in ['Normal', 'Important', 'Urgent']
+          && request.resource.data.status == 'PUBLISHED'
+          && request.resource.data.publishedAtMs == resource.data.publishedAtMs
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
+        allow delete: if isTeacher(institutionId)
           && resource.data.teacherUid == request.auth.uid
           && isAssignedTeacher(institutionId, resource.data.sessionId);
       }
@@ -475,7 +515,24 @@ service cloud.firestore {
           && request.resource.data.description.size() <= 3000
           && request.resource.data.url is string
           && (request.resource.data.url.matches('https?://.*'));
-        allow update, delete: if isTeacher(institutionId)
+        allow update: if isTeacher(institutionId)
+          && resource.data.teacherUid == request.auth.uid
+          && request.resource.data.teacherUid == request.auth.uid
+          && request.resource.data.institutionId == resource.data.institutionId
+          && request.resource.data.departmentId == resource.data.departmentId
+          && request.resource.data.sessionId == resource.data.sessionId
+          && request.resource.data.divisionId == resource.data.divisionId
+          && request.resource.data.batchId == resource.data.batchId
+          && request.resource.data.createdAtMs == resource.data.createdAtMs
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 3000
+          && request.resource.data.url is string
+          && request.resource.data.url.matches('https?://.*')
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
+        allow delete: if isTeacher(institutionId)
           && resource.data.teacherUid == request.auth.uid
           && isAssignedTeacher(institutionId, resource.data.sessionId);
       }
