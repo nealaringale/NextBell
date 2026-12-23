@@ -2314,6 +2314,7 @@ public class MainActivity extends ComponentActivity {
             Toast.makeText(this, "Could not save this attendance record.", Toast.LENGTH_LONG).show();
             return;
         }
+        CampusNotificationReceiver.dismissAttendancePrompt(this, session.id);
         CampusCloudRepository.submitAttendance(this, preferences, session, status);
         hapticConfirm(root);
         Toast.makeText(this, CampusAttendanceStore.PRESENT.equals(status)
