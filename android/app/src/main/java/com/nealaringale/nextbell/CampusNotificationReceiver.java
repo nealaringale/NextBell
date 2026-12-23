@@ -94,6 +94,9 @@ public class CampusNotificationReceiver extends BroadcastReceiver {
     }
 
     private void showAttendancePrompt(Context context, CampusAttendanceStore.Session session) {
+        SharedPreferences preferences = context.getSharedPreferences(
+                "nextbell_profile", Context.MODE_PRIVATE);
+        if (!CampusAttendanceStore.attendanceStatus(preferences, session.id).isEmpty()) return;
         Intent actionIntent = intent(context, ACTION_MARK_PRESENT, session);
         PendingIntent markPresent = PendingIntent.getBroadcast(context,
                 notificationId(session.id) + 17, actionIntent,
@@ -216,6 +219,13 @@ public class CampusNotificationReceiver extends BroadcastReceiver {
                 "Campus attendance & feedback", NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Lecture attendance prompts and post-lecture feedback reminders.");
         manager.createNotificationChannel(channel);
+    }
+
+    public static void dismissAttendancePrompt(Context context, String sessionId) {
+        if (context == null || sessionId == null || sessionId.isEmpty()) return;
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.cancel(notificationId(sessionId));
     }
 
     private static int notificationId(String sessionId) {
