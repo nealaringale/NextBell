@@ -62,6 +62,7 @@ import com.google.firebase.auth.FirebaseUser;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -88,6 +89,7 @@ public class MainActivity extends ComponentActivity {
     private static final int REQUEST_IMPORT_BACKUP = 8102;
     private static final int REQUEST_SMS_TRACKING = 8103;
     private static final int REQUEST_SMS_HISTORY = 8104;
+    public static final String EXTRA_OPEN_CAMPUS = "nextbell_open_campus";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final DateTimeFormatter timeFormatter =
@@ -128,6 +130,9 @@ public class MainActivity extends ComponentActivity {
     private LinearLayout weekSchedule;
     private TextView weekDayTitle;
     private String weekSelectedDay;
+    private LocalDate campusSelectedDate;
+    private TextView campusCloudStatus;
+    private TextView campusCloudAction;
 
     private LinearLayout expenseListHost;
     private TextView expenseMonthTitle;
@@ -289,7 +294,7 @@ public class MainActivity extends ComponentActivity {
                         NextClassWidgetProvider.refreshAll(MainActivity.this);
                         if ("home".equals(selectedScreen)) buildHomeScreen();
                         else if ("week".equals(selectedScreen)) buildWeekScreen();
-                        else if ("study".equals(selectedScreen)) buildStudyScreen();
+                        else if ("campus".equals(selectedScreen)) buildCampusScreen();
                         else refreshMoneyAndSettings();
                     }
                 });
@@ -309,6 +314,9 @@ public class MainActivity extends ComponentActivity {
             selectedScreen = "home";
             weekSelectedDay = todayNameOrMonday();
             openApp();
+            if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_CAMPUS, false)) {
+                navigate("campus");
+            }
         }
     }
 
@@ -359,12 +367,31 @@ public class MainActivity extends ComponentActivity {
                         Toast.LENGTH_LONG).show();
             }
         }
+        if (preferences != null) {
+            CampusCloudRepository.syncPending(this, preferences);
+            if ("campus".equals(selectedScreen)) {
+                campusSelectedDate = LocalDate.now(zone);
+                buildCampusScreen();
+                updateBottomNav();
+                return;
+            }
+        }
         if (preferences != null && "settings".equals(selectedScreen)) {
             buildSettingsScreen();
             updateBottomNav();
         } else if (preferences != null && "expenses".equals(selectedScreen)) {
             buildExpensesScreen();
             updateBottomNav();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_CAMPUS, false) && !inOnboarding) {
+            campusSelectedDate = LocalDate.now(zone);
+            navigate("campus");
         }
     }
 
@@ -740,7 +767,7 @@ public class MainActivity extends ComponentActivity {
 
         nav.addView(navItem("home", "Today", R.drawable.ic_home), navWeight());
         nav.addView(navItem("week", "Schedule", R.drawable.ic_calendar), navWeight());
-        nav.addView(navItem("study", "Study", R.drawable.ic_study), navWeight());
+        nav.addView(navItem("campus", "Campus", R.drawable.ic_attendance), navWeight());
         nav.addView(navItem("expenses", "Money", R.drawable.ic_wallet), navWeight());
         nav.addView(navItem("settings", "You", R.drawable.ic_settings), navWeight());
         return nav;
@@ -818,7 +845,7 @@ public class MainActivity extends ComponentActivity {
         switch (id) {
             case "week": return "Schedule";
             case "expenses": return "Money";
-            case "study": return "Study";
+            case "campus": return "Campus";
             case "settings": return "You";
             default: return "Today";
         }
@@ -852,8 +879,9 @@ public class MainActivity extends ComponentActivity {
             buildWeekScreen();
         } else if ("expenses".equals(screen)) {
             buildExpensesScreen();
-        } else if ("study".equals(screen)) {
-            buildStudyScreen();
+        } else if ("campus".equals(screen)) {
+            campusSelectedDate = LocalDate.now(zone);
+            buildCampusScreen();
         } else {
             buildSettingsScreen();
         }
@@ -1020,7 +1048,7 @@ public class MainActivity extends ComponentActivity {
         body.addView(title);
 
         TextView subtitle = text(
-                "Your classes, study plans, and daily spending — built calmly around your day.",
+                "Your classes, campus attendance, and daily spending — built calmly around your day.",
                 14, MUTED);
         subtitle.setLineSpacing(0f, 1.28f);
         subtitle.setPadding(0, dp(12), 0, dp(34));
@@ -1665,7 +1693,7 @@ public class MainActivity extends ComponentActivity {
 
         TextView timetableAction = actionButton("TIMETABLE", true);
         TextView aiAction = actionButton("ASK AI", false);
-        TextView studyAction = actionButton("STUDY", false);
+        TextView studyAction = actionButton("CAMPUS", false);
         TextView taskAction = actionButton("+ TASK", false);
 
         shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
@@ -1689,7 +1717,7 @@ public class MainActivity extends ComponentActivity {
         });
         studyAction.setOnClickListener(v -> {
             tap(v);
-            navigate("study");
+            navigate("campus");
         });
         taskAction.setOnClickListener(v -> {
             tap(v);
@@ -1792,100 +1820,450 @@ public class MainActivity extends ComponentActivity {
         refreshWeekSchedule();
     }
 
-    private void buildStudyScreen() {
+    private void buildCampusScreen() {
+        LocalDate selectedDate = campusSelectedDate == null ? LocalDate.now(zone) : campusSelectedDate;
         LinearLayout page = scrollPage();
-
-        TextView eyebrow = sectionLabel("STUDENT DESK");
+        TextView eyebrow = sectionLabel("YOUR CAMPUS");
         eyebrow.setTextColor(ACCENT);
         page.addView(eyebrow);
 
-        TextView title = text("Study & plans", themeHeadingSize(), TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title = text("Attendance & feedback", themeHeadingSize(), TEXT);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         title.setPadding(0, dp(5), 0, 0);
         page.addView(title);
-
-        TextView subtitle = text(
-                "Keep deadlines, exams and small next steps in one place.", 11, MUTED
-        );
+        TextView subtitle = text("A clear record of every lecture, with a voice in how learning improves.",
+                11, MUTED);
         subtitle.setPadding(0, dp(5), 0, dp(16));
         page.addView(subtitle);
 
-        LinearLayout aiCard = cardColumn();
-        TextView aiEyebrow = sectionLabel("NEXTBELL AI");
-        aiEyebrow.setTextColor(ACCENT);
-        aiCard.addView(aiEyebrow);
-        TextView aiTitle = text("Your smarter college companion", 14, TEXT);
-        aiTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        aiTitle.setPadding(0, dp(4), 0, dp(4));
-        aiCard.addView(aiTitle);
-        TextView aiDesc = text(
-                "Ask about your next lecture, free study windows, deadlines, or engineering concepts.",
-                10, MUTED);
-        aiDesc.setPadding(0, 0, 0, dp(12));
-        aiCard.addView(aiDesc);
-        TextView openAi = actionButton("OPEN NEXTBELL AI", true);
-        aiCard.addView(openAi, new LinearLayout.LayoutParams(-1, CONTROL_HEIGHT_DP()));
-        openAi.setOnClickListener(v -> {
-            tap(v);
-            startActivity(new Intent(this, NextBellAiActivity.class));
-        });
-        page.addView(aiCard, sectionParams(0, 18));
-
-        page.addView(sectionLabel("ASSIGNMENTS & TASKS"), sectionParams(0, 8));
-        LinearLayout plannerCard = cardColumn();
-        TextView plannerHint = text(
-                "Deadlines stay on this phone. NextBell can remind you the day before.", 9, MUTED
-        );
-        plannerHint.setPadding(0, 0, 0, dp(12));
-        plannerCard.addView(plannerHint);
-
-        LinearLayout addRows = new LinearLayout(this);
-        addRows.setGravity(Gravity.CENTER_VERTICAL);
-        String[] kinds = {StudentPlannerStore.ASSIGNMENT, StudentPlannerStore.EXAM,
-                StudentPlannerStore.TASK};
-        String[] labels = {"+ ASSIGNMENT", "+ EXAM", "+ TASK"};
-        for (int i = 0; i < kinds.length; i++) {
-            final String kind = kinds[i];
-            TextView add = actionButton(labels[i], i == 0);
-            LinearLayout.LayoutParams addParams =
-                    new LinearLayout.LayoutParams(0, dp(42), 1f);
-            if (i > 0) addParams.setMargins(dp(6), 0, 0, 0);
-            addRows.addView(add, addParams);
-            add.setOnClickListener(v -> {
-                tap(v);
-                showStudentItemEditor(kind, null);
-            });
+        List<CampusAttendanceStore.AttendanceRecord> allAttendance =
+                CampusAttendanceStore.loadAttendance(preferences);
+        int recorded = 0;
+        int presentCount = 0;
+        for (CampusAttendanceStore.AttendanceRecord record : allAttendance) {
+            if (!getCollegeId().equals(record.session.institutionId)) continue;
+            recorded++;
+            if (CampusAttendanceStore.PRESENT.equals(record.status)) presentCount++;
         }
-        plannerCard.addView(addRows);
+        int percentage = recorded == 0 ? 0 : Math.round(presentCount * 100f / recorded);
 
-        List<StudentPlannerStore.Item> plannerItems = StudentPlannerStore.load(preferences);
-        if (plannerItems.isEmpty()) {
-            plannerCard.addView(emptyStateView(
-                    R.drawable.ic_empty_desk,
-                    "Clear desk ahead",
-                    "Add an assignment, exam, or one small next step to stay calmly on track.",
-                    "Add a task",
-                    () -> showStudentItemEditor(StudentPlannerStore.TASK, null)
-            ));
+        LinearLayout summary = cardColumn();
+        summary.setPadding(dp(17), dp(16), dp(17), dp(16));
+        TextView summaryLabel = sectionLabel("YOUR ATTENDANCE");
+        summaryLabel.setTextColor(ACCENT);
+        summary.addView(summaryLabel);
+        LinearLayout metricRow = new LinearLayout(this);
+        metricRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout metricCopy = new LinearLayout(this);
+        metricCopy.setOrientation(LinearLayout.VERTICAL);
+        TextView rate = text(recorded == 0 ? "—" : percentage + "%", 34, TEXT);
+        rate.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        metricCopy.addView(rate);
+        TextView metricHint = text(recorded == 0
+                ? "Your record begins with your first lecture."
+                : presentCount + " present · " + (recorded - presentCount) + " marked absent",
+                9, MUTED);
+        metricHint.setPadding(0, dp(3), 0, 0);
+        metricCopy.addView(metricHint);
+        metricRow.addView(metricCopy, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout miniStats = new LinearLayout(this);
+        miniStats.setOrientation(LinearLayout.VERTICAL);
+        miniStats.setGravity(Gravity.END);
+        TextView recordedValue = text(String.valueOf(recorded), 20, TEXT);
+        recordedValue.setTypeface(Typeface.DEFAULT_BOLD);
+        recordedValue.setGravity(Gravity.END);
+        miniStats.addView(recordedValue);
+        TextView recordedLabel = text("SESSIONS RECORDED", 8, MUTED);
+        recordedLabel.setGravity(Gravity.END);
+        miniStats.addView(recordedLabel);
+        metricRow.addView(miniStats);
+        summary.addView(metricRow, sectionParams(0, 8));
+        FrameLayout progressFrame = new FrameLayout(this);
+        progressFrame.setBackground(round(SURFACE_2, Color.TRANSPARENT, 99));
+        View progressFill = new View(this);
+        progressFill.setBackground(round(ACCENT, Color.TRANSPARENT, 99));
+        FrameLayout.LayoutParams progressFillParams = new FrameLayout.LayoutParams(
+                recorded == 0 ? 0 : Math.max(dp(7), (int) (getResources().getDisplayMetrics().widthPixels
+                        * 0.72f * percentage / 100f)), dp(7), Gravity.START);
+        progressFrame.addView(progressFill, progressFillParams);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(-1, dp(7));
+        progressParams.topMargin = dp(13);
+        summary.addView(progressFrame, progressParams);
+        TextView metricFootnote = text("Based on sessions you have recorded. Unrecorded lectures are not counted.",
+                8, MUTED);
+        metricFootnote.setPadding(0, dp(8), 0, 0);
+        summary.addView(metricFootnote);
+        page.addView(summary, cardMargin());
+
+        LinearLayout cloudCard = cardColumn();
+        TextView cloudEyebrow = sectionLabel("COLLEGE CONNECTION");
+        cloudEyebrow.setTextColor(ACCENT);
+        cloudCard.addView(cloudEyebrow);
+        campusCloudStatus = text("Checking your college connection…", 10, MUTED);
+        campusCloudStatus.setPadding(0, dp(5), 0, dp(10));
+        cloudCard.addView(campusCloudStatus);
+        campusCloudAction = actionButton(
+                CampusCloudRepository.hasSignedInUser(this) ? "REQUEST COLLEGE ACCESS" : "CONNECT ACCOUNT",
+                false);
+        cloudCard.addView(campusCloudAction, new LinearLayout.LayoutParams(-1, dp(42)));
+        campusCloudAction.setOnClickListener(v -> {
+            tap(v);
+            if (CampusCloudRepository.hasSignedInUser(this)) {
+                CampusCloudRepository.requestAccess(this, preferences, (success, message) -> {
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
+                        if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
+                            campusCloudStatus.setText(status);
+                            if (campusCloudAction != null) {
+                                campusCloudAction.setText(active ? "CAMPUS CONNECTED"
+                                        : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
+                                campusCloudAction.setEnabled(!active && !status.contains("submitted"));
+                            }
+                        }
+                    });
+                });
+            } else {
+                showFirebaseSyncDialog();
+            }
+        });
+        TextView privacyHint = text(
+                "Your records stay on this device until your college activates your student account. "
+                        + "Attendance is self-reported for this pilot; classroom verification is not enabled.",
+                8, MUTED);
+        privacyHint.setPadding(0, dp(8), 0, 0);
+        cloudCard.addView(privacyHint);
+        page.addView(cloudCard, cardMargin());
+
+        CampusCloudRepository.checkAccess(this, preferences, (status, active) -> {
+            if (campusCloudStatus != null && "campus".equals(selectedScreen)) {
+                campusCloudStatus.setText(status);
+                if (campusCloudAction != null) {
+                    campusCloudAction.setText(active ? "CAMPUS CONNECTED"
+                            : !CampusCloudRepository.hasSignedInUser(this)
+                                    ? "CONNECT ACCOUNT"
+                                    : status.contains("submitted") ? "REQUEST SUBMITTED" : "REQUEST ACCESS");
+                    campusCloudAction.setEnabled(!active && !status.contains("submitted"));
+                }
+            }
+        });
+        CampusCloudRepository.syncPending(this, preferences);
+
+        LinearLayout dayHeader = new LinearLayout(this);
+        dayHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView dayTitle = text(selectedDate.equals(LocalDate.now(zone))
+                ? "TODAY'S LECTURES" : formatLongDate(selectedDate).toUpperCase(Locale.ENGLISH),
+                13, TEXT);
+        dayTitle.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        dayHeader.addView(dayTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView dateButton = actionButton("CHANGE DATE", false);
+        dayHeader.addView(dateButton, new LinearLayout.LayoutParams(dp(112), dp(36)));
+        dateButton.setOnClickListener(v -> {
+            tap(v);
+            new DatePickerDialog(this, (picker, year, month, day) -> {
+                campusSelectedDate = LocalDate.of(year, month + 1, day);
+                buildCampusScreen();
+            }, selectedDate.getYear(), selectedDate.getMonthValue() - 1,
+                    selectedDate.getDayOfMonth()).show();
+        });
+        page.addView(dayHeader, sectionParams(0, 7));
+
+        List<TimetableData.ClassItem> classes = CollegeScheduleData.forDate(
+                getCollegeId(), getDivision(), getRollNumber(), getBatch(), selectedDate);
+        List<TimetableData.ClassItem> academicClasses = new java.util.ArrayList<>();
+        for (TimetableData.ClassItem item : classes) if (item.isAcademic()) academicClasses.add(item);
+
+        if (academicClasses.isEmpty()) {
+            page.addView(emptyStateView(R.drawable.ic_empty_calendar, "A clear day",
+                    "There are no scheduled lectures for this date.", null, null),
+                    sectionParams(0, 8));
         } else {
-            for (StudentPlannerStore.Item item : plannerItems) {
-                plannerCard.addView(studentPlannerRow(item));
+            for (TimetableData.ClassItem item : academicClasses) {
+                CampusAttendanceStore.Session session = CampusAttendanceStore.Session.from(
+                        getCollegeId(), getDivision(), getRollNumber(), getBatch(), selectedDate, item);
+                if (session == null) continue;
+                LinearLayout card = cardColumn();
+                card.setPadding(dp(14), dp(13), dp(14), dp(13));
+                LinearLayout top = new LinearLayout(this);
+                top.setGravity(Gravity.CENTER_VERTICAL);
+                TextView subject = text(item.subject, 12, TEXT);
+                subject.setTypeface(Typeface.DEFAULT_BOLD);
+                subject.setMaxLines(2);
+                top.addView(subject, new LinearLayout.LayoutParams(0, -2, 1f));
+                String status = CampusAttendanceStore.attendanceStatus(preferences, session.id);
+                String attendanceLabel = CampusAttendanceStore.PRESENT.equals(status) ? "PRESENT"
+                        : CampusAttendanceStore.ABSENT.equals(status) ? "ABSENT" : "NOT RECORDED";
+                TextView statusChip = text(attendanceLabel, 8,
+                        CampusAttendanceStore.PRESENT.equals(status) ? ACCENT : MUTED);
+                statusChip.setTypeface(Typeface.DEFAULT_BOLD);
+                statusChip.setPadding(dp(8), dp(5), dp(8), dp(5));
+                statusChip.setBackground(round(
+                        CampusAttendanceStore.PRESENT.equals(status) ? ACCENT_BG : SURFACE_2,
+                        Color.TRANSPARENT, 99));
+                top.addView(statusChip);
+                card.addView(top);
+
+                String details = formatTime(item.start) + " – " + formatTime(item.end);
+                if (!item.room.trim().isEmpty()) details += "  ·  " + item.room;
+                if (!item.teacher.trim().isEmpty()) details += "\n" + item.teacher;
+                TextView meta = text(details, 9, MUTED);
+                meta.setPadding(0, dp(5), 0, dp(10));
+                card.addView(meta);
+
+                java.time.LocalDateTime attendanceOpens = java.time.LocalDateTime
+                        .of(selectedDate, LocalTime.parse(item.end)).minusMinutes(10);
+                boolean attendanceWindowOpen = !java.time.LocalDateTime.now(zone).isBefore(attendanceOpens);
+                if (status.isEmpty()) {
+                    if (attendanceWindowOpen) {
+                        LinearLayout attendanceChoices = new LinearLayout(this);
+                        attendanceChoices.setGravity(Gravity.CENTER_VERTICAL);
+                        TextView present = actionButton("MARK PRESENT", true);
+                        TextView absent = actionButton("MARK ABSENT", false);
+                        attendanceChoices.addView(present, new LinearLayout.LayoutParams(0, dp(40), 1f));
+                        LinearLayout.LayoutParams absentParams =
+                                new LinearLayout.LayoutParams(0, dp(40), 1f);
+                        absentParams.setMargins(dp(7), 0, 0, 0);
+                        attendanceChoices.addView(absent, absentParams);
+                        present.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.PRESENT));
+                        absent.setOnClickListener(v -> markCampusAttendance(session, CampusAttendanceStore.ABSENT));
+                        card.addView(attendanceChoices);
+                    } else {
+                        TextView waiting = text("Attendance opens 10 minutes before this lecture ends.",
+                                8, MUTED);
+                        card.addView(waiting);
+                    }
+                } else {
+                    TextView recordedHint = text(
+                            "Your self-reported attendance is saved on this device and will sync when campus access is active.",
+                            8, MUTED);
+                    card.addView(recordedHint);
+                }
+
+                boolean feedbackReady = !java.time.LocalDateTime.now(zone).isBefore(
+                        java.time.LocalDateTime.of(selectedDate, LocalTime.parse(item.end)));
+                if (feedbackReady) {
+                    boolean submitted = CampusAttendanceStore.hasFeedback(preferences, session.id);
+                    TextView feedbackButton = actionButton(
+                            submitted ? "FEEDBACK SUBMITTED" : "RATE THIS LECTURE", !submitted);
+                    feedbackButton.setEnabled(!submitted);
+                    LinearLayout.LayoutParams feedbackParams =
+                            new LinearLayout.LayoutParams(-1, dp(39));
+                    feedbackParams.topMargin = dp(9);
+                    card.addView(feedbackButton, feedbackParams);
+                    feedbackButton.setOnClickListener(v -> {
+                        tap(v);
+                        if (!submitted) showCampusFeedback(session);
+                    });
+                } else {
+                    TextView feedbackHint = text("Lecture feedback becomes available after class.",
+                            8, MUTED);
+                    feedbackHint.setPadding(0, dp(7), 0, 0);
+                    card.addView(feedbackHint);
+                }
+                page.addView(card, sectionParams(0, 8));
             }
         }
-        page.addView(plannerCard, cardMargin());
 
-        LinearLayout infoCard = cardColumn();
-        TextView infoTitle = text("Class details", 13, TEXT);
-        infoTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        infoCard.addView(infoTitle);
-        TextView info = text(
-                "Your timetable includes published classroom and faculty details. Check Week for the full schedule; NextBell does not invent campus map locations.",
-                9, MUTED
-        );
-        info.setPadding(0, dp(4), 0, 0);
-        infoCard.addView(info);
-        page.addView(infoCard, sectionParams(0, 18));
+        page.addView(sectionLabel("SUBJECT-WISE RECORD"), sectionParams(0, 17));
+        java.util.Map<String, int[]> subjectStats = new java.util.LinkedHashMap<>();
+        for (CampusAttendanceStore.AttendanceRecord record : allAttendance) {
+            if (!getCollegeId().equals(record.session.institutionId)) continue;
+            int[] count = subjectStats.get(record.session.subject);
+            if (count == null) {
+                count = new int[]{0, 0};
+                subjectStats.put(record.session.subject, count);
+            }
+            count[1]++;
+            if (CampusAttendanceStore.PRESENT.equals(record.status)) count[0]++;
+        }
+        if (subjectStats.isEmpty()) {
+            page.addView(text("Subject-wise insights will appear after your first recorded lecture.",
+                    9, MUTED), sectionParams(0, 6));
+        } else {
+            LinearLayout statsCard = cardColumn();
+            int subjectIndex = 0;
+            for (java.util.Map.Entry<String, int[]> entry : subjectStats.entrySet()) {
+                int[] count = entry.getValue();
+                int rateValue = count[1] == 0 ? 0 : Math.round(count[0] * 100f / count[1]);
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout copy = new LinearLayout(this);
+                copy.setOrientation(LinearLayout.VERTICAL);
+                TextView course = text(entry.getKey(), 10, TEXT);
+                course.setTypeface(Typeface.DEFAULT_BOLD);
+                course.setMaxLines(2);
+                copy.addView(course);
+                TextView meta = text(count[0] + " present out of " + count[1] + " recorded",
+                        8, MUTED);
+                meta.setPadding(0, dp(3), 0, 0);
+                copy.addView(meta);
+                row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView value = text(rateValue + "%", 14, rateValue >= 75 ? ACCENT : ACCENT_2);
+                value.setTypeface(Typeface.DEFAULT_BOLD);
+                row.addView(value);
+                statsCard.addView(row, sectionParams(0, 7));
+                subjectIndex++;
+                if (subjectIndex < subjectStats.size()) statsCard.addView(divider());
+            }
+            page.addView(statsCard, cardMargin());
+        }
+
+        List<CampusAttendanceStore.FeedbackRecord> feedback =
+                CampusAttendanceStore.loadFeedback(preferences);
+        page.addView(sectionLabel("YOUR RECENT FEEDBACK"), sectionParams(0, 17));
+        int shown = 0;
+        LinearLayout feedbackCard = cardColumn();
+        for (CampusAttendanceStore.FeedbackRecord record : feedback) {
+            if (!getCollegeId().equals(record.session.institutionId)) continue;
+            TextView item = text(record.session.subject + "  ·  "
+                    + CampusAttendanceStore.feedbackAverage(record.ratings) + "/5 average",
+                    10, TEXT);
+            item.setTypeface(Typeface.DEFAULT_BOLD);
+            feedbackCard.addView(item, sectionParams(0, 5));
+            TextView feedbackDate = text(formatLongDate(record.session.date)
+                    + (record.comment.isEmpty() ? "" : "  ·  Suggestion added"),
+                    8, MUTED);
+            feedbackDate.setPadding(0, dp(3), 0, dp(7));
+            feedbackCard.addView(feedbackDate);
+            shown++;
+            if (shown >= 3) break;
+        }
+        if (shown == 0) {
+            page.addView(text("Your submitted feedback will appear here for your own reference.",
+                    9, MUTED), sectionParams(0, 6));
+        } else {
+            page.addView(feedbackCard, cardMargin());
+        }
+
+        TextView note = text("Feedback is collected to improve learning. Your identity is kept separate "
+                + "from teacher-facing feedback summaries; college-level aggregate reporting is enabled "
+                + "when the institutional backend is activated.", 8, MUTED);
+        note.setPadding(dp(3), dp(14), dp(3), 0);
+        page.addView(note);
         addBottomSpace(page);
+    }
+
+    private void markCampusAttendance(CampusAttendanceStore.Session session, String status) {
+        if (!CampusAttendanceStore.recordAttendance(preferences, session, status)) {
+            Toast.makeText(this, "Could not save this attendance record.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        CampusCloudRepository.submitAttendance(this, preferences, session, status);
+        hapticConfirm(root);
+        Toast.makeText(this, CampusAttendanceStore.PRESENT.equals(status)
+                ? "Marked present for " + session.subject
+                : "Marked absent for " + session.subject, Toast.LENGTH_SHORT).show();
+        buildCampusScreen();
+    }
+
+    private void showCampusFeedback(CampusAttendanceStore.Session session) {
+        if (CampusAttendanceStore.hasFeedback(preferences, session.id)) {
+            Toast.makeText(this, "You have already submitted feedback for this lecture.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int[] ratings = new int[]{0, 0, 0, 0, 0};
+        LinearLayout sheet = dialogSheet();
+        TextView title = text("Lecture feedback", 22, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        sheet.addView(title);
+        TextView subtitle = text(session.subject + "  ·  " + formatLongDate(session.date)
+                + "\nYour thoughtful feedback helps improve future lectures.",
+                9, MUTED);
+        subtitle.setPadding(0, dp(5), 0, dp(13));
+        sheet.addView(subtitle);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        addCampusRatingQuestion(form, 0,
+                "1. How would you rate the overall quality of today's lecture?",
+                "1 Poor  ·  2 Below average  ·  3 Average  ·  4 Good  ·  5 Excellent", ratings);
+        addCampusRatingQuestion(form, 1,
+                "2. How clearly were the concepts explained?",
+                "1 Very unclear  ·  2 Unclear  ·  3 Moderate  ·  4 Clear  ·  5 Very clear", ratings);
+        addCampusRatingQuestion(form, 2,
+                "3. How well did you understand the main topics?",
+                "1 Not at all  ·  2 Slightly  ·  3 Partially  ·  4 Mostly  ·  5 Completely", ratings);
+        addCampusRatingQuestion(form, 3,
+                "4. How appropriate was the pace of the lecture?",
+                "1 Much too slow  ·  2 Slightly slow  ·  3 Just right  ·  4 Slightly fast  ·  5 Much too fast", ratings);
+        addCampusRatingQuestion(form, 4,
+                "5. How effectively were questions and participation encouraged?",
+                "1 Not effectively  ·  2 Slightly  ·  3 Moderately  ·  4 Effectively  ·  5 Very effectively", ratings);
+        EditText comment = field("Optional suggestion for improving future lectures", false);
+        comment.setSingleLine(false);
+        comment.setMinLines(3);
+        comment.setMaxLines(4);
+        comment.setGravity(Gravity.TOP | Gravity.START);
+        LinearLayout.LayoutParams commentParams = new LinearLayout.LayoutParams(-1, dp(88));
+        commentParams.topMargin = dp(8);
+        form.addView(comment, commentParams);
+        scroll.addView(form);
+        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, dp(410)));
+
+        TextView submit = dialogAction("SUBMIT FEEDBACK", true);
+        LinearLayout.LayoutParams submitParams = new LinearLayout.LayoutParams(-1, dp(46));
+        submitParams.topMargin = dp(12);
+        sheet.addView(submit, submitParams);
+        Dialog dialog = showBottomSheet(sheet);
+        submit.setOnClickListener(v -> {
+            for (int rating : ratings) {
+                if (rating < 1 || rating > 5) {
+                    Toast.makeText(this, "Please answer all five questions.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }
+            boolean saved = CampusAttendanceStore.saveFeedback(preferences, session,
+                    ratings, comment.getText().toString());
+            if (!saved) {
+                Toast.makeText(this, "Feedback could not be saved. Please check whether it was already submitted.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            CampusCloudRepository.syncPending(this, preferences);
+            Toast.makeText(this, "Thank you. Your feedback has been recorded.", Toast.LENGTH_LONG).show();
+            dialog.dismiss();
+            buildCampusScreen();
+        });
+    }
+
+    private void addCampusRatingQuestion(LinearLayout parent, int index, String question,
+                                         String scale, int[] ratings) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(0, dp(8), 0, dp(8));
+        TextView heading = text(question, 10, TEXT);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setLineSpacing(0f, 1.12f);
+        block.addView(heading);
+        TextView helper = text(scale, 8, MUTED);
+        helper.setPadding(0, dp(5), 0, dp(8));
+        block.addView(helper);
+        LinearLayout choices = new LinearLayout(this);
+        choices.setGravity(Gravity.CENTER_VERTICAL);
+        TextView[] options = new TextView[5];
+        for (int value = 1; value <= 5; value++) {
+            final int selectedValue = value;
+            TextView option = actionButton(String.valueOf(value), false);
+            options[value - 1] = option;
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(39), 1f);
+            if (value > 1) params.setMargins(dp(6), 0, 0, 0);
+            choices.addView(option, params);
+            option.setOnClickListener(v -> {
+                tap(v);
+                ratings[index] = selectedValue;
+                for (int j = 0; j < options.length; j++) {
+                    boolean selected = j + 1 == selectedValue;
+                    options[j].setBackground(round(selected ? ACCENT_BG : SURFACE_2,
+                            selected ? ACCENT : BORDER, SMALL_RADIUS));
+                    options[j].setTextColor(selected ? ACCENT : TEXT);
+                    options[j].setAlpha(selected ? 1f : 0.82f);
+                }
+            });
+        }
+        block.addView(choices);
+        parent.addView(block);
+        if (index < 4) parent.addView(divider());
     }
 
     private View divider() {
@@ -1931,7 +2309,7 @@ public class MainActivity extends ComponentActivity {
             StudentPlannerStore.upsert(preferences, updated);
             if (updated.completed) StudentPlannerScheduler.cancel(this, updated.id);
             else StudentPlannerScheduler.schedule(this, updated);
-            buildStudyScreen();
+            buildCampusScreen();
             showFeedbackBar(
                     updated.completed ? "Marked complete" : "Reopened task",
                     "UNDO",
@@ -1939,7 +2317,7 @@ public class MainActivity extends ComponentActivity {
                         StudentPlannerStore.upsert(preferences, previous);
                         if (previous.completed) StudentPlannerScheduler.cancel(this, previous.id);
                         else StudentPlannerScheduler.schedule(this, previous);
-                        if ("study".equals(selectedScreen)) buildStudyScreen();
+                        if ("campus".equals(selectedScreen)) buildCampusScreen();
                     }
             );
         });
@@ -1985,7 +2363,7 @@ public class MainActivity extends ComponentActivity {
             if (updated.completed) StudentPlannerScheduler.cancel(this, updated.id);
             else StudentPlannerScheduler.schedule(this, updated);
             dialog.dismiss();
-            buildStudyScreen();
+            buildCampusScreen();
         });
         edit.setOnClickListener(v -> {
             dialog.dismiss();
@@ -2029,14 +2407,14 @@ public class MainActivity extends ComponentActivity {
             StudentPlannerStore.delete(preferences, item.id);
             StudentPlannerScheduler.cancel(this, item.id);
             dialog.dismiss();
-            buildStudyScreen();
+            buildCampusScreen();
             showFeedbackBar(
                     "Deleted \"" + deleted.title + "\"",
                     "UNDO",
                     () -> {
                         StudentPlannerStore.upsert(preferences, deleted);
                         if (!deleted.completed) StudentPlannerScheduler.schedule(this, deleted);
-                        if ("study".equals(selectedScreen)) buildStudyScreen();
+                        if ("campus".equals(selectedScreen)) buildCampusScreen();
                     }
             );
         });
@@ -2133,7 +2511,7 @@ public class MainActivity extends ComponentActivity {
             StudentPlannerScheduler.schedule(this, updated);
             hideKeyboard();
             dialog.dismiss();
-            buildStudyScreen();
+            buildCampusScreen();
         });
     }
 
@@ -4364,7 +4742,8 @@ public class MainActivity extends ComponentActivity {
                     if (task.isSuccessful()) {
                         Toast.makeText(this, "Connected to NextBell Cloud.", Toast.LENGTH_LONG).show();
                         dialog.dismiss();
-                        buildSettingsScreen();
+                        if ("campus".equals(selectedScreen)) buildCampusScreen();
+                        else buildSettingsScreen();
                     } else {
                         String message = task.getException() == null ? "Sign in failed."
                                 : task.getException().getLocalizedMessage();
@@ -4384,7 +4763,8 @@ public class MainActivity extends ComponentActivity {
                     if (task.isSuccessful()) {
                         Toast.makeText(this, "NextBell Cloud account created.", Toast.LENGTH_LONG).show();
                         dialog.dismiss();
-                        buildSettingsScreen();
+                        if ("campus".equals(selectedScreen)) buildCampusScreen();
+                        else buildSettingsScreen();
                     } else {
                         String message = task.getException() == null ? "Account creation failed."
                                 : task.getException().getLocalizedMessage();
@@ -6896,8 +7276,8 @@ public class MainActivity extends ComponentActivity {
     private int screenIndex(String screen) {
         if ("home".equals(screen)) return 0;
         if ("week".equals(screen)) return 1;
-        if ("expenses".equals(screen)) return 2;
-        if ("study".equals(screen)) return 3;
+        if ("expenses".equals(screen)) return 3;
+        if ("campus".equals(screen)) return 2;
         return 4;
     }
 

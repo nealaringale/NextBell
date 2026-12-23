@@ -2,41 +2,157 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwner(uid) {
-      return request.auth != null && request.auth.uid == uid;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(institutionId, uid) {
+      return /databases/$(database)/documents/institutions/$(institutionId)/members/$(uid);
+    }
+
+    function isMember(institutionId) {
+      return signedIn() && exists(memberPath(institutionId, request.auth.uid));
+    }
+
+    function member(institutionId) {
+      return get(memberPath(institutionId, request.auth.uid)).data;
+    }
+
+    function isStudent(institutionId) {
+      return isMember(institutionId) && member(institutionId).role == 'student';
+    }
+
+    function isTeacher(institutionId) {
+      return isMember(institutionId) && member(institutionId).role == 'teacher';
+    }
+
+    function isHod(institutionId) {
+      return isMember(institutionId) && member(institutionId).role == 'hod';
+    }
+
+    function isManagement(institutionId) {
+      return isMember(institutionId) && member(institutionId).role == 'management';
+    }
+
+    function canReadAttendance(institutionId) {
+      return isManagement(institutionId)
+        || (isHod(institutionId)
+            && resource.data.departmentId == member(institutionId).departmentId)
+        || (isTeacher(institutionId)
+            && resource.data.teacherUid == request.auth.uid)
+        || (isStudent(institutionId)
+            && resource.data.studentUid == request.auth.uid);
     }
 
     match /users/{uid}/records/{recordId} {
-      allow read: if isOwner(uid);
-
-      allow create, update: if isOwner(uid)
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
-          'collection',
-          'recordId',
-          'payloadJson',
-          'deleted',
-          'updatedAtMs',
-          'schemaVersion'
+          'collection', 'recordId', 'payloadJson', 'deleted', 'updatedAtMs', 'schemaVersion'
         ])
         && request.resource.data.collection in [
-          'expenses',
-          'attendance',
-          'tasks',
-          'recurringExpenses',
-          'profile',
-          'settings'
+          'expenses', 'attendance', 'tasks', 'recurringExpenses', 'profile', 'settings'
         ]
         && request.resource.data.recordId is string
         && request.resource.data.deleted is bool
         && request.resource.data.updatedAtMs is number
         && request.resource.data.schemaVersion == 1
-        && (
-          request.resource.data.deleted == true
+        && (request.resource.data.deleted == true
           || (request.resource.data.payloadJson is string
-              && request.resource.data.payloadJson.size() <= 900000)
-        );
+              && request.resource.data.payloadJson.size() <= 900000));
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
 
-      allow delete: if isOwner(uid);
+    match /institutions/{institutionId} {
+      allow get: if isMember(institutionId);
+      allow list: if false;
+
+      match /members/{memberUid} {
+        allow get: if signedIn() && request.auth.uid == memberUid;
+        allow list: if isManagement(institutionId)
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId);
+        allow create, update, delete: if false;
+      }
+
+      match /enrollmentRequests/{studentUid} {
+        allow get: if (signedIn() && request.auth.uid == studentUid)
+          || isHod(institutionId) || isManagement(institutionId);
+        allow list: if isManagement(institutionId)
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId);
+        allow create, update: if signedIn()
+          && request.auth.uid == studentUid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.status == 'PENDING'
+          && request.resource.data.rollNumber is int
+          && request.resource.data.rollNumber > 0
+          && request.resource.data.studentName is string
+          && request.resource.data.studentName.size() <= 120
+          && request.resource.data.divisionId is string
+          && request.resource.data.divisionId.size() <= 40;
+        allow delete: if false;
+      }
+
+      match /attendance/{attendanceId} {
+        allow get, list: if canReadAttendance(institutionId);
+        allow create, update: if isStudent(institutionId)
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.sessionId is string
+          && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
+          && request.resource.data.status in ['PRESENT', 'ABSENT']
+          && request.resource.data.divisionId is string
+          && request.resource.data.subject is string
+          && request.resource.data.sessionDate is string
+          && request.resource.data.startsAt is string
+          && request.resource.data.endsAt is string;
+        allow delete: if false;
+      }
+
+      match /feedbackResponses/{responseId} {
+        allow get: if isStudent(institutionId)
+          && resource.data.studentUid == request.auth.uid;
+        allow list: if false;
+        allow create, update: if isStudent(institutionId)
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.institutionId == institutionId
+          && request.resource.data.sessionId is string
+          && responseId == request.resource.data.sessionId + '_' + request.auth.uid
+          && request.resource.data.ratings is list
+          && request.resource.data.ratings.size() == 5
+          && request.resource.data.ratings[0] is int
+          && request.resource.data.ratings[0] >= 1 && request.resource.data.ratings[0] <= 5
+          && request.resource.data.ratings[1] is int
+          && request.resource.data.ratings[1] >= 1 && request.resource.data.ratings[1] <= 5
+          && request.resource.data.ratings[2] is int
+          && request.resource.data.ratings[2] >= 1 && request.resource.data.ratings[2] <= 5
+          && request.resource.data.ratings[3] is int
+          && request.resource.data.ratings[3] >= 1 && request.resource.data.ratings[3] <= 5
+          && request.resource.data.ratings[4] is int
+          && request.resource.data.ratings[4] >= 1 && request.resource.data.ratings[4] <= 5
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 500;
+        allow delete: if false;
+      }
+
+      match /feedbackSummaries/{sessionId} {
+        allow get, list: if isManagement(institutionId)
+          || (isHod(institutionId)
+              && resource.data.departmentId == member(institutionId).departmentId)
+          || (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid);
+        allow write: if false;
+      }
+
+      match /sessions/{sessionId} {
+        allow get, list: if isMember(institutionId);
+        allow create, update: if isManagement(institutionId)
+          || (isHod(institutionId)
+              && request.resource.data.departmentId == member(institutionId).departmentId);
+        allow delete: if isManagement(institutionId) || isHod(institutionId);
+      }
     }
   }
 }

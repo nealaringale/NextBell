@@ -56,6 +56,10 @@
         </receiver>
 
         <receiver
+            android:name=".CampusNotificationReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".ClassReminderReceiver"
             android:exported="false" />
 

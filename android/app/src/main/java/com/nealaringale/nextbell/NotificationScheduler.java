@@ -171,6 +171,7 @@ public final class NotificationScheduler {
 
         // Update immediately whenever the app schedules/reschedules the timetable.
         LiveStatusReceiver.updateNow(context);
+        CampusNotificationScheduler.scheduleUpcoming(context);
     }
 
     private static void scheduleLiveAlarm(
