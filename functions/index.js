@@ -130,6 +130,62 @@ exports.attachFacultyToNewAttendance = onDocumentCreated(
   }
 );
 
+/**
+ * Student memberships can be approved after the timetable has already been
+ * published. Keep every matching official session roster in sync on create,
+ * update (including division/batch changes) and revoke.
+ */
+exports.syncStudentMembershipToRosters = onDocumentWritten(
+  "institutions/{institutionId}/members/{studentUid}",
+  async (event) => {
+    const after = event.data && event.data.after;
+    const before = event.data && event.data.before;
+    const profile = after && after.exists
+      ? after.data()
+      : (before && before.exists ? before.data() : null);
+    if (!profile) return;
+
+    const { institutionId, studentUid } = event.params;
+    const institution = institutionRef(institutionId);
+    const eligible = !!(after && after.exists && text(profile.role) === "student");
+    const departmentId = text(profile.departmentId);
+    const divisionId = text(profile.divisionId);
+    const batchId = text(profile.batchId);
+    if (!departmentId || !divisionId) return;
+
+    const sessions = await institution.collection("sessions")
+      .where("departmentId", "==", departmentId)
+      .where("divisionId", "==", divisionId)
+      .get();
+
+    const operations = [];
+    for (const sessionDoc of sessions.docs) {
+      const session = sessionDoc.data();
+      const assignedBatch = text(session.batchId);
+      const applies = !assignedBatch || assignedBatch === batchId;
+      const rosterRef = sessionDoc.ref.collection("roster").doc(studentUid);
+
+      if (eligible && applies) {
+        operations.push((batch) => batch.set(rosterRef, {
+          studentUid,
+          studentName: text(profile.studentName) || text(profile.displayName)
+            || text(profile.name) || "Student",
+          rollNumber: Number(profile.rollNumber || 0),
+          departmentId,
+          divisionId,
+          batchId,
+          sessionId: sessionDoc.id,
+          institutionId,
+          updatedAt: FieldValue.serverTimestamp()
+        }, { merge: true }));
+      } else {
+        operations.push((batch) => batch.delete(rosterRef));
+      }
+    }
+    await commitInChunks(operations);
+  }
+);
+
 /** Rebuilds the threshold-protected summary when a new anonymous response arrives. */
 exports.aggregateLectureFeedback = onDocumentCreated(
   "institutions/{institutionId}/feedbackResponses/{responseId}",
