@@ -27,11 +27,17 @@ public class TeacherAnalyticsTest {
                 TeacherAnalytics.distribution(Arrays.asList(1, 3, 5, 5, 0, 7, null)));
     }
 
-    @Test public void paceIndexUsesThreeAsIdealAndKeepsExtremesVisible() {
-        assertEquals(100, TeacherAnalytics.paceFitIndex(3d));
-        assertEquals(50, TeacherAnalytics.paceFitIndex(2d));
-        assertEquals(0, TeacherAnalytics.paceFitIndex(5d));
-        assertEquals(-1, TeacherAnalytics.paceFitIndex(Double.NaN));
+    @Test public void paceIndexScoresIndividualResponsesBeforeAveraging() {
+        assertEquals(100, TeacherAnalytics.paceFitIndex(new int[]{0, 0, 5, 0, 0}));
+        assertEquals(50, TeacherAnalytics.paceFitIndex(new int[]{0, 5, 0, 0, 0}));
+        assertEquals(0, TeacherAnalytics.paceFitIndex(new int[]{5, 0, 0, 0, 5}));
+        assertEquals(-1, TeacherAnalytics.paceFitIndex(new int[]{0, 0, 0, 0, 0}));
+        assertEquals(-1, TeacherAnalytics.paceFitIndex((int[]) null));
+    }
+
+    @Test public void listPaceFitUsesTheFullDistribution() {
+        assertEquals(0, TeacherAnalytics.paceFitIndex(Arrays.asList(1, 1, 5, 5)));
+        assertEquals(100, TeacherAnalytics.paceFitIndex(Arrays.asList(3, 3, 3)));
     }
 
     @Test public void gradeAndAttendanceBandsAreConsistent() {
