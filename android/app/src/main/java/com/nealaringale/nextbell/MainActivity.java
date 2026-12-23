@@ -391,7 +391,12 @@ public class MainActivity extends ComponentActivity {
         setIntent(intent);
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_CAMPUS, false) && !inOnboarding) {
             campusSelectedDate = LocalDate.now(zone);
-            navigate("campus");
+            if ("campus".equals(selectedScreen)) {
+                buildCampusScreen();
+                updateBottomNav();
+            } else {
+                navigate("campus");
+            }
         }
     }
 
@@ -2215,7 +2220,7 @@ public class MainActivity extends ComponentActivity {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         addCampusRatingQuestion(form, 0,
-                "1. How would you rate the overall quality of today's lecture?",
+                "1. How would you rate the teacher's overall teaching effectiveness in today's lecture?",
                 "1 Poor  ·  2 Below average  ·  3 Average  ·  4 Good  ·  5 Excellent", ratings);
         addCampusRatingQuestion(form, 1,
                 "2. How clearly were the concepts explained?",
@@ -2227,7 +2232,7 @@ public class MainActivity extends ComponentActivity {
                 "4. How appropriate was the pace of the lecture?",
                 "1 Much too slow  ·  2 Slightly slow  ·  3 Just right  ·  4 Slightly fast  ·  5 Much too fast", ratings);
         addCampusRatingQuestion(form, 4,
-                "5. How effectively were questions and participation encouraged?",
+                "5. How effectively did the lecture support questions, interaction and student participation?",
                 "1 Not effectively  ·  2 Slightly  ·  3 Moderately  ·  4 Effectively  ·  5 Very effectively", ratings);
         EditText comment = field("Optional suggestion for improving future lectures", false);
         comment.setSingleLine(false);
