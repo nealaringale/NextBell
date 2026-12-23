@@ -156,6 +156,25 @@ public final class TeacherCloudRepository {
                 .get();
     }
 
+    public Task<QuerySnapshot> loadOfficialAttendanceForStudent(String studentUid) {
+        return institution().collection("officialAttendance")
+                .whereEqualTo("teacherUid", teacherUid)
+                .whereEqualTo("studentUid", studentUid)
+                .get();
+    }
+
+    public Task<QuerySnapshot> loadStudentSelfReports(String studentUid) {
+        return institution().collection("attendance")
+                .whereEqualTo("teacherUid", teacherUid)
+                .whereEqualTo("studentUid", studentUid)
+                .get();
+    }
+
+    public DocumentReference gradeReference(String assignmentId, String studentUid) {
+        return institution().collection("assignments").document(assignmentId)
+                .collection("grades").document(studentUid);
+    }
+
     public Task<Void> markOfficialAttendance(
             String sessionId, String studentUid, String studentName, int rollNumber,
             String divisionId, String batchId, String status, String note) {
