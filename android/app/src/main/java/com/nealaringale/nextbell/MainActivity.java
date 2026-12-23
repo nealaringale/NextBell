@@ -1694,45 +1694,37 @@ public class MainActivity extends ComponentActivity {
         heroParams.setMargins(0, 0, 0, dp(15));
         page.addView(homeHero, heroParams);
 
-        LinearLayout shortcuts = new LinearLayout(this);
-        shortcuts.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView timetableAction = actionButton("TIMETABLE", true);
-        TextView aiAction = actionButton("ASK AI", false);
-        TextView studyAction = actionButton("CAMPUS", false);
-        TextView taskAction = actionButton("+ TASK", false);
+        TextView todayButton = actionButton("TODAY", true);
+        quickRow.addView(todayButton, new LinearLayout.LayoutParams(dp(88), dp(40)));
+        todayButton.setOnClickListener(v -> {
+            tap(v);
+            navigate("home");
+        });
 
-        shortcuts.addView(timetableAction, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(0, dp(44), 0.92f);
-        aiParams.setMargins(dp(7), 0, 0, 0);
-        shortcuts.addView(aiAction, aiParams);
-        LinearLayout.LayoutParams studyParams = new LinearLayout.LayoutParams(0, dp(44), 0.85f);
-        studyParams.setMargins(dp(7), 0, 0, 0);
-        shortcuts.addView(studyAction, studyParams);
-        LinearLayout.LayoutParams taskParams = new LinearLayout.LayoutParams(0, dp(44), 0.85f);
-        taskParams.setMargins(dp(7), 0, 0, 0);
-        shortcuts.addView(taskAction, taskParams);
-
-        timetableAction.setOnClickListener(v -> {
+        TextView weekButton = actionButton("VIEW WEEK  →", false);
+        LinearLayout.LayoutParams weekParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        weekParams.setMargins(dp(9), 0, 0, 0);
+        quickRow.addView(weekButton, weekParams);
+        weekButton.setOnClickListener(v -> {
             tap(v);
             navigate("week");
         });
+
+        TextView aiAction = actionButton("ASK AI", false);
+        LinearLayout.LayoutParams aiParams = new LinearLayout.LayoutParams(dp(76), dp(40));
+        aiParams.setMargins(dp(9), 0, 0, 0);
+        quickRow.addView(aiAction, aiParams);
         aiAction.setOnClickListener(v -> {
             tap(v);
             startActivity(new Intent(this, NextBellAiActivity.class));
         });
-        studyAction.setOnClickListener(v -> {
-            tap(v);
-            navigate("campus");
-        });
-        taskAction.setOnClickListener(v -> {
-            tap(v);
-            showStudentItemEditor(StudentPlannerStore.TASK, null);
-        });
 
-        LinearLayout.LayoutParams shortcutParams = new LinearLayout.LayoutParams(-1, -2);
-        shortcutParams.setMargins(0, 0, 0, dp(23));
-        page.addView(shortcuts, shortcutParams);
+        LinearLayout.LayoutParams quickParams = new LinearLayout.LayoutParams(-1, -2);
+        quickParams.setMargins(0, 0, 0, dp(19));
+        page.addView(quickRow, quickParams);
 
         LinearLayout sectionHeader = new LinearLayout(this);
         sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
