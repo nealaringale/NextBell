@@ -139,8 +139,13 @@ service cloud.firestore {
       }
 
       match /attendance/{attendanceId} {
-        allow get, list: if canReadAttendance(institutionId);
-        allow create, update: if isStudent(institutionId)
+        allow get: if (isStudent(institutionId)
+              && attendanceId.matches('.*_' + request.auth.uid))
+          || canReadAttendance(institutionId);
+        allow list: if canReadAttendance(institutionId);
+        allow create: if isStudent(institutionId)
+          && request.resource.data.sessionId is string
+          && isSessionStudent(institutionId, request.resource.data.sessionId)
           && request.resource.data.keys().hasOnly([
             'studentUid', 'studentName', 'rollNumber', 'institutionId', 'departmentId',
             'divisionId', 'batchId', 'sessionId', 'sessionDate', 'subject', 'subjectCode',
@@ -151,8 +156,22 @@ service cloud.firestore {
           && request.resource.data.institutionId == institutionId
           && request.resource.data.departmentId == member(institutionId).departmentId
           && request.resource.data.teacherUid == ''
-          && request.resource.data.sessionId is string
           && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
+          && request.resource.data.sessionDate
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.sessionDate
+          && request.resource.data.subject
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subject
+          && request.resource.data.subjectCode
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subjectCode
+          && request.resource.data.teacherName
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.teacherName
+          && request.resource.data.room
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.room
+          && request.resource.data.startsAt
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.startsAt
+          && request.resource.data.endsAt
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.endsAt
+          && request.resource.data.schemaVersion == 1
           && request.resource.data.status in ['PRESENT', 'ABSENT']
           && request.resource.data.divisionId == member(institutionId).divisionId
           && request.resource.data.batchId == member(institutionId).batchId
@@ -168,9 +187,11 @@ service cloud.firestore {
 
       match /feedbackResponses/{responseId} {
         allow get: if isStudent(institutionId)
-          && resource.data.studentUid == request.auth.uid;
+          && responseId.matches('.*_' + request.auth.uid);
         allow list: if false;
         allow create: if isStudent(institutionId)
+          && request.resource.data.sessionId is string
+          && isSessionStudent(institutionId, request.resource.data.sessionId)
           && request.resource.data.keys().hasOnly([
             'studentUid', 'studentName', 'rollNumber', 'institutionId', 'departmentId',
             'divisionId', 'batchId', 'sessionId', 'sessionDate', 'subject', 'subjectCode',
@@ -181,8 +202,22 @@ service cloud.firestore {
           && request.resource.data.institutionId == institutionId
           && request.resource.data.departmentId == member(institutionId).departmentId
           && request.resource.data.teacherUid == ''
-          && request.resource.data.sessionId is string
           && responseId == request.resource.data.sessionId + '_' + request.auth.uid
+          && request.resource.data.sessionDate
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.sessionDate
+          && request.resource.data.subject
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subject
+          && request.resource.data.subjectCode
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.subjectCode
+          && request.resource.data.teacherName
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.teacherName
+          && request.resource.data.room
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.room
+          && request.resource.data.startsAt
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.startsAt
+          && request.resource.data.endsAt
+              == get(sessionPath(institutionId, request.resource.data.sessionId)).data.endsAt
+          && request.resource.data.schemaVersion == 1
           && request.resource.data.divisionId == member(institutionId).divisionId
           && request.resource.data.batchId == member(institutionId).batchId
           && request.resource.data.rollNumber == member(institutionId).rollNumber
@@ -341,16 +376,28 @@ service cloud.firestore {
           allow get, list: if isAssignmentTeacher(institutionId, assignmentId)
             || (isStudent(institutionId) && request.auth.uid == studentUid);
           allow create, update: if isAssignmentTeacher(institutionId, assignmentId)
+            && request.resource.data.keys().hasOnly([
+              'assignmentId', 'studentUid', 'studentName', 'rollNumber', 'marks',
+              'maximumMarks', 'percentage', 'remarks', 'teacherUid', 'gradedAtMs'
+            ])
             && exists(rosterPath(institutionId,
                 get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.sessionId,
                 studentUid))
+            && request.resource.data.assignmentId == assignmentId
             && request.resource.data.teacherUid == request.auth.uid
             && request.resource.data.studentUid == studentUid
+            && request.resource.data.studentName is string
+            && request.resource.data.rollNumber is number
             && request.resource.data.marks is number
-            && request.resource.data.maximumMarks is number
+            && request.resource.data.maximumMarks
+                == get(/databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId)).data.maximumMarks
             && request.resource.data.marks >= 0
             && request.resource.data.marks <= request.resource.data.maximumMarks
             && request.resource.data.percentage is number
+            && request.resource.data.percentage >= 0
+            && request.resource.data.percentage <= 100
+            && request.resource.data.remarks is string
+            && request.resource.data.remarks.size() <= 2000
             && request.resource.data.gradedAtMs is number;
           allow delete: if false;
         }
