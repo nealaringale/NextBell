@@ -1526,7 +1526,7 @@ public class TeacherActivity extends Activity {
                 paint.setColor(COPPER);
                 canvas.drawCircle(x, y, dp(4), paint);
                 paint.setColor(SURFACE);
-                canvas.drawCircle(x, y, dp(1.7f), paint);
+                canvas.drawCircle(x, y, dp(2), paint);
                 previousX = x;
                 previousY = y;
                 point++;
