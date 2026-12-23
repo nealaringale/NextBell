@@ -2275,6 +2275,7 @@ public class MainActivity extends ComponentActivity {
                     return;
                 }
             }
+            CampusCloudRepository.prepareLocalRecordsForCurrentUser(this, preferences);
             boolean saved = CampusAttendanceStore.saveFeedback(preferences, session,
                     ratings, comment.getText().toString());
             if (!saved) {
