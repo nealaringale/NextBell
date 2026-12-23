@@ -5478,17 +5478,22 @@ public class MainActivity extends ComponentActivity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setBackgroundColor(BG);
+        scroll.setBackground(gradientRound(
+                BG,
+                blend(BG, ACCENT, themeIndex == 4 ? 0.035f : 0.055f),
+                Color.TRANSPARENT,
+                0,
+                themeGradientOrientation()
+        ));
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setClipToPadding(false);
         int horizontalPadding = themeContentPadding();
         body.setPadding(
                 dp(horizontalPadding),
                 dp(themeTopPadding()),
                 dp(horizontalPadding),
-                dp(28)
+                dp(30)
         );
         scroll.addView(body);
 
