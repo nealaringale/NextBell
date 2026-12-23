@@ -118,7 +118,7 @@ service cloud.firestore {
         allow get: if isStudent(institutionId)
           && resource.data.studentUid == request.auth.uid;
         allow list: if false;
-        allow create, update: if isStudent(institutionId)
+        allow create: if isStudent(institutionId)
           && request.resource.data.studentUid == request.auth.uid
           && request.resource.data.institutionId == institutionId
           && request.resource.data.sessionId is string

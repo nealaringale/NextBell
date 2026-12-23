@@ -160,7 +160,7 @@ public final class CampusCloudRepository {
                             : CampusAttendanceStore.loadAttendance(preferences)) {
                         if (collegeId.equals(record.session.institutionId)) {
                             writeAttendance(db, user, preferences, record.session,
-                                    record.status, departmentId);
+                                    record.status, record.recordedAtMs, departmentId);
                         }
                     }
                     for (CampusAttendanceStore.FeedbackRecord record
@@ -185,7 +185,7 @@ public final class CampusCloudRepository {
                 .document(user.getUid()).get().addOnSuccessListener(member -> {
                     if (member.exists() && "student".equals(member.getString("role"))) {
                         writeAttendance(db, user, preferences, session, status,
-                                value(member.getString("departmentId")));
+                                System.currentTimeMillis(), value(member.getString("departmentId")));
                     }
                 });
     }
@@ -209,10 +209,10 @@ public final class CampusCloudRepository {
     private static void writeAttendance(FirebaseFirestore db, FirebaseUser user,
                                         SharedPreferences preferences,
                                         CampusAttendanceStore.Session session,
-                                        String status, String departmentId) {
+                                        String status, long recordedAtMs, String departmentId) {
         Map<String, Object> data = baseRecord(user, preferences, session, departmentId);
         data.put("status", status);
-        data.put("recordedAtMs", System.currentTimeMillis());
+        data.put("recordedAtMs", recordedAtMs);
         data.put("source", "student-self-report");
         String recordId = session.id + "_" + user.getUid();
         db.collection("institutions").document(session.institutionId).collection("attendance")

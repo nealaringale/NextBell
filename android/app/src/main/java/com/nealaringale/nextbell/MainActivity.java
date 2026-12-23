@@ -2058,7 +2058,7 @@ public class MainActivity extends ComponentActivity {
 
                 boolean feedbackReady = !java.time.LocalDateTime.now(zone).isBefore(
                         java.time.LocalDateTime.of(selectedDate, LocalTime.parse(item.end)));
-                if (feedbackReady) {
+                if (feedbackReady && CampusAttendanceStore.PRESENT.equals(status)) {
                     boolean submitted = CampusAttendanceStore.hasFeedback(preferences, session.id);
                     TextView feedbackButton = actionButton(
                             submitted ? "FEEDBACK SUBMITTED" : "RATE THIS LECTURE", !submitted);
@@ -2072,8 +2072,12 @@ public class MainActivity extends ComponentActivity {
                         if (!submitted) showCampusFeedback(session);
                     });
                 } else {
-                    TextView feedbackHint = text("Lecture feedback becomes available after class.",
-                            8, MUTED);
+                    String feedbackMessage = !feedbackReady
+                            ? "Lecture feedback becomes available after class."
+                            : CampusAttendanceStore.ABSENT.equals(status)
+                                ? "Feedback is available to students who attended this lecture."
+                                : "Mark present to unlock this lecture's feedback.";
+                    TextView feedbackHint = text(feedbackMessage, 8, MUTED);
                     feedbackHint.setPadding(0, dp(7), 0, 0);
                     card.addView(feedbackHint);
                 }
