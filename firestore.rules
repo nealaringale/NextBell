@@ -99,8 +99,16 @@ service cloud.firestore {
       match /attendance/{attendanceId} {
         allow get, list: if canReadAttendance(institutionId);
         allow create, update: if isStudent(institutionId)
+          && request.resource.data.keys().hasOnly([
+            'studentUid', 'studentName', 'rollNumber', 'institutionId', 'departmentId',
+            'divisionId', 'batchId', 'sessionId', 'sessionDate', 'subject', 'subjectCode',
+            'teacherName', 'teacherUid', 'room', 'startsAt', 'endsAt', 'schemaVersion',
+            'status', 'recordedAtMs', 'source'
+          ])
           && request.resource.data.studentUid == request.auth.uid
           && request.resource.data.institutionId == institutionId
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && request.resource.data.teacherUid == ''
           && request.resource.data.sessionId is string
           && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
           && request.resource.data.status in ['PRESENT', 'ABSENT']
@@ -110,7 +118,9 @@ service cloud.firestore {
           && request.resource.data.subject is string
           && request.resource.data.sessionDate is string
           && request.resource.data.startsAt is string
-          && request.resource.data.endsAt is string;
+          && request.resource.data.endsAt is string
+          && request.resource.data.recordedAtMs is number
+          && request.resource.data.source == 'student-self-report';
         allow delete: if false;
       }
 
@@ -119,13 +129,22 @@ service cloud.firestore {
           && resource.data.studentUid == request.auth.uid;
         allow list: if false;
         allow create: if isStudent(institutionId)
+          && request.resource.data.keys().hasOnly([
+            'studentUid', 'studentName', 'rollNumber', 'institutionId', 'departmentId',
+            'divisionId', 'batchId', 'sessionId', 'sessionDate', 'subject', 'subjectCode',
+            'teacherName', 'teacherUid', 'room', 'startsAt', 'endsAt', 'schemaVersion',
+            'ratings', 'comment', 'submittedAtMs'
+          ])
           && request.resource.data.studentUid == request.auth.uid
           && request.resource.data.institutionId == institutionId
+          && request.resource.data.departmentId == member(institutionId).departmentId
+          && request.resource.data.teacherUid == ''
           && request.resource.data.sessionId is string
           && responseId == request.resource.data.sessionId + '_' + request.auth.uid
           && request.resource.data.divisionId == member(institutionId).divisionId
           && request.resource.data.batchId == member(institutionId).batchId
           && request.resource.data.rollNumber == member(institutionId).rollNumber
+          && request.resource.data.submittedAtMs is number
           && request.resource.data.ratings is list
           && request.resource.data.ratings.size() == 5
           && request.resource.data.ratings[0] is int
