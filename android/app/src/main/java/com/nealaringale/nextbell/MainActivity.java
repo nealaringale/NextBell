@@ -502,12 +502,32 @@ public class MainActivity extends ComponentActivity {
         ACCENT_BG = palette[7];
         ACCENT_2 = palette[8];
 
-        CARD_RADIUS = 24;
-        BUTTON_RADIUS = 15;
-        SMALL_RADIUS = 13;
-        NAV_RADIUS = 28;
-        CARD_ELEVATION = 5;
-        CONTROL_HEIGHT = 48;
+        switch (themeIndex) {
+            case 2: // Dusk · compact, editorial geometry
+                CARD_RADIUS = 16;
+                BUTTON_RADIUS = 12;
+                SMALL_RADIUS = 11;
+                NAV_RADIUS = 18;
+                CARD_ELEVATION = 3;
+                CONTROL_HEIGHT = 46;
+                break;
+            case 3: // Portland · organic, roomier geometry
+                CARD_RADIUS = 27;
+                BUTTON_RADIUS = 20;
+                SMALL_RADIUS = 17;
+                NAV_RADIUS = 30;
+                CARD_ELEVATION = 5;
+                CONTROL_HEIGHT = 50;
+                break;
+            default: // Slate and Porcelain preserve the original neutral geometry
+                CARD_RADIUS = 24;
+                BUTTON_RADIUS = 15;
+                SMALL_RADIUS = 13;
+                NAV_RADIUS = 28;
+                CARD_ELEVATION = 5;
+                CONTROL_HEIGHT = 48;
+                break;
+        }
 
         Window window = getWindow();
         window.setStatusBarColor(BG);
@@ -874,10 +894,6 @@ public class MainActivity extends ComponentActivity {
             hapticTick(bottomNav);
             return;
         }
-        if (bottomNav != null && !previousScreen.equals(screen)) {
-            hapticTick(bottomNav);
-        }
-
         selectedScreen = screen;
         if ("week".equals(screen)) {
             String today = todayName();
@@ -6429,19 +6445,16 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void tap(View view) {
-        if (view == null) return;
-        hapticTick(view);
-        if (reducedMotion) return;
-        view.animate().cancel();
+        if (view == null || reducedMotion) return;
         view.animate()
-                .scaleX(0.955f)
-                .scaleY(0.955f)
-                .setDuration(75)
+                .scaleX(0.97f)
+                .scaleY(0.97f)
+                .setDuration(70)
                 .withEndAction(() -> view.animate()
                         .scaleX(1f)
                         .scaleY(1f)
-                        .setDuration(220)
-                        .setInterpolator(new OvershootInterpolator(1.6f))
+                        .setDuration(110)
+                        .setInterpolator(new DecelerateInterpolator())
                         .start())
                 .start();
     }
@@ -7437,15 +7450,30 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int themeHeadingSize() {
-        return 30;
+        switch (themeIndex) {
+            case 1: return 30;
+            case 2: return 28;
+            case 3: return 30;
+            default: return 29;
+        }
     }
 
     private int themeContentPadding() {
-        return 20;
+        switch (themeIndex) {
+            case 1: return 20;
+            case 2: return 22;
+            case 3: return 19;
+            default: return 20;
+        }
     }
 
     private int themeTopPadding() {
-        return 20;
+        switch (themeIndex) {
+            case 1: return 18;
+            case 2: return 24;
+            case 3: return 17;
+            default: return 18;
+        }
     }
 
     private GradientDrawable.Orientation themeGradientOrientation() {
@@ -7473,7 +7501,7 @@ public class MainActivity extends ComponentActivity {
         view.setAlpha(0f);
         view.setScaleX(1f);
         view.setScaleY(1f);
-        view.setTranslationX(forward ? dp(6) : -dp(6));
+        view.setTranslationX(forward ? dp(14) : -dp(14));
         view.setTranslationY(0);
 
         view.animate()
@@ -7482,7 +7510,7 @@ public class MainActivity extends ComponentActivity {
                 .scaleY(1f)
                 .translationX(0)
                 .translationY(0)
-                .setDuration(115)
+                .setDuration(190)
                 .setInterpolator(new DecelerateInterpolator(1.5f))
                 .start();
     }
@@ -7532,10 +7560,10 @@ public class MainActivity extends ComponentActivity {
                 case android.view.MotionEvent.ACTION_DOWN:
                     v.animate().cancel();
                     v.animate()
-                            .scaleX(0.962f)
-                            .scaleY(0.962f)
-                            .alpha(0.92f)
-                            .setDuration(75)
+                            .scaleX(0.985f)
+                            .scaleY(0.985f)
+                            .alpha(0.96f)
+                            .setDuration(65)
                             .setInterpolator(new DecelerateInterpolator())
                             .start();
                     break;
@@ -7546,7 +7574,7 @@ public class MainActivity extends ComponentActivity {
                             .scaleX(1f)
                             .scaleY(1f)
                             .alpha(1f)
-                            .setDuration(125)
+                            .setDuration(110)
                             .setInterpolator(new DecelerateInterpolator())
                             .start();
                     break;
