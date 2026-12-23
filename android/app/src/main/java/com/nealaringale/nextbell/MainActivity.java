@@ -864,11 +864,11 @@ public class MainActivity extends ComponentActivity {
 
     private String labelForScreen(String id) {
         switch (id) {
-            case "week": return "Week";
-            case "expenses": return "Money";
+            case "week": return "Schedule";
             case "campus": return "Campus";
-            case "settings": return "Settings";
-            default: return "Home";
+            case "expenses": return "Money";
+            case "settings": return "You";
+            default: return "Today";
         }
     }
 
