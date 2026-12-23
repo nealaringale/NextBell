@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_background">#0E1116</color>
-    <color name="background">#0E1116</color>
-    <color name="surface">#151A22</color>
-    <color name="surface_2">#1D2430</color>
-    <color name="border">#2A3342</color>
-    <color name="text_primary">#EEF2F6</color>
-    <color name="text_secondary">#9AA6B8</color>
-    <color name="text_muted">#738096</color>
-    <color name="success">#7CC4B8</color>
+    <color name="icon_background">#F1F4EE</color>
+    <color name="background">#F1F4EE</color>
+    <color name="surface">#FBFCF9</color>
+    <color name="surface_2">#E5EBE2</color>
+    <color name="border">#CFD8CC</color>
+    <color name="text_primary">#202B24</color>
+    <color name="text_secondary">#617065</color>
+    <color name="text_muted">#859287</color>
+    <color name="success">#2F6853</color>
     <color name="white">#FFFFFF</color>
 </resources>
