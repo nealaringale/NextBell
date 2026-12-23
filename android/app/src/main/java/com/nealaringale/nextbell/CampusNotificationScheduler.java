@@ -52,17 +52,33 @@ public final class CampusNotificationScheduler {
                 long endMillis = LocalDateTime.of(date, LocalTime.parse(item.end))
                         .atZone(zone).toInstant().toEpochMilli();
                 long attendanceMillis = endMillis - 10L * 60L * 1000L;
+                String currentStatus = CampusAttendanceStore.attendanceStatus(prefs, session.id);
                 if (attendanceMillis > now) {
                     schedule(manager, context, session,
                             CampusNotificationReceiver.ACTION_ATTENDANCE_PROMPT,
                             attendanceMillis, "attendance:" + session.id);
                     scheduled.add("attendance:" + session.id);
+                } else if (now < endMillis && currentStatus.isEmpty()) {
+                    // Rebuild after reboot/app update or a late app launch: surface the
+                    // prompt immediately while the lecture is still within its window.
+                    schedule(manager, context, session,
+                            CampusNotificationReceiver.ACTION_ATTENDANCE_PROMPT,
+                            now + 1_000L, "attendance:" + session.id);
+                    scheduled.add("attendance:" + session.id);
                 }
+                String feedbackKey = "feedback:" + session.id;
                 if (endMillis > now) {
                     schedule(manager, context, session,
                             CampusNotificationReceiver.ACTION_FEEDBACK_PROMPT,
-                            endMillis, "feedback:" + session.id);
-                    scheduled.add("feedback:" + session.id);
+                            endMillis, feedbackKey);
+                    scheduled.add(feedbackKey);
+                } else if (CampusAttendanceStore.PRESENT.equals(currentStatus)
+                        && !CampusAttendanceStore.hasFeedback(prefs, session.id)) {
+                    // If the app was inactive at lecture end, recover the feedback reminder.
+                    schedule(manager, context, session,
+                            CampusNotificationReceiver.ACTION_FEEDBACK_PROMPT,
+                            now + 1_000L, feedbackKey);
+                    scheduled.add(feedbackKey);
                 }
             }
         }
