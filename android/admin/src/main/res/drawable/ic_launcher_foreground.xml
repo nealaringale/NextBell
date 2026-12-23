@@ -1,0 +1,80 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+
+    <!-- Centered inside 66dp safe zone (offset +30,+30 on 120x120 artboard) -->
+    <group
+        android:translateX="30"
+        android:translateY="31">
+        <!-- Ringing arcs -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M85,43 C90,46 93,51 94,57"
+            android:strokeColor="#123B2E"
+            android:strokeLineCap="round"
+            android:strokeWidth="4.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M91,34 C99,39 104,47 105,56"
+            android:strokeColor="#123B2E"
+            android:strokeLineCap="round"
+            android:strokeWidth="4.2" />
+
+        <!-- Clapper -->
+        <path
+            android:fillColor="#123B2E"
+            android:pathData="M50,91 C50,97.5 54.5,102 60,102 C65.5,102 70,97.5 70,91 Z" />
+        <path
+            android:fillColor="#F6F5F0"
+            android:pathData="M53,91 C53,95.5 56,98.5 60,98.5 C64,98.5 67,95.5 67,91 Z" />
+
+        <!-- Bell silhouette -->
+        <path
+            android:fillColor="#123B2E"
+            android:pathData="M60,31 C45,31 37,42 36,59 C35,72 30,80 25,84 C23,86 24,89 27,89 L93,89 C96,89 97,86 95,84 C90,80 85,72 84,59 C83,42 75,31 60,31 Z" />
+
+        <!-- Inner rim -->
+        <path
+            android:fillColor="#0B261D"
+            android:pathData="M29,87.5 C40,84.5 80,84.5 91,87.5 C78,91.5 42,91.5 29,87.5 Z" />
+
+        <!-- Open ivory book -->
+        <path
+            android:fillColor="#F6F5F0"
+            android:pathData="M60,77 C54,72.5 45,71.5 38,73.5 L42,57 C48,55.5 55,56.5 60,60 Z" />
+        <path
+            android:fillColor="#F6F5F0"
+            android:pathData="M60,77 C66,72.5 75,71.5 82,73.5 L78,57 C72,55.5 65,56.5 60,60 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M35,76 C44,73.5 53,74.5 60,79.5 C67,74.5 76,73.5 85,76"
+            android:strokeColor="#F6F5F0"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.8" />
+
+        <!-- Cap band -->
+        <path
+            android:fillColor="#F6F5F0"
+            android:pathData="M43,35.5 C50,32.5 66,32.5 74,35.5 L73,39.5 C65,37 51,37 44,39.5 Z" />
+
+        <!-- Mortarboard -->
+        <path
+            android:fillColor="#123B2E"
+            android:pathData="M57,13 L86,25 L59,36 L30,24 Z" />
+
+        <!-- Tassel -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M58,24.5 L38.5,33 L38.5,47"
+            android:strokeColor="#F6F5F0"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.8" />
+        <path
+            android:fillColor="#F6F5F0"
+            android:pathData="M38.5,46 C36.2,46 35.2,52 34.8,56.5 C34.6,58 36,59 38.5,59 C41,59 42.4,58 42.2,56.5 C41.8,52 40.8,46 38.5,46 Z" />
+    </group>
+</vector>

@@ -1,0 +1,8 @@
+<resources>
+    <style name="NextBellFacultyTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window_bg_dark</item>
+        <item name="android:statusBarColor">#101714</item>
+        <item name="android:navigationBarColor">#17211C</item>
+        <item name="android:colorAccent">#49B88B</item>
+    </style>
+</resources>

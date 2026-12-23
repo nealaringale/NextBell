@@ -13,10 +13,22 @@ import android.view.View;
 import android.view.Window;
 
 /**
- * Semantic design tokens and drawable factories for NextBell Faculty.
- * Supports adaptive Light and Dark palettes with >=4.5:1 text contrast.
+ * NextBell Faculty — Editorial Intelligence Design System.
+ * Semantic color tokens, spacing scale, and drawable factories for Light and Dark modes.
  */
 final class FacultyTheme {
+    // Spacing & Geometry Scale (dp)
+    static final int GUTTER = 20;
+    static final int SECTION_GAP = 22;
+    static final int CARD_PAD_H = 16;
+    static final int CARD_PAD_V = 14;
+    static final int ITEM_GAP = 10;
+    static final int RADIUS_CARD = 16;
+    static final int RADIUS_INPUT = 12;
+    static final int RADIUS_SHEET = 24;
+    static final int RADIUS_PILL = 99;
+    static final int BTN_HEIGHT = 48;
+
     final boolean dark;
     final int bg;
     final int surface;
@@ -24,47 +36,58 @@ final class FacultyTheme {
     final int border;
     final int ink;
     final int muted;
+    final int forest;
     final int accent;
     final int accentBg;
     final int onAccent;
     final int amber;
+    final int amberText;
     final int amberBg;
     final int danger;
+    final int dangerText;
     final int dangerBg;
     final int ripple;
+    final int scrim;
 
     private FacultyTheme(boolean dark) {
         this.dark = dark;
+        this.forest = 0xFF123B2E;
         if (dark) {
-            bg = 0xFF0D0F0E;
-            surface = 0xFF151817;
-            surfaceAlt = 0xFF1E2321;
-            border = 0xFF282E2B;
-            ink = 0xFFF3F5F4;
-            muted = 0xFF9BA39E;
-            accent = 0xFF34D399;
-            accentBg = 0xFF123026;
-            onAccent = 0xFF071912;
-            amber = 0xFFFBBF24;
-            amberBg = 0xFF2E230B;
-            danger = 0xFFF87171;
-            dangerBg = 0xFF331414;
-            ripple = 0x22FFFFFF;
+            bg = 0xFF101714;
+            surface = 0xFF17211C;
+            surfaceAlt = 0xFF202B25;
+            border = 0xFF28352E;
+            ink = 0xFFF2F5F1;
+            muted = 0xFFA0ADA4;
+            accent = 0xFF49B88B;
+            accentBg = 0xFF19382B;
+            onAccent = 0xFF091812;
+            amber = 0xFFE5AD5B;
+            amberText = 0xFFF0BE73;
+            amberBg = 0xFF2D2415;
+            danger = 0xFFE07A75;
+            dangerText = 0xFFF29B96;
+            dangerBg = 0xFF331D1C;
+            ripple = 0x20FFFFFF;
+            scrim = 0x88000000;
         } else {
-            bg = 0xFFF6F6F4;
+            bg = 0xFFF6F5F0;
             surface = 0xFFFFFFFF;
-            surfaceAlt = 0xFFEEEEEC;
-            border = 0xFFE3E4E0;
-            ink = 0xFF141715;
-            muted = 0xFF5A605C;
+            surfaceAlt = 0xFFECECE6;
+            border = 0xFFE5E8E3;
+            ink = 0xFF18211D;
+            muted = 0xFF68746D;
             accent = 0xFF176B53;
-            accentBg = 0xFFE5F1EC;
+            accentBg = 0xFFE4F0E9;
             onAccent = 0xFFFFFFFF;
-            amber = 0xFFB45309;
-            amberBg = 0xFFFEF3C7;
-            danger = 0xFFB91C1C;
-            dangerBg = 0xFFFEE2E2;
-            ripple = 0x18000000;
+            amber = 0xFFD99B43;
+            amberText = 0xFF966010;
+            amberBg = 0xFFFAF1E1;
+            danger = 0xFFCA625D;
+            dangerText = 0xFFB0413C;
+            dangerBg = 0xFFFBEDEC;
+            ripple = 0x14123B2E;
+            scrim = 0x6618211D;
         }
     }
 
@@ -108,6 +131,14 @@ final class FacultyTheme {
         return d;
     }
 
+    GradientDrawable topRounded(Context context, int fill, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        float r = dp(context, radiusDp);
+        d.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
+        return d;
+    }
+
     Drawable interactiveRounded(Context context, int fill, int stroke, int radiusDp) {
         GradientDrawable content = rounded(context, fill, stroke, radiusDp);
         GradientDrawable mask = rounded(context, Color.WHITE, Color.TRANSPARENT, radiusDp);
@@ -116,5 +147,9 @@ final class FacultyTheme {
 
     static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    static float dpf(Context context, float value) {
+        return value * context.getResources().getDisplayMetrics().density;
     }
 }
