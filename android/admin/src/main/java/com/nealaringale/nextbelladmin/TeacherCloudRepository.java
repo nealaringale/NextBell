@@ -293,6 +293,7 @@ public final class TeacherCloudRepository {
         value.put("description", description.trim());
         value.put("url", url.trim());
         value.put("teacherUid", teacherUid);
+        value.put("institutionId", institutionId);
         value.put("departmentId", departmentId);
         value.put("sessionId", session.getId());
         value.put("divisionId", safe(session.getString("divisionId")));
