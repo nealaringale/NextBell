@@ -261,7 +261,10 @@ public final class TeacherCloudRepository {
         value.put("publishedAtMs", publishAtMs);
         value.put("status", "PUBLISHED");
         value.put("createdAtMs", System.currentTimeMillis());
-        return institution().collection("announcements").add(value).continueWith(task -> (Void) null);
+        return institution().collection("announcements").add(value).continueWith(task -> {
+            if (!task.isSuccessful()) throw task.getException();
+            return null;
+        });
     }
 
     public Task<Void> saveLessonPlan(DocumentSnapshot session, String objectives,
