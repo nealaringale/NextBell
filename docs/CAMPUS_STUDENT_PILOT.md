@@ -11,7 +11,7 @@ This document defines the student-first institutional attendance and lecture-fee
 - Ten minutes before each lecture's scheduled end, an Android alarm posts an attendance notification
   with a one-tap **Mark present** action.
 - At the scheduled lecture end, a feedback reminder opens the Campus screen.
-- Students can record Present or Absent from the session card once the attendance window has opened.
+- Students can record Present from the session card during the 10-minute attendance window. An Absent self-report only becomes available after the scheduled lecture has ended.
 - Feedback contains five required 1–5 questions and an optional constructive comment. One local response
   is stored per lecture session.
 
@@ -42,8 +42,10 @@ Attendance and feedback document IDs append the authenticated student's UID.
 - `institutions/{institutionId}/sessions/{sessionId}`: future official session catalogue.
 
 Raw feedback responses are not readable by teacher, HOD or management client roles. A trusted Cloud
-Function must aggregate responses and publish only thresholds-protected summaries. This branch does
-not yet include that function or a staff dashboard; the student app is the first delivery slice.
+Function must aggregate responses and publish only thresholds-protected summaries. Student-created
+attendance and feedback records leave `teacherUid` blank; only a trusted institutional process may map
+a session to a faculty account. This branch does not yet include that function or a staff dashboard; the
+student app is the first delivery slice.
 
 ## Access provisioning required before college-wide sync
 
@@ -70,6 +72,7 @@ attendance or teacher reporting.
 
 - Attendance is self-reported. No QR, location, device, classroom or proxy verification is implemented.
 - A missing student response is not automatically converted into an official absence.
+- College membership and Firebase rules must be provisioned/published before institutional cloud sync works.
 - The existing student app has no HOD/management provisioning interface yet.
 - Staff attendance reads require provisioned role records and teacher UID mapping.
 - Feedback analytics require the trusted aggregation function; client-side feedback is not exposed to staff.
