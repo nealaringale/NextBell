@@ -355,7 +355,7 @@ public class TeacherActivity extends Activity {
         LinearLayout.LayoutParams metricGap2 = new LinearLayout.LayoutParams(0, dp(94), 1f);
         metricGap2.leftMargin = dp(8);
         metrics.addView(metricCard(Double.isNaN(feedbackAverage) ? "—"
-                : String.format(Locale.ENGLISH, "%.1f", feedbackAverage), "AVG. LEARNING RATING", GREEN), metricGap2);
+                : String.format(Locale.ENGLISH, "%.1f", feedbackAverage), "AVG. TEACHING RATING", GREEN), metricGap2);
         addTop(content, metrics, 18);
 
         section(content, "YOUR TEACHING DAY",
