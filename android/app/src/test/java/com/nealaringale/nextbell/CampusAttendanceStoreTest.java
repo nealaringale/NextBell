@@ -43,10 +43,10 @@ public class CampusAttendanceStoreTest {
         LocalDate date = LocalDate.of(2026, 12, 23);
         CampusAttendanceStore.Session first = CampusAttendanceStore.Session.from(
                 CollegeCatalog.NMIET, "B", 10, "B1", date,
-                classItem("thu-b1", "B1", "B1"));
+                classItem("parallel-practical", "B1", "B1"));
         CampusAttendanceStore.Session second = CampusAttendanceStore.Session.from(
                 CollegeCatalog.NMIET, "B", 34, "B2", date,
-                classItem("thu-b2", "B2", "B2"));
+                classItem("parallel-practical", "B2", "B2"));
         assertNotEquals(first.id, second.id);
     }
 

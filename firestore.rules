@@ -80,7 +80,8 @@ service cloud.firestore {
           || isHod(institutionId) || isManagement(institutionId);
         allow list: if isManagement(institutionId)
           || (isHod(institutionId)
-              && resource.data.departmentId == member(institutionId).departmentId);
+              && (resource.data.departmentId == member(institutionId).departmentId
+                  || resource.data.divisionId == member(institutionId).divisionId));
         allow create, update: if signedIn()
           && request.auth.uid == studentUid
           && request.resource.data.studentUid == request.auth.uid

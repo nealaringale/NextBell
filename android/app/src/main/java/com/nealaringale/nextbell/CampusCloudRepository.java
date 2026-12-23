@@ -128,6 +128,7 @@ public final class CampusCloudRepository {
                 : CollegeScheduleData.batchForRoll(collegeId,
                     preferences.getString("division", "B"),
                     preferences.getInt("roll_number", -1)));
+        request.put("departmentId", preferences.getString("department_id", ""));
         request.put("institutionId", collegeId);
         request.put("status", "PENDING");
         request.put("requestedAtMs", System.currentTimeMillis());
@@ -157,12 +158,16 @@ public final class CampusCloudRepository {
                     String departmentId = value(member.getString("departmentId"));
                     for (CampusAttendanceStore.AttendanceRecord record
                             : CampusAttendanceStore.loadAttendance(preferences)) {
-                        writeAttendance(db, user, preferences, record.session,
-                                record.status, departmentId);
+                        if (collegeId.equals(record.session.institutionId)) {
+                            writeAttendance(db, user, preferences, record.session,
+                                    record.status, departmentId);
+                        }
                     }
                     for (CampusAttendanceStore.FeedbackRecord record
                             : CampusAttendanceStore.loadFeedback(preferences)) {
-                        writeFeedback(db, user, preferences, record, departmentId);
+                        if (collegeId.equals(record.session.institutionId)) {
+                            writeFeedback(db, user, preferences, record, departmentId);
+                        }
                     }
                 }).addOnFailureListener(error ->
                         Log.w(TAG, "Campus records remain saved locally; cloud sync will retry.", error));
@@ -221,7 +226,9 @@ public final class CampusCloudRepository {
                                       CampusAttendanceStore.FeedbackRecord record,
                                       String departmentId) {
         Map<String, Object> data = baseRecord(user, preferences, record.session, departmentId);
-        data.put("ratings", record.ratings);
+        java.util.List<Integer> ratings = new java.util.ArrayList<>();
+        for (int rating : record.ratings) ratings.add(rating);
+        data.put("ratings", ratings);
         data.put("comment", record.comment);
         data.put("submittedAtMs", record.submittedAtMs);
         // Feedback responses are identity-protected. Teacher clients must read

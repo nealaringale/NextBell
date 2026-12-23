@@ -2097,7 +2097,7 @@ public class MainActivity extends ComponentActivity {
                 meta.setPadding(0, dp(3), 0, 0);
                 copy.addView(meta);
                 row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
-                TextView value = text(rateValue + "%", 14, rateValue >= 75 ? ACCENT : ACCENT_2);
+                TextView value = text(rateValue + "%", 14, ACCENT);
                 value.setTypeface(Typeface.DEFAULT_BOLD);
                 row.addView(value);
                 statsCard.addView(row, sectionParams(0, 7));
@@ -2114,8 +2114,7 @@ public class MainActivity extends ComponentActivity {
         LinearLayout feedbackCard = cardColumn();
         for (CampusAttendanceStore.FeedbackRecord record : feedback) {
             if (!getCollegeId().equals(record.session.institutionId)) continue;
-            TextView item = text(record.session.subject + "  ·  "
-                    + CampusAttendanceStore.feedbackAverage(record.ratings) + "/5 average",
+            TextView item = text(record.session.subject + "  ·  Feedback submitted",
                     10, TEXT);
             item.setTypeface(Typeface.DEFAULT_BOLD);
             feedbackCard.addView(item, sectionParams(0, 5));
@@ -2133,6 +2132,46 @@ public class MainActivity extends ComponentActivity {
         } else {
             page.addView(feedbackCard, cardMargin());
         }
+
+        page.addView(sectionLabel("PERSONAL REMINDERS"), sectionParams(0, 17));
+        LinearLayout plannerCard = cardColumn();
+        TextView plannerHint = text(
+                "Your assignments, exams and personal tasks remain private to you.",
+                8, MUTED);
+        plannerHint.setPadding(0, 0, 0, dp(10));
+        plannerCard.addView(plannerHint);
+        LinearLayout plannerActions = new LinearLayout(this);
+        plannerActions.setGravity(Gravity.CENTER_VERTICAL);
+        String[] plannerKinds = {StudentPlannerStore.ASSIGNMENT,
+                StudentPlannerStore.EXAM, StudentPlannerStore.TASK};
+        String[] plannerLabels = {"+ ASSIGNMENT", "+ EXAM", "+ TASK"};
+        for (int i = 0; i < plannerKinds.length; i++) {
+            final String kind = plannerKinds[i];
+            TextView add = actionButton(plannerLabels[i], i == 0);
+            LinearLayout.LayoutParams addParams =
+                    new LinearLayout.LayoutParams(0, dp(38), 1f);
+            if (i > 0) addParams.setMargins(dp(6), 0, 0, 0);
+            plannerActions.addView(add, addParams);
+            add.setOnClickListener(v -> {
+                tap(v);
+                showStudentItemEditor(kind, null);
+            });
+        }
+        plannerCard.addView(plannerActions);
+        List<StudentPlannerStore.Item> plannerItems = StudentPlannerStore.load(preferences);
+        if (plannerItems.isEmpty()) {
+            TextView emptyTasks = text("No personal reminders yet.", 8, MUTED);
+            emptyTasks.setPadding(0, dp(11), 0, 0);
+            plannerCard.addView(emptyTasks);
+        } else {
+            int taskCount = 0;
+            for (StudentPlannerStore.Item item : plannerItems) {
+                plannerCard.addView(studentPlannerRow(item));
+                taskCount++;
+                if (taskCount >= 5) break;
+            }
+        }
+        page.addView(plannerCard, cardMargin());
 
         TextView note = text("Feedback is collected to improve learning. Your identity is kept separate "
                 + "from teacher-facing feedback summaries; college-level aggregate reporting is enabled "

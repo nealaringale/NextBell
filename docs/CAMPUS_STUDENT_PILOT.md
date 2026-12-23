@@ -55,6 +55,17 @@ The client cannot grant itself a role. Until this membership exists, attendance 
 The institution IDs currently map to the app's supported catalogue IDs (`NMIET`, `DYPIT`). Personal
 custom timetables are intentionally excluded from institution-wide attendance.
 
+## Feedback scale interpretation
+
+Question 4 measures pace fit rather than a positive quality score: 1 means much too slow,
+3 means just right, and 5 means much too fast. A future teacher/HOD dashboard must show its
+distribution or a derived pace-fit metric; it must not interpret a higher Question 4 score as better.
+The first student screen shows the student's own submission history rather than ranking faculty.
+
+The new Campus screen also retains a compact **Personal reminders** section for existing assignments,
+exams and tasks. These remain private student-planner records and are not mixed into institutional
+attendance or teacher reporting.
+
 ## Pilot limitations
 
 - Attendance is self-reported. No QR, location, device, classroom or proxy verification is implemented.
