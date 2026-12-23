@@ -410,6 +410,12 @@ public class TeacherActivity extends Activity {
         TextView intro = text("Student feedback is anonymous and aggregated by lecture. No raw response, student name or individual comment is shown here.", 12, MUTED, false);
         intro.setLineSpacing(dp(2), 1.12f);
         content.addView(intro);
+        List<DocumentSnapshot> trendSessions = latestSummaries(10);
+        if (!trendSessions.isEmpty()) {
+            section(content, "TEACHING EFFECTIVENESS TREND", "Recent lectures · Q1");
+            content.addView(new FeedbackTrendChart(this, trendSessions));
+            addTop(content, text("Each point is the anonymous average for one lecture. Sessions with fewer than five responses are not included.", 9, MUTED, false), 5);
+        }
         section(content, "TEACHING FEEDBACK", feedbackSummaries.size() + " privacy-safe summaries");
         if (feedbackSummaries.isEmpty()) {
             empty(content, "Not enough responses yet",
@@ -656,6 +662,16 @@ public class TeacherActivity extends Activity {
                             metrics.addView(metricCard(String.valueOf(selfReports.size()),
                                     "STUDENT REPORTS", GREEN), m3);
                             addTop(content, metrics, 10);
+                            if (marked > 0) {
+                                String risk = TeacherAnalytics.attendanceRisk(pct);
+                                String riskLabel = "HIGH".equals(risk) ? "HIGH ATTENDANCE RISK"
+                                        : "WATCH".equals(risk) ? "ATTENDANCE WATCH" : "ON TRACK";
+                                int riskColor = "HIGH".equals(risk) ? COPPER : GREEN;
+                                LinearLayout riskCard = card();
+                                riskCard.addView(text(riskLabel, 10, riskColor, true));
+                                addTop(riskCard, text(pct + "% of teacher-marked eligible classes present or late. Excused classes are excluded.", 9, MUTED, false), 5);
+                                addTop(content, riskCard, 8);
+                            }
 
                             LinearLayout detail = card();
                             detail.addView(text("FACULTY-VERIFIED RECORDS", 10, GREEN, true));
@@ -1448,6 +1464,84 @@ public class TeacherActivity extends Activity {
     private void onTaskFailure(Task<?> task, String fallback) {
         if (task != null && task.getException() != null) toast(safeMessage(task.getException()));
         else toast(fallback);
+    }
+
+    private final class FeedbackTrendChart extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final List<Double> values = new ArrayList<>();
+
+        FeedbackTrendChart(Activity context, List<DocumentSnapshot> summariesNewestFirst) {
+            super(context);
+            List<DocumentSnapshot> chronological = new ArrayList<>(summariesNewestFirst);
+            Collections.reverse(chronological);
+            for (DocumentSnapshot summary : chronological) {
+                values.add(decimal(summary.get("q1Average")));
+            }
+            setLayoutParams(new LinearLayout.LayoutParams(-1, dp(164)));
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (values.isEmpty()) return;
+            float left = dp(28);
+            float right = getWidth() - dp(14);
+            float top = dp(12);
+            float bottom = dp(126);
+            float width = Math.max(1f, right - left);
+            float height = bottom - top;
+
+            paint.setStrokeWidth(dp(1));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(BORDER);
+            for (int value : new int[]{1, 3, 5}) {
+                float y = bottom - ((value - 1) / 4f) * height;
+                canvas.drawLine(left, y, right, y, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(MUTED);
+                paint.setTextSize(dp(8));
+                canvas.drawText(String.valueOf(value), dp(8), y + dp(3), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(BORDER);
+            }
+
+            int valid = 0;
+            for (Double value : values) if (value != null && !Double.isNaN(value)) valid++;
+            if (valid == 0) return;
+            float step = valid <= 1 ? 0 : width / (valid - 1f);
+            float previousX = 0f, previousY = 0f;
+            int point = 0;
+            for (Double value : values) {
+                if (value == null || Double.isNaN(value) || Double.isInfinite(value)) continue;
+                float x = left + point * step;
+                float y = bottom - ((float) Math.max(1d, Math.min(5d, value)) - 1f) / 4f * height;
+                if (point > 0) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(2));
+                    paint.setStrokeCap(Paint.Cap.ROUND);
+                    paint.setColor(GREEN);
+                    canvas.drawLine(previousX, previousY, x, y, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(COPPER);
+                canvas.drawCircle(x, y, dp(4), paint);
+                paint.setColor(SURFACE);
+                canvas.drawCircle(x, y, dp(1.7f), paint);
+                previousX = x;
+                previousY = y;
+                point++;
+            }
+
+            paint.setColor(MUTED);
+            paint.setTextSize(dp(8));
+            paint.setStyle(Paint.Style.FILL);
+            String startLabel = values.size() == 1 ? "ONE LECTURE" : "OLDER";
+            String endLabel = values.size() == 1 ? "" : "LATEST";
+            canvas.drawText(startLabel, left, dp(151), paint);
+            if (!endLabel.isEmpty()) {
+                canvas.drawText(endLabel, right - paint.measureText(endLabel), dp(151), paint);
+            }
+        }
     }
 
     private final class DistributionChart extends View {
