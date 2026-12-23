@@ -2268,7 +2268,7 @@ public class MainActivity extends ComponentActivity {
                 }
             } else {
                 TextView waiting = text("Attendance opens at "
-                        + formatTime(attendanceOpens.toLocalTime())
+                        + formatTime(attendanceOpens.toLocalTime().format(timeFormatter))
                         + " (10 minutes before the end).", 8, MUTED);
                 waiting.setPadding(0, dp(5), 0, 0);
                 details.addView(waiting);
