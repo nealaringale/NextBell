@@ -80,8 +80,20 @@ jobs:
       - name: Install Firestore rules test dependencies
         run: npm ci
 
+      - name: Set up JDK 25 for current Firebase emulator runtime
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
       - name: Test Firestore security rules in the emulator
         run: npx --yes firebase-tools emulators:exec --only firestore --project nextbell-rules-test "node --test tests/firestore-rules.test.mjs"
+
+      - name: Restore JDK 17 for Android build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
