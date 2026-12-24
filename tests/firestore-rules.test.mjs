@@ -371,10 +371,13 @@ describe("2. Feedback privacy & scoping", () => {
   });
 
   it("scopes feedbackSummaries to assigned teacher, department HOD, and management only", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const unverifiedTeacher = testEnv.authenticatedContext("teacher1").firestore();
+    await assertFails(getDoc(doc(unverifiedTeacher, `institutions/${INST_A}/sessions/${SESSION_ID}`)));
+
+    const t1 = testEnv.authenticatedContext("teacher1", { email_verified: true }).firestore();
     const hod = testEnv.authenticatedContext("hod1").firestore();
     const mgmt = testEnv.authenticatedContext("mgmt1").firestore();
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
+    const t2 = testEnv.authenticatedContext("teacher2", { email_verified: true }).firestore();
     const s1 = testEnv.authenticatedContext("student1").firestore();
 
     await assertSucceeds(getDoc(doc(t1, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
@@ -427,7 +430,7 @@ describe("3. Grades and submissions", () => {
   });
 
   it("enforces marks bounds, percentage consistency, and blocks unassigned teachers", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const t1 = testEnv.authenticatedContext("teacher1", { email_verified: true }).firestore();
     const gradeRef = doc(t1, `institutions/${INST_A}/assignments/assign1/grades/student1`);
 
     // Valid grade (22/25 = 88%)
@@ -495,7 +498,7 @@ describe("3. Grades and submissions", () => {
     );
 
     // Unassigned teacher denied
-    const t2 = testEnv.authenticatedContext("teacher2").firestore();
+    const t2 = testEnv.authenticatedContext("teacher2", { email_verified: true }).firestore();
     await assertFails(
       setDoc(doc(t2, `institutions/${INST_A}/assignments/assign1/grades/student1`), {
         assignmentId: "assign1",
@@ -515,7 +518,7 @@ describe("3. Grades and submissions", () => {
 
 describe("4. Sessions and rosters", () => {
   it("isolates sessions between teachers, blocks self-reassignment, and blocks student writes", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const t1 = testEnv.authenticatedContext("teacher1", { email_verified: true }).firestore();
     const s1 = testEnv.authenticatedContext("student1").firestore();
 
     // Unassigned teacher cannot read or modify another teacher's session
@@ -546,7 +549,7 @@ describe("4. Sessions and rosters", () => {
 
   it("isolates roster reads to own UID for students and blocks all client roster writes", async () => {
     const s1 = testEnv.authenticatedContext("student1").firestore();
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const t1 = testEnv.authenticatedContext("teacher1", { email_verified: true }).firestore();
     const hod = testEnv.authenticatedContext("hod1").firestore();
 
     await assertSucceeds(getDoc(doc(s1, `institutions/${INST_A}/sessions/${SESSION_ID}/roster/student1`)));
@@ -568,7 +571,7 @@ describe("4. Sessions and rosters", () => {
 
 describe("5. Institutional isolation", () => {
   it("prevents users in Institution A from reading or writing Institution B data", async () => {
-    const t1 = testEnv.authenticatedContext("teacher1").firestore();
+    const t1 = testEnv.authenticatedContext("teacher1", { email_verified: true }).firestore();
     const s1 = testEnv.authenticatedContext("student1").firestore();
 
     await assertFails(getDoc(doc(t1, `institutions/${INST_B}/members/teacherBInst`)));
