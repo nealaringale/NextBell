@@ -77,6 +77,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Node 24 for Firestore rules tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Install Firestore rules test dependencies
         run: npm ci
 
