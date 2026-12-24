@@ -113,7 +113,6 @@ public class TeacherActivity extends ComponentActivity {
     private String classQuery = "";
     private String rosterFilter = "ALL";
     private String rosterQuery = "";
-    private boolean testPreviewMode = false;
     private boolean loadingWorkspace = false;
 
     private FacultyRecord selectedSession;
@@ -123,16 +122,11 @@ public class TeacherActivity extends ComponentActivity {
     private final List<FacultyRecord> sessions = new ArrayList<>();
     private final List<FacultyRecord> feedbackSummaries = new ArrayList<>();
     private final List<FacultyRecord> assignments = new ArrayList<>();
-    private final List<FacultyRecord> debugResources = new ArrayList<>();
-    private final Map<String, List<FacultyRecord>> debugSubmissions = new HashMap<>();
-    private final Map<String, Map<String, String>> debugLessonPlans = new HashMap<>();
-    private final Map<String, Map<String, Map<String, Object>>> debugGrades = new HashMap<>();
 
     // Cached session roster state for optimistic one-tap attendance updates.
     private final List<FacultyRecord> currentRoster = new ArrayList<>();
     private final Map<String, FacultyRecord> currentSelfReports = new HashMap<>();
     private final Map<String, String> currentOfficialStatus = new HashMap<>();
-    private final Map<String, Map<String, String>> debugAttendanceBySession = new HashMap<>();
     private boolean rosterLoaded = false;
 
     private final DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
@@ -169,7 +163,7 @@ public class TeacherActivity extends ComponentActivity {
         super.onConfigurationChanged(newConfig);
         if ("system".equals(themeMode)) {
             applyTheme();
-            if (testPreviewMode || (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty())) {
+            if (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty()) {
                 renderWorkspace();
             } else {
                 renderLogin("");
@@ -369,7 +363,6 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void verifyAndOpen() {
-        testPreviewMode = false;
         repository.verifyTeacherMembership(institutionId, (allowed, message) -> runOnUiThread(() -> {
             if (!allowed) {
                 renderLogin(message);
@@ -555,12 +548,6 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private void refreshData() {
-        if (testPreviewMode) {
-            loadingWorkspace = false;
-            renderCurrentPage();
-            toast("Preview workspace refreshed.");
-            return;
-        }
         if (!repository.hasSignedInUser()) {
             renderLogin("Session expired. Sign in again.");
             return;
@@ -825,34 +812,6 @@ public class TeacherActivity extends ComponentActivity {
         LinearLayout rosterHost = ui.column();
         ui.addTop(content, rosterHost, 14);
 
-        if (testPreviewMode) {
-            String div = firstNonBlank(session.getString("divisionId"), "B");
-            String batch = safe(session.getString("batchId"));
-            String[] names = {"Aarav Kulkarni", "Diya Deshmukh", "Neal Aringale", "Riya Joshi", "Kabir Patil", "Ananya Nair"};
-            int[] rolls = {12, 24, 34, 41, 52, 61};
-            String[] selfs = {"PRESENT", "PRESENT", "PRESENT", "", "ABSENT", "PRESENT"};
-            for (int i = 0; i < names.length; i++) {
-                Map<String, Object> m = new HashMap<>();
-                m.put("studentName", names[i]);
-                m.put("rollNumber", (long) rolls[i]);
-                m.put("divisionId", div);
-                m.put("batchId", batch);
-                String stuId = "stu-" + rolls[i];
-                currentRoster.add(new FacultyRecord(stuId, m));
-                if (!selfs[i].isEmpty()) {
-                    Map<String, Object> sr = new HashMap<>();
-                    sr.put("studentUid", stuId);
-                    sr.put("status", selfs[i]);
-                    currentSelfReports.put(stuId, new FacultyRecord(stuId, sr));
-                }
-            }
-            Map<String, String> saved = debugAttendanceBySession.get(session.getId());
-            if (saved != null) currentOfficialStatus.putAll(saved);
-            rosterLoaded = true;
-            renderRosterContent(rosterHost);
-            return;
-        }
-
         ui.skeletonList(rosterHost, 4);
 
         repository.loadRoster(session.getId()).addOnSuccessListener(roster ->
@@ -1049,13 +1008,6 @@ public class TeacherActivity extends ComponentActivity {
         final String uid = student.getId();
         final String previous = currentOfficialStatus.get(uid);
         currentOfficialStatus.put(uid, newStatus);
-        if (testPreviewMode) {
-            debugAttendanceBySession
-                    .computeIfAbsent(selectedSession.getId(), k -> new HashMap<>())
-                    .put(uid, newStatus);
-            renderRosterContent(rosterHost);
-            return;
-        }
         renderRosterContent(rosterHost);
 
         repository.markOfficialAttendance(
@@ -1086,16 +1038,8 @@ public class TeacherActivity extends ComponentActivity {
         for (FacultyRecord student : pending) {
             String uid = student.getId();
             currentOfficialStatus.put(uid, "PRESENT");
-            if (testPreviewMode) {
-                debugAttendanceBySession.computeIfAbsent(sessionId, k -> new HashMap<>())
-                        .put(uid, "PRESENT");
-            }
         }
         renderRosterContent(rosterHost);
-        if (testPreviewMode) {
-            toast("Marked " + pending.size() + " students present (preview).");
-            return;
-        }
 
         final int total = pending.size();
         final int[] remaining = {total};
@@ -1163,15 +1107,6 @@ public class TeacherActivity extends ComponentActivity {
 
         LinearLayout host = ui.column();
         ui.addTop(content, host, 14);
-
-        if (testPreviewMode) {
-            int present = 4, late = 1, absent = 0, excused = 0;
-            int pct = TeacherAnalytics.attendancePercentage(present + late, present + late + absent);
-            renderStudentAttendanceBlock(host, pct, 5, 5, present, late, absent, excused);
-            ui.sectionHeader(host, "ASSESSMENTS & GRADES", assignments.size() + " assigned");
-            ui.emptyState(host, "No grades recorded yet", "Graded assignments and remarks appear here.");
-            return;
-        }
 
         ui.skeletonList(host, 2);
 
@@ -1470,13 +1405,14 @@ public class TeacherActivity extends ComponentActivity {
         account.addView(ui.text(teacherName, 16, theme.ink, true));
         ui.addTop(account, ui.text(institutionId + (dept.isEmpty() ? "" : " · " + dept),
                 12, theme.accent, true), 4);
+        ui.addTop(account, ui.text("Assigned subjects · " + repository.subjectCodesLabel(),
+                12, theme.muted, false), 3);
         ui.addTop(account, ui.text(repository.currentEmail(),
                 12, theme.muted, false), 3);
         TextView signOut = ui.button("Sign out", false);
         ui.addTop(account, signOut, 16);
         signOut.setOnClickListener(v -> {
             ui.haptic(v);
-            testPreviewMode = false;
             repository.signOut();
             sessions.clear();
             feedbackSummaries.clear();
@@ -1596,16 +1532,8 @@ public class TeacherActivity extends ComponentActivity {
             }
             FacultyRecord chosenSession = sessions.get(session.getSelectedItemPosition());
             sheet.dismiss();
-            if (testPreviewMode || chosenSession.snapshot == null) {
-                Map<String, Object> m = new HashMap<>();
-                m.put("title", titleValue);
-                m.put("type", type.getSelectedItem().toString());
-                m.put("subject", firstNonBlank(chosenSession.getString("subject"), "Class"));
-                m.put("maximumMarks", max);
-                m.put("dueAtMs", dueAt[0]);
-                assignments.add(0, new FacultyRecord("assign-" + System.currentTimeMillis(), m));
-                toast("Assignment published (preview).");
-                renderCurrentPage();
+            if (chosenSession.snapshot == null) {
+                toast("This class is not available from the live faculty account.");
                 return;
             }
             repository.createAssignment(chosenSession.snapshot,
@@ -1623,12 +1551,6 @@ public class TeacherActivity extends ComponentActivity {
 
         LinearLayout host = ui.column();
         ui.addTop(content, host, 14);
-
-        if (testPreviewMode) {
-            List<FacultyRecord> subs = debugSubmissions.getOrDefault(item.getId(), Collections.emptyList());
-            renderSubmissionsList(host, item, subs);
-            return;
-        }
 
         ui.skeletonList(host, 3);
 
@@ -1659,13 +1581,6 @@ public class TeacherActivity extends ComponentActivity {
             ui.addTop(info, ui.text("Roll " + submission.get("rollNumber"), 11.5f, theme.muted, false), 2);
             top.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
 
-            Map<String, Object> localGrade = testPreviewMode
-                    ? debugGrades.getOrDefault(item.getId(), Collections.emptyMap()).get(submission.getString("studentUid"))
-                    : null;
-            if (localGrade != null) {
-                top.addView(ui.badge(localGrade.get("marks") + " / " + number(item.getDouble("maximumMarks")),
-                        theme.accent, theme.accentBg));
-            }
             card.addView(top);
 
             String response = safe(submission.getString("content"));
@@ -1674,7 +1589,7 @@ public class TeacherActivity extends ComponentActivity {
                 work.setMaxLines(5);
                 ui.addTop(card, work, 10);
             }
-            TextView gradeBtn = ui.button(localGrade != null ? "Update grade" : "Grade submission", true);
+            TextView gradeBtn = ui.button("Grade submission", true);
             ui.addTop(card, gradeBtn, 12);
             gradeBtn.setOnClickListener(v -> { ui.haptic(v); showGradeSheet(item, submission, host, list); });
             ui.addTop(host, card, 10);
@@ -1700,16 +1615,6 @@ public class TeacherActivity extends ComponentActivity {
             catch (Exception e) { toast("Enter valid marks."); return; }
             if (score < 0 || score > max) { toast("Marks must be 0–" + number(max)); return; }
             sheet.dismiss();
-            if (testPreviewMode) {
-                Map<String, Object> g = new HashMap<>();
-                g.put("marks", score);
-                g.put("remarks", remarks.getText().toString().trim());
-                debugGrades.computeIfAbsent(assignment.getId(), k -> new HashMap<>())
-                        .put(submission.getString("studentUid"), g);
-                toast("Grade saved (preview).");
-                renderSubmissionsList(host, assignment, list);
-                return;
-            }
             repository.saveGrade(assignment.getId(), submission.getString("studentUid"),
                     studentName,
                     submission.getLong("rollNumber") == null ? 0 : submission.getLong("rollNumber").intValue(),
@@ -1792,8 +1697,8 @@ public class TeacherActivity extends ComponentActivity {
             }
             FacultyRecord target = sessions.get(session.getSelectedItemPosition());
             sheet.dismiss();
-            if (testPreviewMode || target.snapshot == null) {
-                toast(selectedPriority[0] + " notice published (preview).");
+            if (target.snapshot == null) {
+                toast("This class is not available from the live faculty account.");
                 return;
             }
             repository.publishAnnouncement(target.snapshot,
@@ -1839,19 +1744,7 @@ public class TeacherActivity extends ComponentActivity {
         ui.addTop(content, save, 16);
         save.setOnClickListener(v -> {
             ui.haptic(v);
-            if (testPreviewMode || session.snapshot == null) {
-                Map<String, String> plan = new HashMap<>();
-                plan.put("objectives", objectives.getText().toString());
-                plan.put("topicsCovered", topics.getText().toString());
-                plan.put("homework", homework.getText().toString());
-                plan.put("privateNotes", notes.getText().toString());
-                debugLessonPlans.put(session.getId(), plan);
-                statusBadge.setText("Saved");
-                statusBadge.setTextColor(theme.accent);
-                statusBadge.setBackground(theme.rounded(this, theme.accentBg, Color.TRANSPARENT, 99));
-                toast("Saved (preview).");
-                return;
-            }
+            if (session.snapshot == null) { toast("This class is not available."); return; }
             save.setEnabled(false);
             save.setText("Saving…");
             repository.saveLessonPlan(session.snapshot, objectives.getText().toString(),
@@ -1871,18 +1764,6 @@ public class TeacherActivity extends ComponentActivity {
                     });
         });
 
-        if (testPreviewMode) {
-            Map<String, String> saved = debugLessonPlans.get(session.getId());
-            if (saved != null) {
-                objectives.setText(safe(saved.get("objectives")));
-                topics.setText(safe(saved.get("topicsCovered")));
-                homework.setText(safe(saved.get("homework")));
-                notes.setText(safe(saved.get("privateNotes")));
-                statusBadge.setText("Saved");
-            }
-            return;
-        }
-
         repository.lessonPlanReference(session.getId()).get().addOnSuccessListener(doc -> {
             if (doc.exists()) {
                 objectives.setText(safe(doc.getString("objectives")));
@@ -1897,11 +1778,6 @@ public class TeacherActivity extends ComponentActivity {
     private void renderResources() {
         LinearLayout host = ui.column();
         content.addView(host);
-
-        if (testPreviewMode) {
-            renderResourcesList(host, debugResources);
-            return;
-        }
 
         ui.skeletonList(host, 3);
 
@@ -1975,14 +1851,8 @@ public class TeacherActivity extends ComponentActivity {
             }
             FacultyRecord target = sessions.get(session.getSelectedItemPosition());
             sheet.dismiss();
-            if (testPreviewMode || target.snapshot == null) {
-                Map<String, Object> m = new HashMap<>();
-                m.put("title", firstNonBlank(title.getText().toString(), "Resource"));
-                m.put("description", description.getText().toString().trim());
-                m.put("url", link);
-                debugResources.add(0, new FacultyRecord("res-" + System.currentTimeMillis(), m));
-                toast("Resource saved (preview).");
-                renderCurrentPage();
+            if (target.snapshot == null) {
+                toast("This class is not available from the live faculty account.");
                 return;
             }
             repository.addResource(target.snapshot,
@@ -2092,10 +1962,6 @@ public class TeacherActivity extends ComponentActivity {
             String value = note.getText().toString().trim();
             if (value.isEmpty()) { toast("Enter a note."); return; }
             sheet.dismiss();
-            if (testPreviewMode) {
-                toast("Note saved (preview).");
-                return;
-            }
             repository.savePrivateStudentNote(student.getId(), studentName, selectedSession.getId(), value)
                     .addOnSuccessListener(u -> toast("Private note saved."))
                     .addOnFailureListener(e -> toast(safeMessage(e)));
