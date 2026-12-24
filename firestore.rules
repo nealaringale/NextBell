@@ -39,9 +39,25 @@ service cloud.firestore {
     }
 
     function isAssignedTeacher(institutionId, sessionId) {
+      let path = sessionPath(institutionId, sessionId);
       return isTeacher(institutionId)
-        && exists(sessionPath(institutionId, sessionId))
-        && get(sessionPath(institutionId, sessionId)).data.teacherUid == request.auth.uid;
+        && exists(path)
+        && get(path).data.teacherUid == request.auth.uid
+        && get(path).data.departmentId == member(institutionId).departmentId
+        && get(path).data.subjectCode is string
+        && member(institutionId).subjectCodes is list
+        && get(path).data.subjectCode in member(institutionId).subjectCodes;
+    }
+
+    function isValidTeacherSessionAssignment(institutionId, session) {
+      let teacherPath = /databases/$(database)/documents/institutions/$(institutionId)/members/$(session.teacherUid);
+      return session.teacherUid is string
+        && session.subjectCode is string
+        && exists(teacherPath)
+        && get(teacherPath).data.role == 'teacher'
+        && get(teacherPath).data.departmentId == session.departmentId
+        && get(teacherPath).data.subjectCodes is list
+        && session.subjectCode in get(teacherPath).data.subjectCodes;
     }
 
     function rosterPath(institutionId, sessionId, studentUid) {
@@ -62,7 +78,11 @@ service cloud.firestore {
         || (isHod(institutionId)
             && resource.data.departmentId == member(institutionId).departmentId)
         || (isTeacher(institutionId)
-            && resource.data.teacherUid == request.auth.uid)
+            && resource.data.teacherUid == request.auth.uid
+            && resource.data.departmentId == member(institutionId).departmentId
+            && resource.data.subjectCode is string
+            && member(institutionId).subjectCodes is list
+            && resource.data.subjectCode in member(institutionId).subjectCodes)
         || (isStudent(institutionId)
             && resource.data.departmentId == member(institutionId).departmentId
             && resource.data.divisionId == member(institutionId).divisionId
@@ -73,7 +93,8 @@ service cloud.firestore {
     function isAssignmentTeacher(institutionId, assignmentId) {
       let path = /databases/$(database)/documents/institutions/$(institutionId)/assignments/$(assignmentId);
       return isTeacher(institutionId) && exists(path)
-        && get(path).data.teacherUid == request.auth.uid;
+        && get(path).data.teacherUid == request.auth.uid
+        && isAssignedTeacher(institutionId, get(path).data.sessionId);
     }
 
     function canReadAttendance(institutionId) {
@@ -81,7 +102,8 @@ service cloud.firestore {
         || (isHod(institutionId)
             && resource.data.departmentId == member(institutionId).departmentId)
         || (isTeacher(institutionId)
-            && resource.data.teacherUid == request.auth.uid)
+            && resource.data.teacherUid == request.auth.uid
+            && isAssignedTeacher(institutionId, resource.data.sessionId))
         || (isStudent(institutionId)
             && resource.data.studentUid == request.auth.uid);
     }
@@ -242,15 +264,17 @@ service cloud.firestore {
           || (isHod(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId)
           || (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid);
+              && resource.data.teacherUid == request.auth.uid
+              && isAssignedTeacher(institutionId, resource.data.sessionId));
         allow write: if false;
       }
 
       match /sessions/{sessionId} {
         allow get, list: if canReadSession(institutionId);
-        allow create, update: if isManagement(institutionId)
-          || (isHod(institutionId)
-              && request.resource.data.departmentId == member(institutionId).departmentId);
+        allow create, update: if (isManagement(institutionId)
+              || (isHod(institutionId)
+                  && request.resource.data.departmentId == member(institutionId).departmentId))
+          && isValidTeacherSessionAssignment(institutionId, request.resource.data);
         allow delete: if isManagement(institutionId) || isHod(institutionId);
 
         match /roster/{studentUid} {
@@ -268,7 +292,8 @@ service cloud.firestore {
       // the student's original self-reported attendance document.
       match /officialAttendance/{recordId} {
         allow get, list: if (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid)
+              && resource.data.teacherUid == request.auth.uid
+              && isAssignedTeacher(institutionId, resource.data.sessionId))
           || (isStudent(institutionId)
               && resource.data.studentUid == request.auth.uid)
           || (isHod(institutionId)
@@ -308,8 +333,7 @@ service cloud.firestore {
       }
 
       match /assignments/{assignmentId} {
-        allow get, list: if (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid)
+        allow get, list: if isAssignmentTeacher(institutionId, assignmentId)
           || (isStudent(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId
               && resource.data.divisionId == member(institutionId).divisionId
@@ -365,8 +389,7 @@ service cloud.firestore {
           && request.resource.data.status == resource.data.status
           && request.resource.data.updatedAtMs is number
           && isAssignedTeacher(institutionId, resource.data.sessionId);
-        allow delete: if (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid)
+        allow delete: if isAssignmentTeacher(institutionId, assignmentId)
           || isManagement(institutionId)
           || (isHod(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId);
@@ -429,7 +452,8 @@ service cloud.firestore {
 
       match /announcements/{announcementId} {
         allow get, list: if (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid)
+              && resource.data.teacherUid == request.auth.uid
+              && isAssignedTeacher(institutionId, resource.data.sessionId))
           || (isStudent(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId
               && resource.data.divisionId == member(institutionId).divisionId
@@ -499,7 +523,8 @@ service cloud.firestore {
 
       match /resources/{resourceId} {
         allow get, list: if (isTeacher(institutionId)
-              && resource.data.teacherUid == request.auth.uid)
+              && resource.data.teacherUid == request.auth.uid
+              && isAssignedTeacher(institutionId, resource.data.sessionId))
           || (isStudent(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId
               && resource.data.divisionId == member(institutionId).divisionId
@@ -548,7 +573,8 @@ service cloud.firestore {
 
       match /teacherNotes/{noteId} {
         allow get, list: if isTeacher(institutionId)
-          && resource.data.teacherUid == request.auth.uid;
+          && resource.data.teacherUid == request.auth.uid
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
         allow create, update: if isTeacher(institutionId)
           && request.resource.data.teacherUid == request.auth.uid
           && request.resource.data.departmentId == member(institutionId).departmentId
@@ -560,7 +586,8 @@ service cloud.firestore {
           && request.resource.data.note is string
           && request.resource.data.note.size() <= 5000;
         allow delete: if isTeacher(institutionId)
-          && resource.data.teacherUid == request.auth.uid;
+          && resource.data.teacherUid == request.auth.uid
+          && isAssignedTeacher(institutionId, resource.data.sessionId);
       }
     }
   }
