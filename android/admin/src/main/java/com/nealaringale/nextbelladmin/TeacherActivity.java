@@ -1013,7 +1013,7 @@ public class TeacherActivity extends ComponentActivity {
         repository.markOfficialAttendance(
                 selectedSession.getId(), uid, name, roll,
                 safe(student.getString("divisionId")), safe(student.getString("batchId")),
-                newStatus, "")
+                safe(selectedSession.getString("subjectCode")), newStatus, "")
                 .addOnFailureListener(error -> {
                     if (previous == null) currentOfficialStatus.remove(uid);
                     else currentOfficialStatus.put(uid, previous);
@@ -1055,7 +1055,7 @@ public class TeacherActivity extends ComponentActivity {
 
             repository.markOfficialAttendance(sessionId, uid, name, roll,
                     safe(student.getString("divisionId")), safe(student.getString("batchId")),
-                    "PRESENT", "").addOnCompleteListener(this, task -> {
+                    safe(selectedSession.getString("subjectCode")), "PRESENT", "").addOnCompleteListener(this, task -> {
                 if (task.isSuccessful()) {
                     saved[0]++;
                 } else {
@@ -1962,7 +1962,8 @@ public class TeacherActivity extends ComponentActivity {
             String value = note.getText().toString().trim();
             if (value.isEmpty()) { toast("Enter a note."); return; }
             sheet.dismiss();
-            repository.savePrivateStudentNote(student.getId(), studentName, selectedSession.getId(), value)
+            repository.savePrivateStudentNote(student.getId(), studentName, selectedSession.getId(),
+                    safe(selectedSession.getString("subjectCode")), value)
                     .addOnSuccessListener(u -> toast("Private note saved."))
                     .addOnFailureListener(e -> toast(safeMessage(e)));
         });
