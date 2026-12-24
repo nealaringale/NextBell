@@ -23,7 +23,9 @@ service cloud.firestore {
     }
 
     function isTeacher(institutionId) {
-      return isMember(institutionId) && member(institutionId).role == 'teacher';
+      return isMember(institutionId)
+        && member(institutionId).role == 'teacher'
+        && request.auth.token.email_verified == true;
     }
 
     function isHod(institutionId) {
