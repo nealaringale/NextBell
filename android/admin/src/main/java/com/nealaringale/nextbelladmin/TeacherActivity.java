@@ -760,7 +760,7 @@ public class TeacherActivity extends ComponentActivity {
                 TextView chip = ui.text(labels[s], 9.5f,
                         selected ? theme.onAccent : theme.muted, selected);
                 chip.setGravity(Gravity.CENTER);
-                chip.setMinHeight(dp(36));
+                chip.setMinimumHeight(dp(36));
                 chip.setBackground(selected
                         ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 8)
                         : theme.interactiveRounded(this, theme.surfaceAlt, Color.TRANSPARENT, 8));
@@ -833,7 +833,7 @@ public class TeacherActivity extends ComponentActivity {
             boolean active = mode.equals(themeMode);
             TextView chip = ui.text(labels[i], 11.5f, active ? theme.onAccent : theme.muted, active);
             chip.setGravity(Gravity.CENTER);
-            chip.setMinHeight(dp(40));
+            chip.setMinimumHeight(dp(40));
             chip.setBackground(active
                     ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 8)
                     : theme.interactiveRounded(this, theme.surfaceAlt, Color.TRANSPARENT, 8));
