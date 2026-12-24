@@ -86,6 +86,12 @@ public final class TeacherCloudRepository {
             return;
         }
         institutionId = collegeId;
+        if (!auth.getCurrentUser().isEmailVerified()) {
+            auth.signOut();
+            teacherUid = "";
+            callback.onResult(false, "Verify your institutional email before using the Faculty app.");
+            return;
+        }
         teacherUid = auth.getCurrentUser().getUid();
         db.collection("institutions").document(institutionId)
                 .collection("members").document(teacherUid)
