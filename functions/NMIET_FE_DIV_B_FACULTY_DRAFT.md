@@ -1,15 +1,28 @@
 # NMIET FE Division B — faculty seed draft
 
-Prepared from the official FE Division B Semester I timetable (AY 2026–27, effective 16 September 2026).
+Prepared from the saved official FE Division B Semester I timetable (AY 2026–27, effective 16 September 2026).
 
-This file is a **review draft, not an import-ready invitation list**. It captures the public timetable's teacher-to-subject mapping for Division B Computer Engineering. The email column is intentionally blank: the timetable does not publish each teacher's verified mailbox, and email addresses must not be guessed.
+This CSV uses the same column structure as the faculty provisioning importer. It is **not import-ready** until the institutional email address for each teacher is confirmed and entered. Blank email values are deliberately left blank; do not guess addresses.
 
-Before provisioning:
-1. Have NMIET administration confirm that each listed person is still teaching the listed course.
-2. Fill `verifiedInstitutionalEmail` with the actual mailbox supplied/approved by NMIET IT.
-3. Confirm whether the same teacher assignment applies to the current timetable revision.
-4. Convert each teacher's single subject code into the `subjectCodes` field in `faculty.csv` using the account provisioning schema.
+The timetable lists these subject assignments:
 
-The B2 cohort is within Division B's roll range 26–50. The teacher accounts are scoped to department `CE` in this draft; session ownership still has to be assigned by authorised management/HOD using each teacher's Firebase UID.
+| Teacher | Course code | Subject |
+|---|---|---|
+| Prof. Vrushali Gujar | FE25BS101 | Linear Algebra and Multivariable Calculus |
+| Prof. Rupali Jagnade | FE25BS102 | Engineering Physics |
+| Prof. Arti S. Bindu | FE25ES102 | Electrical Engineering |
+| Prof. Santosh Dabhole | FE25ES103 | Engineering Graphics |
+| Prof. Sanket Sontakke | FE25ES105 | Fundamentals of Programming Languages |
+| Prof. Mujaid Shaikh | FE25VS101 | Design Thinking and Innovation |
+| Prof. Amol Bade | FE25AE101 | Communication Skills in Corporate World |
 
-Never replace blank emails with guessed `@nmiet.edu.in` addresses. The provisioning tool sends a one-time setup link only after the email is confirmed.
+Before provisioning, NMIET administration should confirm that these assignments still match the current timetable revision and supply the teachers' actual existing mailboxes. The B2 student cohort falls in Division B's roll range 26–50; the staff subject assignments themselves are for Division B.
+
+## Next step
+
+1. Fill the `email` column with verified existing institutional mailbox addresses.
+2. Confirm the approved mailbox domain and set `FACULTY_EMAIL_DOMAIN`.
+3. Run the provisioning tool's dry run; it refuses blank/invalid email addresses.
+4. Only then use `--apply` to create Firebase sign-in accounts and send password-setup and email-verification links.
+
+This tool creates Firebase identities and app access. It does **not** create email mailboxes or alias addresses; NMIET IT must create those first.
