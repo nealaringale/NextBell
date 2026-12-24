@@ -1,0 +1,8 @@
+teacherName,departmentId,subjectCode,subjectName,verifiedInstitutionalEmail,status
+Prof. Vrushali Gujar,CE,FE25BS101,Linear Algebra and Multivariable Calculus,,EMAIL_REQUIRED
+Prof. Rupali Jagnade,CE,FE25BS102,Engineering Physics,,EMAIL_REQUIRED
+Prof. Arti S. Bindu,CE,FE25ES102,Electrical Engineering,,EMAIL_REQUIRED
+Prof. Santosh Dabhole,CE,FE25ES103,Engineering Graphics,,EMAIL_REQUIRED
+Prof. Sanket Sontakke,CE,FE25ES105,Fundamentals of Programming Languages,,EMAIL_REQUIRED
+Prof. Mujahid Shaikh,CE,FE25VS101,Design Thinking and Innovation,,EMAIL_REQUIRED
+Prof. Amol Bade,CE,FE25AE101,Communication Skills in Corporate World,,EMAIL_REQUIRED
