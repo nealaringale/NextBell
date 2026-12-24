@@ -159,6 +159,7 @@ beforeEach(async () => {
       sessionId: SESSION_ID,
       teacherUid: "teacher1",
       departmentId: "CE",
+      subjectCode: "CS201",
       responseCount: 6,
       q1Average: 4.5,
     });
