@@ -13,7 +13,9 @@ import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -33,6 +35,7 @@ public final class TeacherCloudRepository {
     private String teacherUid = "";
     private String teacherName = "";
     private String departmentId = "";
+    private final List<String> subjectCodes = new ArrayList<>();
 
     public TeacherCloudRepository(Context context) {
         FirebaseApp app = null;
@@ -66,6 +69,9 @@ public final class TeacherCloudRepository {
     public String departmentId() { return departmentId; }
     public String institutionId() { return institutionId; }
     public String teacherUid() { return teacherUid; }
+    public String subjectCodesLabel() {
+        return subjectCodes.isEmpty() ? "No subjects assigned" : android.text.TextUtils.join(", ", subjectCodes);
+    }
 
     public Task<AuthResult> signIn(String collegeId, String email, String password) {
         if (!isConfigured()) throw new IllegalStateException(
@@ -86,16 +92,29 @@ public final class TeacherCloudRepository {
                 .get()
                 .addOnSuccessListener(member -> {
                     String role = member.getString("role");
-                    if (!member.exists() || !"teacher".equals(role)) {
+                    Object rawSubjects = member.get("subjectCodes");
+                    List<String> assignedSubjects = new ArrayList<>();
+                    if (rawSubjects instanceof List<?>) {
+                        for (Object item : (List<?>) rawSubjects) {
+                            String code = item == null ? "" : item.toString().trim();
+                            if (!code.isEmpty() && !assignedSubjects.contains(code)) {
+                                assignedSubjects.add(code);
+                            }
+                        }
+                    }
+                    if (!member.exists() || !"teacher".equals(role) || assignedSubjects.isEmpty()) {
                         auth.signOut();
                         teacherUid = "";
                         teacherName = "";
                         departmentId = "";
+                        subjectCodes.clear();
                         callback.onResult(false,
-                                "This account is not provisioned as a teacher. Contact your college administrator.");
+                                "This account has no valid teacher subject assignment. Contact your college administrator.");
                         return;
                     }
                     departmentId = safe(member.getString("departmentId"));
+                    subjectCodes.clear();
+                    subjectCodes.addAll(assignedSubjects);
                     teacherName = firstNonBlank(
                             member.getString("teacherName"),
                             member.getString("displayName"),
@@ -114,6 +133,7 @@ public final class TeacherCloudRepository {
         teacherUid = "";
         teacherName = "";
         departmentId = "";
+        subjectCodes.clear();
     }
 
     public Task<QuerySnapshot> loadTeachingSessions() {
