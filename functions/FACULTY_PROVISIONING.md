@@ -15,7 +15,7 @@ Prof. Example,prof.example@your-approved-domain.edu,CE,ESC102;PHY101,STAFF-001
 
 - `email`: an existing institutional mailbox.
 - `departmentId`: for example `CE`.
-- `subjectCodes`: exact timetable subject codes, separated by semicolons.
+- `subjectCodes`: exact timetable subject codes, separated by semicolons (maximum 30 per teacher for the Android query).
 - `staffId`: optional institutional staff identifier.
 
 The sample row is only a format example. Replace it with a roster approved by NMIET. Do not upload student data here.
