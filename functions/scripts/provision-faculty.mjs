@@ -79,7 +79,7 @@ async function provision(rows,institutionId){
       memberRef=institutionRef.collection("members").doc(user.uid);
       await memberRef.create({
         role:"teacher",teacherName:teacher.teacherName,displayName:teacher.teacherName,
-        email:loginEmail,username:teacher.username,mustChangePassword:true,
+        email:loginEmail,username:teacher.username,
         departmentId:teacher.departmentId,subjectCodes:teacher.subjectCodes,staffId:teacher.staffId,
         institutionId,accountStatus:"ACTIVE",schemaVersion:1,
         provisionedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()
