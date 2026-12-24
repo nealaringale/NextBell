@@ -55,10 +55,6 @@ public class TeacherActivity extends ComponentActivity {
     private static final String KEY_THEME_MODE = "faculty_theme_mode";
     private static final String KEY_TASKS = "teacher_tasks";
 
-    // Debug-only test account credentials for UI preview before Firebase provisioning.
-    private static final String DEBUG_TEST_EMAIL = "faculty@nextbell.test";
-    private static final String DEBUG_TEST_PASS = "NextBell@2026";
-
     /** Unified record wrapper for live Firestore DocumentSnapshots and debug test records. */
     static final class FacultyRecord {
         final String id;
@@ -322,26 +318,15 @@ public class TeacherActivity extends ComponentActivity {
         passRow.addView(eyeBtn, ui.params(dp(44), dp(44)));
         ui.addTop(card, passRow, 6);
 
-        if (BuildConfig.DEBUG) {
-            email.setText(DEBUG_TEST_EMAIL);
-            password.setText(DEBUG_TEST_PASS);
-        }
-
         TextView signIn = ui.button("Sign in", true);
         ui.addTop(card, signIn, 20);
 
         ui.addTop(card, ui.text("Provisioned faculty accounts only. Contact your college administrator for access.",
                 11, theme.muted, false), 12);
 
-        if (BuildConfig.DEBUG) {
-            TextView hint = ui.text("Debug preview: " + DEBUG_TEST_EMAIL + " / " + DEBUG_TEST_PASS,
-                    11, theme.accent, true);
-            ui.addTop(card, hint, 8);
-        }
-
         if (errorBanner != null && !errorBanner.trim().isEmpty()) {
             ui.errorBanner(page, errorBanner, 14);
-        } else if (!BuildConfig.DEBUG && !repository.isConfigured()) {
+        } else if (!repository.isConfigured()) {
             LinearLayout alert = ui.column();
             alert.setPadding(dp(14), dp(12), dp(14), dp(12));
             alert.setBackground(theme.rounded(this, theme.amberBg, Color.TRANSPARENT, FacultyTheme.RADIUS_INPUT));
@@ -360,13 +345,6 @@ public class TeacherActivity extends ComponentActivity {
             }
             institutionId = college.getSelectedItemPosition() == 1 ? "DYPIT" : "NMIET";
             preferences.edit().putString(KEY_INSTITUTION, institutionId).apply();
-
-            if (BuildConfig.DEBUG
-                    && DEBUG_TEST_EMAIL.equalsIgnoreCase(emailValue)
-                    && DEBUG_TEST_PASS.equals(passwordValue)) {
-                enterDebugTestMode();
-                return;
-            }
 
             if (!repository.isConfigured()) {
                 toast("Firebase is not configured for this app.");
@@ -403,111 +381,6 @@ public class TeacherActivity extends ComponentActivity {
             renderWorkspace();
             refreshData();
         }));
-    }
-
-    private void enterDebugTestMode() {
-        if (!BuildConfig.DEBUG) return;
-        testPreviewMode = true;
-        loadingWorkspace = false;
-        seedDebugSampleData();
-        activeTab = "Today";
-        subPage = "";
-        renderWorkspace();
-    }
-
-    private void seedDebugSampleData() {
-        sessions.clear();
-        feedbackSummaries.clear();
-        assignments.clear();
-        debugResources.clear();
-        debugSubmissions.clear();
-        debugLessonPlans.clear();
-        debugGrades.clear();
-        debugAttendanceBySession.clear();
-
-        String today = LocalDate.now().toString();
-        String yesterday = LocalDate.now().minusDays(1).toString();
-        String twoDaysAgo = LocalDate.now().minusDays(2).toString();
-
-        sessions.add(makeSession("demo-1", today, "09:00", "10:00", "Data Structures & Algorithms", "CS201", "B", "", "Room 204", "CLASS"));
-        sessions.add(makeSession("demo-2", today, "11:15", "13:15", "DSA Practical Lab", "CS201L", "B", "B2", "Lab 109", "PRACTICAL"));
-        sessions.add(makeSession("demo-3", yesterday, "10:00", "11:00", "Discrete Mathematics", "MA201", "A", "", "Room 301", "CLASS"));
-        sessions.add(makeSession("demo-4", twoDaysAgo, "09:00", "10:00", "Data Structures & Algorithms", "CS201", "B", "", "Room 204", "CLASS"));
-
-        feedbackSummaries.add(makeFeedback("demo-3", yesterday, "Discrete Mathematics", "A", "", 18, 4.4, 4.5, 4.2, 3.0, 4.1,
-                Arrays.asList(0, 0, 2, 7, 9), Arrays.asList(0, 0, 1, 7, 10), Arrays.asList(0, 1, 2, 8, 7),
-                Arrays.asList(0, 1, 15, 2, 0), Arrays.asList(0, 1, 3, 7, 7)));
-        feedbackSummaries.add(makeFeedback("demo-4", twoDaysAgo, "Data Structures & Algorithms", "B", "", 22, 4.1, 4.0, 3.9, 3.3, 4.0,
-                Arrays.asList(0, 1, 3, 10, 8), Arrays.asList(0, 1, 4, 11, 6), Arrays.asList(1, 1, 4, 10, 6),
-                Arrays.asList(0, 1, 12, 8, 1), Arrays.asList(0, 2, 3, 10, 7)));
-
-        Map<String, Object> a1 = new HashMap<>();
-        a1.put("title", "Linked List Implementation");
-        a1.put("type", "Assignment");
-        a1.put("subject", "Data Structures & Algorithms");
-        a1.put("maximumMarks", 25d);
-        a1.put("dueAtMs", System.currentTimeMillis() + 4L * 86400_000L);
-        assignments.add(new FacultyRecord("assign-1", a1));
-
-        Map<String, Object> a2 = new HashMap<>();
-        a2.put("title", "Unit Test 1 · Trees & Graphs");
-        a2.put("type", "Unit test");
-        a2.put("subject", "Data Structures & Algorithms");
-        a2.put("maximumMarks", 50d);
-        a2.put("dueAtMs", System.currentTimeMillis() + 10L * 86400_000L);
-        assignments.add(new FacultyRecord("assign-2", a2));
-
-        Map<String, Object> s1 = new HashMap<>();
-        s1.put("studentUid", "stu-34");
-        s1.put("studentName", "Neal Aringale");
-        s1.put("rollNumber", 34L);
-        s1.put("content", "Implemented singly and doubly linked lists with O(1) tail insertion and unit tests.");
-        debugSubmissions.put("assign-1", new ArrayList<>(Collections.singletonList(new FacultyRecord("stu-34", s1))));
-
-        Map<String, Object> r1 = new HashMap<>();
-        r1.put("title", "Trees & Traversal Notes");
-        r1.put("description", "Lecture slides + solved DFS/BFS examples");
-        r1.put("url", "https://developer.android.com");
-        debugResources.add(new FacultyRecord("res-1", r1));
-    }
-
-    private FacultyRecord makeSession(String id, String date, String start, String end,
-                                      String subject, String code, String div, String batch,
-                                      String room, String kind) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("sessionDate", date);
-        m.put("startsAt", start);
-        m.put("endsAt", end);
-        m.put("subject", subject);
-        m.put("subjectCode", code);
-        m.put("divisionId", div);
-        m.put("batchId", batch);
-        m.put("room", room);
-        m.put("kind", kind);
-        return new FacultyRecord(id, m);
-    }
-
-    private FacultyRecord makeFeedback(String id, String date, String subject, String div, String batch,
-                                       int count, double q1, double q2, double q3, double q4, double q5,
-                                       List<Integer> d1, List<Integer> d2, List<Integer> d3,
-                                       List<Integer> d4, List<Integer> d5) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("sessionDate", date);
-        m.put("subject", subject);
-        m.put("divisionId", div);
-        m.put("batchId", batch);
-        m.put("responseCount", (long) count);
-        m.put("q1Average", q1);
-        m.put("q2Average", q2);
-        m.put("q3Average", q3);
-        m.put("q4Average", q4);
-        m.put("q5Average", q5);
-        m.put("q1Distribution", d1);
-        m.put("q2Distribution", d2);
-        m.put("q3Distribution", d3);
-        m.put("q4Distribution", d4);
-        m.put("q5Distribution", d5);
-        return new FacultyRecord(id, m);
     }
 
     // -------------------------------------------------------------------------
@@ -626,7 +499,7 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private String headerSubtitle() {
-        String dept = testPreviewMode ? "CE · PREVIEW" : repository.departmentId();
+        String dept = repository.departmentId();
         if (!subPage.isEmpty() && "session".equals(subPage) && selectedSession != null) {
             return sessionMeta(selectedSession).toUpperCase(Locale.ENGLISH);
         }
@@ -765,7 +638,7 @@ public class TeacherActivity extends ComponentActivity {
     // -------------------------------------------------------------------------
 
     private void renderToday() {
-        String full = testPreviewMode ? "Prof. Sharma" : repository.teacherName();
+        String full = repository.teacherName();
         String firstName = full.split("\\s+")[0];
 
         TextView greeting = ui.display(greetingPrefix() + ", " + firstName, theme.ink);
@@ -1592,12 +1465,12 @@ public class TeacherActivity extends ComponentActivity {
 
         ui.sectionHeader(content, "FACULTY ACCOUNT", "");
         LinearLayout account = ui.card();
-        String teacherName = testPreviewMode ? "Prof. Sharma (Test Preview)" : repository.teacherName();
-        String dept = testPreviewMode ? "Computer Engineering" : repository.departmentId();
+        String teacherName = repository.teacherName();
+        String dept = repository.departmentId();
         account.addView(ui.text(teacherName, 16, theme.ink, true));
         ui.addTop(account, ui.text(institutionId + (dept.isEmpty() ? "" : " · " + dept),
                 12, theme.accent, true), 4);
-        ui.addTop(account, ui.text(testPreviewMode ? DEBUG_TEST_EMAIL : repository.currentEmail(),
+        ui.addTop(account, ui.text(repository.currentEmail(),
                 12, theme.muted, false), 3);
         TextView signOut = ui.button("Sign out", false);
         ui.addTop(account, signOut, 16);
