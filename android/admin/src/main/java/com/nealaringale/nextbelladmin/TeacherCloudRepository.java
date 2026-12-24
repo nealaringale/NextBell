@@ -73,11 +73,14 @@ public final class TeacherCloudRepository {
         return subjectCodes.isEmpty() ? "No subjects assigned" : android.text.TextUtils.join(", ", subjectCodes);
     }
 
-    public Task<AuthResult> signIn(String collegeId, String email, String password) {
-        if (!isConfigured()) throw new IllegalStateException(
-                "Firebase is not configured for the Faculty app yet.");
+    public Task<AuthResult> signIn(String collegeId, String username, String password) {
+        if (!isConfigured()) throw new IllegalStateException("Firebase is not configured for the Faculty app yet.");
         institutionId = collegeId;
-        return auth.signInWithEmailAndPassword(email.trim(), password);
+        String normalized = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.matches("[a-z0-9][a-z0-9._-]{2,29}")) {
+            throw new IllegalArgumentException("Enter your NextBell faculty username.");
+        }
+        return auth.signInWithEmailAndPassword(normalized + "@faculty.nextbell.invalid", password);
     }
 
     public void verifyTeacherMembership(String collegeId, MembershipCallback callback) {
