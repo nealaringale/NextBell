@@ -73,12 +73,14 @@ beforeEach(async () => {
     await setDoc(doc(db, `institutions/${INST_A}/members/teacher1`), {
       role: "teacher",
       departmentId: "CE",
+      subjectCodes: ["CS201"],
       teacherName: "Prof. Sharma",
       staffId: "STAFF-001",
     });
     await setDoc(doc(db, `institutions/${INST_A}/members/teacher2`), {
       role: "teacher",
       departmentId: "CE",
+      subjectCodes: ["MA201"],
       teacherName: "Prof. Verma",
       staffId: "STAFF-002",
     });
@@ -104,6 +106,12 @@ beforeEach(async () => {
       endsAt: "10:00",
       room: "204",
       kind: "CLASS",
+    });
+    await setDoc(doc(db, `institutions/${INST_A}/sessions/teacher1_wrong_subject`), {
+      institutionId: INST_A, departmentId: "CE", teacherUid: "teacher1",
+      teacherName: "Prof. Sharma", subject: "Discrete Math", subjectCode: "MA201",
+      divisionId: "B", batchId: "", sessionDate: "2026-12-24",
+      startsAt: "11:00", endsAt: "12:00", room: "204", kind: "CLASS",
     });
     await setDoc(doc(db, `institutions/${INST_A}/sessions/${OTHER_SESSION_ID}`), {
       institutionId: INST_A,
@@ -206,6 +214,7 @@ beforeEach(async () => {
     await setDoc(doc(db, `institutions/${INST_B}/members/teacherBInst`), {
       role: "teacher",
       departmentId: "IT",
+      subjectCodes: ["CS101"],
       teacherName: "Prof. Deshmukh",
       staffId: "DYP-01",
     });
@@ -492,6 +501,9 @@ describe("4. Sessions and rosters", () => {
         teacherUid: "teacher1",
       })
     );
+
+    // A matching teacher UID is not enough: the subject must also be assigned.
+    await assertFails(getDoc(doc(t1, `institutions/${INST_A}/sessions/teacher1_wrong_subject`)));
 
     // Student cannot create or modify official sessions
     await assertFails(
