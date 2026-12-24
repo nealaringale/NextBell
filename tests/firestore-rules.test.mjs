@@ -12,6 +12,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
+  where,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
@@ -162,6 +164,21 @@ beforeEach(async () => {
       subjectCode: "CS201",
       responseCount: 6,
       q1Average: 4.5,
+    });
+    await setDoc(doc(db, `institutions/${INST_A}/assignments/assign_wrong_subject`), {
+      title: "Private subject assignment",
+      description: "Wrong subject for teacher1",
+      teacherUid: "teacher1",
+      departmentId: "CE",
+      institutionId: INST_A,
+      sessionId: "teacher1_wrong_subject",
+      subject: "Discrete Math",
+      subjectCode: "MA201",
+      divisionId: "B",
+      batchId: "",
+      dueAtMs: Date.now() + 86400_000,
+      maximumMarks: 25,
+      status: "PUBLISHED",
     });
     await setDoc(doc(db, `institutions/${INST_A}/assignments/assign1`), {
       title: "Linked Lists",
@@ -361,6 +378,12 @@ describe("2. Feedback privacy & scoping", () => {
     const s1 = testEnv.authenticatedContext("student1").firestore();
 
     await assertSucceeds(getDoc(doc(t1, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
+    await assertFails(getDoc(doc(t1, `institutions/${INST_A}/assignments/assign_wrong_subject`)));
+    await assertSucceeds(getDocs(query(
+      collection(t1, `institutions/${INST_A}/assignments`),
+      where("teacherUid", "==", "teacher1"),
+      where("subjectCode", "in", ["CS201"])
+    )));
     await assertSucceeds(getDoc(doc(hod, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
     await assertSucceeds(getDoc(doc(mgmt, `institutions/${INST_A}/feedbackSummaries/${SESSION_ID}`)));
 
