@@ -1,8 +1,8 @@
-teacherName,email,departmentId,subjectCodes,staffId
-Prof. Vrushali Gujar,,CE,FE25BS101,
-Prof. Rupali Jagnade,,CE,FE25BS102,
-Prof. Arti S. Bindu,,CE,FE25ES102,
-Prof. Santosh Dabhole,,CE,FE25ES103,
-Prof. Sanket Sontakke,,CE,FE25ES105,
-Prof. Mujaid Shaikh,,CE,FE25VS101,
-Prof. Amol Bade,,CE,FE25AE101,
+teacherName,username,departmentId,subjectCodes,staffId
+Prof. Vrushali Gujar,vrushali.gujar,CE,FE25BS101,
+Prof. Rupali Jagnade,rupali.jagnade,CE,FE25BS102,
+Prof. Arti S. Bindu,arti.bindu,CE,FE25ES102,
+Prof. Santosh Dabhole,santosh.dabhole,CE,FE25ES103,
+Prof. Sanket Sontakke,sanket.sontakke,CE,FE25ES105,
+Prof. Mujaid Shaikh,mujaid.shaikh,CE,FE25VS101,
+Prof. Amol Bade,amol.bade,CE,FE25AE101,
