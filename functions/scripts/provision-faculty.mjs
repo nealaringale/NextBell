@@ -80,6 +80,7 @@ export function normalizeFacultyRows(source, allowedDomain = "") {
     seenEmails.add(email);
     if (!departmentId) throw new Error(`Row ${index + 2}: departmentId is required.`);
     if (subjectCodes.length === 0) throw new Error(`Row ${index + 2}: assign at least one subject code.`);
+    if (subjectCodes.length > 30) throw new Error(`Row ${index + 2}: assign no more than 30 subject codes.`);
 
     return { teacherName, email, departmentId, subjectCodes, staffId };
   });
