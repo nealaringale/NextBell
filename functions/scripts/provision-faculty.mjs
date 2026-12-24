@@ -13,8 +13,8 @@ export function parseCsv(source) {
     if(quoted){if(c==='"'&&source[i+1]==='"'){field+='"';i++;}else if(c==='"')quoted=false;else field+=c;continue;}
     if(c==='"'&&field.length===0)quoted=true;
     else if(c===","){row.push(field.trim());field="";}
-    else if(c==="\\n"){row.push(field.trim());if(row.some(Boolean))rows.push(row);row=[];field="";}
-    else if(c!=="\\r")field+=c;
+    else if(c==="\n"){row.push(field.trim());if(row.some(Boolean))rows.push(row);row=[];field="";}
+    else if(c!=="\r")field+=c;
   }
   if(quoted)throw new Error("CSV contains an unclosed quoted field.");
   row.push(field.trim());if(row.some(Boolean))rows.push(row);
@@ -59,8 +59,8 @@ function parseArgs(argv){
 }
 
 function printUsage(){
-  process.stdout.write("Usage: npm run provision:faculty -- --input faculty.csv --institution NMIET [--apply]\\n");
-  process.stdout.write("Default is dry-run. --apply creates NextBell username/password accounts.\\n");
+  process.stdout.write("Usage: npm run provision:faculty -- --input faculty.csv --institution NMIET [--apply]\n");
+  process.stdout.write("Default is dry-run. --apply creates NextBell username/password accounts.\n");
 }
 
 async function provision(rows,institutionId){
@@ -86,12 +86,12 @@ async function provision(rows,institutionId){
       });
       memberCreated=true;
       outcomes.push({username:teacher.username,temporaryPassword,status:"CREATED"});
-      process.stdout.write(`Created ${teacher.username} — ${teacher.subjectCodes.join(", ")}\\n`);
+      process.stdout.write(`Created ${teacher.username} — ${teacher.subjectCodes.join(", ")}\n`);
     }catch(error){
       if(memberCreated&&memberRef){try{await memberRef.delete();}catch{}}
       if(user){try{await auth.deleteUser(user.uid);}catch{}}
       outcomes.push({username:teacher.username,status:"FAILED",message:error.message});
-      process.stderr.write(`Failed ${teacher.username}: ${error.message}\\n`);
+      process.stderr.write(`Failed ${teacher.username}: ${error.message}\n`);
     }
   }
   const created=outcomes.filter(x=>x.status==="CREATED");
@@ -102,11 +102,11 @@ async function provision(rows,institutionId){
     const output=["username,temporaryPassword,teacherName,subjectCodes",...created.map(item=>{
       const teacher=rows.find(x=>x.username===item.username);
       return [item.username,item.temporaryPassword,teacher.teacherName,teacher.subjectCodes.join(";")].map(q).join(",");
-    })].join("\\n")+"\\n";
+    })].join("\n")+"\n";
     await writeFile(outputPath,output,{flag:"wx",mode:0o600});
-    process.stdout.write(`Credentials saved locally: ${outputPath}. Deliver securely and delete after use.\\n`);
+    process.stdout.write(`Credentials saved locally: ${outputPath}. Deliver securely and delete after use.\n`);
   }
-  process.stdout.write(`Completed: ${created.length} created, ${failed} failed.\\n`);
+  process.stdout.write(`Completed: ${created.length} created, ${failed} failed.\n`);
   if(failed)process.exitCode=1;
 }
 
@@ -116,12 +116,12 @@ async function main(){
   if(!args.input||!args.institution){printUsage();throw new Error("--input and --institution are required.");}
   const rows=normalizeFacultyRows(await readFile(resolve(args.input),"utf8"));
   if(!args.apply){
-    process.stdout.write(`DRY RUN — no accounts created.\\nInstitution: ${args.institution}\\n`);
-    for(const t of rows)process.stdout.write(`• ${t.teacherName} (${t.username}) | ${t.departmentId} | ${t.subjectCodes.join(", ")}\\n`);
-    process.stdout.write("Review the roster and rerun with --apply after institutional approval.\\n");
+    process.stdout.write(`DRY RUN — no accounts created.\nInstitution: ${args.institution}\n`);
+    for(const t of rows)process.stdout.write(`• ${t.teacherName} (${t.username}) | ${t.departmentId} | ${t.subjectCodes.join(", ")}\n`);
+    process.stdout.write("Review the roster and rerun with --apply after institutional approval.\n");
     return;
   }
   await provision(rows,args.institution);
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
-  main().catch(error=>{process.stderr.write(`\\nProvisioning stopped: ${error.message}\\n`);process.exitCode=1;});
+  main().catch(error=>{process.stderr.write(`\nProvisioning stopped: ${error.message}\n`);process.exitCode=1;});
