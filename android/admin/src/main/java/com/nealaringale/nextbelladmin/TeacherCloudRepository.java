@@ -139,6 +139,7 @@ public final class TeacherCloudRepository {
     public Task<QuerySnapshot> loadTeachingSessions() {
         return institution().collection("sessions")
                 .whereEqualTo("teacherUid", teacherUid)
+                .whereIn("subjectCode", subjectCodes)
                 .limit(250)
                 .get();
     }
@@ -146,6 +147,7 @@ public final class TeacherCloudRepository {
     public Task<QuerySnapshot> loadFeedbackSummaries() {
         return institution().collection("feedbackSummaries")
                 .whereEqualTo("teacherUid", teacherUid)
+                .whereIn("subjectCode", subjectCodes)
                 .limit(250)
                 .get();
     }
@@ -153,6 +155,7 @@ public final class TeacherCloudRepository {
     public Task<QuerySnapshot> loadAssignments() {
         return institution().collection("assignments")
                 .whereEqualTo("teacherUid", teacherUid)
+                .whereIn("subjectCode", subjectCodes)
                 .limit(200)
                 .get();
     }
@@ -166,6 +169,7 @@ public final class TeacherCloudRepository {
         return institution().collection("attendance")
                 .whereEqualTo("teacherUid", teacherUid)
                 .whereEqualTo("sessionId", sessionId)
+                .whereIn("subjectCode", subjectCodes)
                 .get();
     }
 
@@ -173,6 +177,7 @@ public final class TeacherCloudRepository {
         return institution().collection("officialAttendance")
                 .whereEqualTo("teacherUid", teacherUid)
                 .whereEqualTo("sessionId", sessionId)
+                .whereIn("subjectCode", subjectCodes)
                 .get();
     }
 
@@ -180,6 +185,7 @@ public final class TeacherCloudRepository {
         return institution().collection("officialAttendance")
                 .whereEqualTo("teacherUid", teacherUid)
                 .whereEqualTo("studentUid", studentUid)
+                .whereIn("subjectCode", subjectCodes)
                 .get();
     }
 
@@ -187,6 +193,7 @@ public final class TeacherCloudRepository {
         return institution().collection("attendance")
                 .whereEqualTo("teacherUid", teacherUid)
                 .whereEqualTo("studentUid", studentUid)
+                .whereIn("subjectCode", subjectCodes)
                 .get();
     }
 
@@ -197,7 +204,7 @@ public final class TeacherCloudRepository {
 
     public Task<Void> markOfficialAttendance(
             String sessionId, String studentUid, String studentName, int rollNumber,
-            String divisionId, String batchId, String status, String note) {
+            String divisionId, String batchId, String subjectCode, String status, String note) {
         Map<String, Object> value = new HashMap<>();
         value.put("sessionId", sessionId);
         value.put("studentUid", studentUid);
@@ -205,6 +212,7 @@ public final class TeacherCloudRepository {
         value.put("rollNumber", rollNumber);
         value.put("divisionId", divisionId);
         value.put("batchId", batchId);
+        value.put("subjectCode", safe(subjectCode));
         value.put("departmentId", departmentId);
         value.put("teacherUid", teacherUid);
         value.put("teacherName", teacherName);
@@ -276,6 +284,7 @@ public final class TeacherCloudRepository {
         value.put("departmentId", departmentId);
         value.put("sessionId", session.getId());
         value.put("subject", safe(session.getString("subject")));
+        value.put("subjectCode", safe(session.getString("subjectCode")));
         value.put("divisionId", safe(session.getString("divisionId")));
         value.put("batchId", safe(session.getString("batchId")));
         value.put("publishedAtMs", publishAtMs);
@@ -306,7 +315,9 @@ public final class TeacherCloudRepository {
 
     public Task<QuerySnapshot> loadResources() {
         return institution().collection("resources")
-                .whereEqualTo("teacherUid", teacherUid).limit(200).get();
+                .whereEqualTo("teacherUid", teacherUid)
+                .whereIn("subjectCode", subjectCodes)
+                .limit(200).get();
     }
 
     public Task<DocumentReference> addResource(DocumentSnapshot session, String title,
@@ -319,6 +330,7 @@ public final class TeacherCloudRepository {
         value.put("institutionId", institutionId);
         value.put("departmentId", departmentId);
         value.put("sessionId", session.getId());
+        value.put("subjectCode", safe(session.getString("subjectCode")));
         value.put("divisionId", safe(session.getString("divisionId")));
         value.put("batchId", safe(session.getString("batchId")));
         value.put("createdAtMs", System.currentTimeMillis());
@@ -326,12 +338,13 @@ public final class TeacherCloudRepository {
     }
 
     public Task<Void> savePrivateStudentNote(String studentUid, String studentName,
-                                             String sessionId, String note) {
+                                             String sessionId, String subjectCode, String note) {
         Map<String, Object> value = new HashMap<>();
         value.put("teacherUid", teacherUid);
         value.put("studentUid", studentUid);
         value.put("studentName", studentName);
         value.put("sessionId", sessionId);
+        value.put("subjectCode", safe(subjectCode));
         value.put("departmentId", departmentId);
         value.put("note", note.trim());
         value.put("updatedAtMs", System.currentTimeMillis());
@@ -344,7 +357,8 @@ public final class TeacherCloudRepository {
     }
 
     public Query assignmentQuery() {
-        return institution().collection("assignments").whereEqualTo("teacherUid", teacherUid);
+        return institution().collection("assignments").whereEqualTo("teacherUid", teacherUid)
+                .whereIn("subjectCode", subjectCodes);
     }
 
     private DocumentReference institution() {
