@@ -340,7 +340,9 @@ service cloud.firestore {
       }
 
       match /assignments/{assignmentId} {
-        allow get, list: if isAssignmentTeacher(institutionId, assignmentId)
+        allow get, list: if (isTeacher(institutionId)
+              && resource.data.teacherUid == request.auth.uid
+              && hasAssignedSubject(institutionId, resource.data.subjectCode))
           || (isStudent(institutionId)
               && resource.data.departmentId == member(institutionId).departmentId
               && resource.data.divisionId == member(institutionId).divisionId
