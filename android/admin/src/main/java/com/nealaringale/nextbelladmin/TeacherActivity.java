@@ -275,9 +275,8 @@ public class TeacherActivity extends ComponentActivity {
         card.addView(ui.microLabel("INSTITUTION"));
         ui.addTop(card, college, 6);
 
-        EditText email = ui.input("faculty@college.edu",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        ui.addTop(card, ui.microLabel("INSTITUTIONAL EMAIL"), 14);
+        EditText email = ui.input("e.g. vrushali.gujar", InputType.TYPE_CLASS_TEXT);
+        ui.addTop(card, ui.microLabel("FACULTY USERNAME"), 14);
         ui.addTop(card, email, 6);
 
         ui.addTop(card, ui.microLabel("PASSWORD"), 14);
@@ -315,7 +314,7 @@ public class TeacherActivity extends ComponentActivity {
         TextView signIn = ui.button("Sign in", true);
         ui.addTop(card, signIn, 20);
 
-        ui.addTop(card, ui.text("Provisioned faculty accounts only. Contact your college administrator for access.",
+        ui.addTop(card, ui.text("Use the unique username and temporary password issued by your college administrator.",
                 11, theme.muted, false), 12);
 
         if (errorBanner != null && !errorBanner.trim().isEmpty()) {
@@ -331,10 +330,10 @@ public class TeacherActivity extends ComponentActivity {
 
         signIn.setOnClickListener(v -> {
             ui.haptic(v);
-            String emailValue = email.getText().toString().trim();
+            String emailValue = email.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
             String passwordValue = password.getText().toString();
             if (emailValue.isEmpty() || passwordValue.isEmpty()) {
-                toast("Enter your institutional email and password.");
+                toast("Enter your faculty username and password.");
                 return;
             }
             institutionId = college.getSelectedItemPosition() == 1 ? "DYPIT" : "NMIET";
