@@ -979,7 +979,8 @@ public class TeacherActivity extends ComponentActivity {
         for (int i = 0; i < tasks.size(); i++) {
             final String item = tasks.get(i);
             LinearLayout row = ui.card();
-            row.addView(ui.text(item, 13, theme.ink, false),
+            LinearLayout taskRow = ui.row(Gravity.CENTER_VERTICAL);
+            taskRow.addView(ui.text(item, 13, theme.ink, false),
                     new LinearLayout.LayoutParams(0, -2, 1f));
             ImageView done = ui.iconButton(R.drawable.ic_check, theme.accent, "Complete task");
             done.setOnClickListener(v -> {
@@ -988,7 +989,8 @@ public class TeacherActivity extends ComponentActivity {
                 preferences.edit().putString(demoKey("tasks"), TextUtils.join("\n", updated)).apply();
                 renderDemoWorkspace();
             });
-            row.addView(done, ui.params(dp(44), dp(44)));
+            taskRow.addView(done, ui.params(dp(44), dp(44)));
+            row.addView(taskRow);
             ui.addTop(content, row, 8);
         }
         TextView add = ui.button("Add reminder", true);
