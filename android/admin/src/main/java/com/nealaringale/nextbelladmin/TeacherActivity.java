@@ -54,6 +54,14 @@ public class TeacherActivity extends ComponentActivity {
     private static final String KEY_INSTITUTION = "institution_id";
     private static final String KEY_THEME_MODE = "faculty_theme_mode";
     private static final String KEY_TASKS = "teacher_tasks";
+    private static final String KEY_DEMO_USERNAME = "faculty_demo_username";
+
+    private boolean demoModeActive = false;
+    private FacultyDemoAccounts.Account demoAccount;
+    private String demoPage = "Today";
+    private String demoSessionId = "";
+    private String demoSessionTitle = "";
+    private String demoSessionDate = "";
 
     /** Unified record wrapper for live Firestore DocumentSnapshots and debug test records. */
     static final class FacultyRecord {
@@ -151,6 +159,16 @@ public class TeacherActivity extends ComponentActivity {
         });
 
         repository = new TeacherCloudRepository(this);
+        if (BuildConfig.DEBUG && FacultyDemoAccounts.isEnabled()) {
+            FacultyDemoAccounts.Account restoredDemo = FacultyDemoAccounts.findByUsername(
+                    preferences.getString(KEY_DEMO_USERNAME, ""));
+            if (restoredDemo != null) {
+                demoAccount = restoredDemo;
+                demoModeActive = true;
+                renderDemoWorkspace();
+                return;
+            }
+        }
         if (repository.hasSignedInUser()) {
             verifyAndOpen();
         } else {
@@ -161,6 +179,11 @@ public class TeacherActivity extends ComponentActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (demoModeActive) {
+            applyTheme();
+            renderDemoWorkspace();
+            return;
+        }
         if ("system".equals(themeMode)) {
             applyTheme();
             if (repository != null && repository.hasSignedInUser() && !repository.teacherUid().isEmpty()) {
@@ -172,6 +195,27 @@ public class TeacherActivity extends ComponentActivity {
     }
 
     private boolean handleInternalBack() {
+        if (demoModeActive) {
+            if (!demoSessionId.isEmpty()) {
+                demoSessionId = "";
+                demoSessionTitle = "";
+                demoSessionDate = "";
+                demoPage = "Classes";
+                renderDemoWorkspace();
+                return true;
+            }
+            if (!isDemoRootPage(demoPage)) {
+                demoPage = "Tools";
+                renderDemoWorkspace();
+                return true;
+            }
+            if (!"Today".equals(demoPage)) {
+                demoPage = "Today";
+                renderDemoWorkspace();
+                return true;
+            }
+            return false;
+        }
         if ("student-detail".equals(subPage) && selectedSession != null) {
             subPage = "session";
             renderWorkspace();
@@ -316,10 +360,14 @@ public class TeacherActivity extends ComponentActivity {
 
         ui.addTop(card, ui.text("Use the unique username and temporary password issued by your college administrator.",
                 11, theme.muted, false), 12);
+        if (BuildConfig.DEBUG && FacultyDemoAccounts.isEnabled()) {
+            ui.addTop(card, ui.text("Evaluation build: demo sign-ins open an isolated sample workspace. No college records are changed.",
+                    11, theme.accent, false), 10);
+        }
 
         if (errorBanner != null && !errorBanner.trim().isEmpty()) {
             ui.errorBanner(page, errorBanner, 14);
-        } else if (!repository.isConfigured()) {
+        } else if (!repository.isConfigured() && !BuildConfig.DEBUG) {
             LinearLayout alert = ui.column();
             alert.setPadding(dp(14), dp(12), dp(14), dp(12));
             alert.setBackground(theme.rounded(this, theme.amberBg, Color.TRANSPARENT, FacultyTheme.RADIUS_INPUT));
@@ -338,6 +386,15 @@ public class TeacherActivity extends ComponentActivity {
             }
             institutionId = college.getSelectedItemPosition() == 1 ? "DYPIT" : "NMIET";
             preferences.edit().putString(KEY_INSTITUTION, institutionId).apply();
+
+            if (BuildConfig.DEBUG) {
+                FacultyDemoAccounts.Account account =
+                        FacultyDemoAccounts.authenticate(emailValue, passwordValue);
+                if (account != null) {
+                    startDemoSession(account);
+                    return;
+                }
+            }
 
             if (!repository.isConfigured()) {
                 toast("Firebase is not configured for this app.");
@@ -375,11 +432,579 @@ public class TeacherActivity extends ComponentActivity {
         }));
     }
 
+
+    // -------------------------------------------------------------------------
+    // Isolated faculty evaluation workspace (debug APK only)
+    // -------------------------------------------------------------------------
+
+    private void startDemoSession(FacultyDemoAccounts.Account account) {
+        repository.signOut();
+        demoAccount = account;
+        demoModeActive = true;
+        demoPage = "Today";
+        demoSessionId = "";
+        demoSessionTitle = "";
+        demoSessionDate = "";
+        activeTab = "Today";
+        subPage = "";
+        preferences.edit()
+                .putString(KEY_DEMO_USERNAME, account.username)
+                .putString(KEY_INSTITUTION, "NMIET")
+                .apply();
+        renderDemoWorkspace();
+    }
+
+    private boolean isDemoRootPage(String page) {
+        return "Today".equals(page) || "Classes".equals(page)
+                || "Insights".equals(page) || "Tools".equals(page);
+    }
+
+    private String demoKey(String name) {
+        String username = demoAccount == null ? "guest" : demoAccount.username;
+        return "faculty_demo_" + username + "_" + name;
+    }
+
+    private List<String> demoLines(String key) {
+        List<String> result = new ArrayList<>();
+        String raw = preferences.getString(key, "");
+        for (String line : raw.split("\\n")) {
+            if (!line.trim().isEmpty()) result.add(line.trim());
+        }
+        return result;
+    }
+
+    private void appendDemoLine(String key, String value) {
+        List<String> lines = demoLines(key);
+        lines.add(value.trim());
+        preferences.edit().putString(key, TextUtils.join("\n", lines)).apply();
+    }
+
+    private void renderDemoWorkspace() {
+        if (demoAccount == null) {
+            demoModeActive = false;
+            renderLogin("");
+            return;
+        }
+
+        LinearLayout shell = ui.column();
+        shell.setBackgroundColor(theme.bg);
+        applySystemInsets(shell);
+
+        boolean detail = !demoSessionId.isEmpty() || !isDemoRootPage(demoPage);
+        LinearLayout header = ui.row(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(FacultyTheme.GUTTER), dp(12), dp(14), dp(12));
+
+        if (detail) {
+            ImageView back = ui.iconButton(R.drawable.ic_back, theme.ink, "Back");
+            back.setOnClickListener(v -> {
+                ui.haptic(v);
+                handleInternalBack();
+            });
+            header.addView(back, ui.params(dp(44), dp(44)));
+        } else {
+            ImageView mark = new ImageView(this);
+            mark.setImageResource(theme.dark ? R.drawable.ic_faculty_logo_dark : R.drawable.ic_faculty_logo_light);
+            mark.setContentDescription("NextBell Faculty");
+            LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+            markParams.rightMargin = dp(10);
+            header.addView(mark, markParams);
+        }
+
+        LinearLayout heading = ui.column();
+        heading.addView(ui.text("NEXTBELL FACULTY · EVALUATION", 9.5f, theme.accent, true));
+        ui.addTop(heading, ui.pageTitle(!demoSessionId.isEmpty()
+                ? "Class roster" : demoPage), 2);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView exit = ui.text("Sign out", 11.5f, theme.muted, true);
+        exit.setGravity(Gravity.CENTER);
+        exit.setPadding(dp(8), dp(10), dp(4), dp(10));
+        exit.setClickable(true);
+        exit.setFocusable(true);
+        exit.setOnClickListener(v -> {
+            ui.haptic(v);
+            preferences.edit().remove(KEY_DEMO_USERNAME).apply();
+            demoModeActive = false;
+            demoAccount = null;
+            demoSessionId = "";
+            demoPage = "Today";
+            renderLogin("");
+        });
+        header.addView(exit, ui.params(-2, dp(44)));
+
+        shell.addView(header);
+        shell.addView(ui.divider(), ui.params(-1, 1));
+
+        mainScroll = new ScrollView(this);
+        mainScroll.setFillViewport(true);
+        mainScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        mainScroll.setVerticalScrollBarEnabled(false);
+
+        content = ui.column();
+        content.setPadding(dp(FacultyTheme.GUTTER), dp(12), dp(FacultyTheme.GUTTER), dp(28));
+        mainScroll.addView(content);
+        shell.addView(mainScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout demoNotice = ui.row(Gravity.CENTER_VERTICAL);
+        demoNotice.setPadding(dp(12), dp(10), dp(12), dp(10));
+        demoNotice.setBackground(theme.rounded(this, theme.amberBg, Color.TRANSPARENT, FacultyTheme.RADIUS_INPUT));
+        demoNotice.addView(ui.text("DEMO MODE  ·  Fictional sample data. Changes stay on this device.",
+                10.5f, theme.amberText, true));
+        content.addView(demoNotice);
+
+        if (!demoSessionId.isEmpty()) {
+            renderDemoRoster();
+        } else {
+            renderDemoPage();
+        }
+
+        if (!detail) {
+            shell.addView(ui.divider(), ui.params(-1, 1));
+            LinearLayout nav = ui.row(Gravity.CENTER_VERTICAL);
+            nav.setBackgroundColor(theme.surface);
+            nav.setPadding(dp(8), dp(6), dp(8), dp(8));
+            String[] tabs = {"Today", "Classes", "Insights", "Tools"};
+            int[] icons = {R.drawable.ic_nav_today, R.drawable.ic_nav_classes,
+                    R.drawable.ic_nav_insights, R.drawable.ic_nav_tools};
+            for (int i = 0; i < tabs.length; i++) {
+                final String tab = tabs[i];
+                boolean selected = tab.equals(demoPage);
+                LinearLayout item = ui.column();
+                item.setGravity(Gravity.CENTER);
+                item.setPadding(dp(4), dp(6), dp(4), dp(6));
+                item.setBackground(selected
+                        ? theme.interactiveRounded(this, theme.accentBg, Color.TRANSPARENT, 14)
+                        : theme.interactiveRounded(this, Color.TRANSPARENT, Color.TRANSPARENT, 14));
+                ImageView icon = new ImageView(this);
+                icon.setImageDrawable(ui.tintedDrawable(icons[i], selected ? theme.accent : theme.muted));
+                item.addView(icon, ui.params(dp(20), dp(20)));
+                TextView label = ui.text(tab, 10.5f, selected ? theme.accent : theme.muted, selected);
+                label.setGravity(Gravity.CENTER);
+                ui.addTop(item, label, 3);
+                item.setClickable(true);
+                item.setFocusable(true);
+                item.setOnClickListener(v -> {
+                    ui.haptic(v);
+                    demoPage = tab;
+                    renderDemoWorkspace();
+                });
+                nav.addView(item, new LinearLayout.LayoutParams(0, dp(52), 1f));
+            }
+            shell.addView(nav);
+        }
+
+        setContentView(responsiveContainer(shell));
+        FacultyMotion.animatePageEnter(content);
+    }
+
+    private void renderDemoPage() {
+        switch (demoPage) {
+            case "Classes": renderDemoClasses(); break;
+            case "Insights": renderDemoInsights(); break;
+            case "Tools": renderDemoTools(); break;
+            case "Assignments": renderDemoAssignments(); break;
+            case "Announcements": renderDemoAnnouncements(); break;
+            case "Lesson Plan": renderDemoLessonPlan(); break;
+            case "Resources": renderDemoResources(); break;
+            case "Reports": renderDemoReports(); break;
+            case "Tasks": renderDemoTasks(); break;
+            default: renderDemoToday(); break;
+        }
+    }
+
+    private void renderDemoToday() {
+        String firstName = demoAccount.teacherName.replace("Prof. ", "").split("\\s+")[0];
+        content.addView(ui.display(greetingPrefix() + ", " + firstName, theme.ink));
+        ui.addTop(content, ui.text(LocalDate.now().format(shortDateFormat), 13, theme.muted, false), 4);
+        ui.sectionHeader(content, "YOUR ASSIGNED SUBJECT", demoAccount.subjectCode);
+        LinearLayout subject = ui.card();
+        subject.addView(ui.text(demoAccount.subject, 17, theme.ink, true));
+        ui.addTop(subject, ui.text(demoAccount.department + " · Division B", 11.5f, theme.muted, false), 5);
+        ui.addTop(subject, ui.badge("One subject account", theme.accent, theme.accentBg), 10);
+        ui.addTop(content, subject, 8);
+
+        ui.sectionHeader(content, "TODAY'S SCHEDULE", "Sample timetable");
+        addDemoSessionCard("lecture", "Lecture", LocalDate.now().toString(),
+                "09:00", "10:00", "Room C-204");
+        addDemoSessionCard("tutorial", "Tutorial / Practical", LocalDate.now().toString(),
+                "11:00", "12:00", "Lab C-105");
+
+        LinearLayout metrics = ui.row(Gravity.CENTER_VERTICAL);
+        metrics.addView(ui.compactMetricCell("2", "TODAY", theme.accent), ui.metricCellParams(false));
+        metrics.addView(ui.compactMetricCell("4.6 / 5", "AVG FEEDBACK", theme.ink), ui.metricCellParams(true));
+        metrics.addView(ui.compactMetricCell("88%", "PACE FIT", theme.amberText), ui.metricCellParams(true));
+        ui.addTop(content, metrics, 14);
+
+        ui.sectionHeader(content, "RECENT LECTURE INSIGHT", "Aggregated sample");
+        LinearLayout insight = ui.card();
+        insight.addView(ui.text("Students find the explanations clear and well structured.", 13, theme.ink, true));
+        ui.addTop(insight, ui.text("32 fictional responses · Teaching effectiveness 4.6 / 5",
+                11.5f, theme.muted, false), 6);
+        ui.addTop(content, insight, 8);
+
+        TextView classes = ui.button("Open class roster", true);
+        ui.addTop(content, classes, 14);
+        classes.setOnClickListener(v -> {
+            ui.haptic(v);
+            openDemoRoster("lecture", "Lecture · " + demoAccount.subject, LocalDate.now().toString());
+        });
+    }
+
+    private void renderDemoClasses() {
+        ui.sectionHeader(content, "ASSIGNED CLASSES", demoAccount.subjectCode);
+        addDemoSessionCard("lecture", "Lecture", LocalDate.now().toString(),
+                "09:00", "10:00", "Room C-204");
+        addDemoSessionCard("tutorial", "Tutorial / Practical", LocalDate.now().toString(),
+                "11:00", "12:00", "Lab C-105");
+        addDemoSessionCard("next-lecture", "Upcoming Lecture", LocalDate.now().plusDays(1).toString(),
+                "10:00", "11:00", "Room C-204");
+    }
+
+    private void addDemoSessionCard(String id, String type, String date,
+                                    String start, String end, String room) {
+        LinearLayout card = ui.interactiveCard();
+        LinearLayout top = ui.row(Gravity.CENTER_VERTICAL);
+        top.addView(ui.metric(start + " – " + end, 12, theme.accent),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        top.addView(ui.badge(type.toUpperCase(Locale.ENGLISH),
+                theme.accent, theme.accentBg));
+        card.addView(top);
+        ui.addTop(card, ui.text(demoAccount.subject, 15.5f, theme.ink, true), 7);
+        ui.addTop(card, ui.text(date + " · Division B · " + room, 11.5f, theme.muted, false), 5);
+        card.setOnClickListener(v -> {
+            ui.haptic(v);
+            openDemoRoster(id, type + " · " + demoAccount.subject, date);
+        });
+        ui.addTop(content, card, 10);
+    }
+
+    private void openDemoRoster(String id, String title, String date) {
+        demoSessionId = id;
+        demoSessionTitle = title;
+        demoSessionDate = date;
+        renderDemoWorkspace();
+    }
+
+    private String demoAttendanceKey(int rollNumber) {
+        return demoKey("attendance_" + demoSessionId + "_" + rollNumber);
+    }
+
+    private void renderDemoRoster() {
+        ui.sectionHeader(content, demoSessionTitle, demoSessionDate + " · Division B · " + demoAccount.subjectCode);
+        String[] names = {
+                "Aarav Kulkarni", "Ananya Patil", "Aditya Deshmukh", "Aditi Joshi",
+                "Ishaan Shah", "Mira Kulkarni", "Rohan Jadhav", "Saanvi More",
+                "Kabir Pawar", "Sara Shaikh", "Vihaan Naik", "Myra Bhosale"
+        };
+        int present = 0, late = 0, absent = 0, marked = 0;
+        for (int i = 0; i < names.length; i++) {
+            int roll = i + 1;
+            String saved = preferences.getString(demoAttendanceKey(roll), null);
+            String status = saved != null ? saved : (i < 7 ? "PRESENT" : (i == 7 ? "LATE" : (i == 8 ? "ABSENT" : "")));
+            if ("PRESENT".equals(status)) present++;
+            else if ("LATE".equals(status)) late++;
+            else if ("ABSENT".equals(status)) absent++;
+            if (!status.isEmpty()) marked++;
+        }
+
+        LinearLayout kpis = ui.row(Gravity.CENTER_VERTICAL);
+        kpis.addView(ui.compactMetricCell(String.valueOf(names.length), "ENROLLED", theme.ink),
+                ui.metricCellParams(false));
+        kpis.addView(ui.compactMetricCell(marked + "/" + names.length, "MARKED", theme.amberText),
+                ui.metricCellParams(true));
+        kpis.addView(ui.compactMetricCell(TeacherAnalytics.attendancePercentage(present + late, names.length) + "%",
+                "PRESENT", theme.accent), ui.metricCellParams(true));
+        content.addView(kpis);
+        LinearLayout summary = ui.card();
+        summary.addView(ui.text("Present " + present + "  ·  Late " + late + "  ·  Absent " + absent
+                + "  ·  Unmarked " + (names.length - marked), 12, theme.ink, true));
+        ui.addTop(content, ui.text("Tap a status below to change it. This is saved locally for this demo account.",
+                10.5f, theme.muted, false), 6);
+        ui.addTop(summary, ui.text("Sample roster · no real student data", 10.5f, theme.muted, false), 6);
+        ui.addTop(content, summary, 10);
+
+        TextView markAll = ui.button("Mark everyone present", false);
+        ui.addTop(content, markAll, 10);
+        markAll.setOnClickListener(v -> {
+            android.content.SharedPreferences.Editor editor = preferences.edit();
+            for (int i = 1; i <= names.length; i++) {
+                editor.putString(demoAttendanceKey(i), "PRESENT");
+            }
+            editor.apply();
+            renderDemoWorkspace();
+        });
+
+        String[] codes = {"PRESENT", "LATE", "ABSENT", "EXCUSED"};
+        String[] labels = {"Present", "Late", "Absent", "Excused"};
+        for (int i = 0; i < names.length; i++) {
+            final int roll = i + 1;
+            String saved = preferences.getString(demoAttendanceKey(roll), null);
+            String current = saved != null ? saved : (i < 7 ? "PRESENT" : (i == 7 ? "LATE" : (i == 8 ? "ABSENT" : "")));
+            LinearLayout row = ui.card();
+            LinearLayout person = ui.row(Gravity.CENTER_VERTICAL);
+            person.addView(ui.avatar(initials(names[i]), theme.accent, theme.accentBg, 36));
+            LinearLayout info = ui.column();
+            info.setPadding(dp(10), 0, 0, 0);
+            info.addView(ui.text(names[i], 13.5f, theme.ink, true));
+            ui.addTop(info, ui.text("Roll " + roll + " · Sample student", 10.5f, theme.muted, false), 2);
+            person.addView(info, new LinearLayout.LayoutParams(0, -2, 1f));
+            person.addView(ui.badge(current.isEmpty() ? "UNMARKED" : current,
+                    "ABSENT".equals(current) ? theme.dangerText : theme.accent,
+                    "ABSENT".equals(current) ? theme.dangerBg : theme.accentBg));
+            row.addView(person);
+
+            LinearLayout statuses = ui.row(Gravity.CENTER_VERTICAL);
+            for (int s = 0; s < codes.length; s++) {
+                final String selectedStatus = codes[s];
+                boolean selected = selectedStatus.equals(current);
+                TextView chip = ui.text(labels[s], 9.5f,
+                        selected ? theme.onAccent : theme.muted, selected);
+                chip.setGravity(Gravity.CENTER);
+                chip.setMinHeight(dp(36));
+                chip.setBackground(selected
+                        ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 8)
+                        : theme.interactiveRounded(this, theme.surfaceAlt, Color.TRANSPARENT, 8));
+                chip.setClickable(true);
+                chip.setFocusable(true);
+                chip.setOnClickListener(v -> {
+                    ui.haptic(v);
+                    preferences.edit().putString(demoAttendanceKey(roll), selectedStatus).apply();
+                    renderDemoWorkspace();
+                });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                if (s > 0) p.leftMargin = dp(4);
+                statuses.addView(chip, p);
+            }
+            ui.addTop(row, statuses, 9);
+            ui.addTop(content, row, 8);
+        }
+    }
+
+    private void renderDemoInsights() {
+        ui.sectionHeader(content, "TEACHING INSIGHTS", "Sample analytics · " + demoAccount.subjectCode);
+        LinearLayout metrics = ui.row(Gravity.CENTER_VERTICAL);
+        metrics.addView(ui.compactMetricCell("4.6 / 5", "EFFECTIVENESS", theme.accent),
+                ui.metricCellParams(false));
+        metrics.addView(ui.compactMetricCell("88%", "PACE FIT", theme.amberText),
+                ui.metricCellParams(true));
+        metrics.addView(ui.compactMetricCell("32", "RESPONSES", theme.ink),
+                ui.metricCellParams(true));
+        content.addView(metrics);
+        ui.sectionHeader(content, "LECTURE FEEDBACK", "Anonymous aggregate sample");
+        LinearLayout chart = ui.card();
+        chart.addView(new FacultyCharts.DistributionChart(this, theme,
+                Arrays.asList(1, 2, 5, 12, 12), false));
+        ui.addTop(chart, ui.text("Teaching effectiveness · 1 to 5 scale", 10.5f, theme.muted, false), 6);
+        ui.addTop(content, chart, 8);
+        LinearLayout privacy = ui.card();
+        privacy.addView(ui.text("Privacy principle", 14, theme.ink, true));
+        ui.addTop(privacy, ui.text("Only aggregate response patterns are shown. Individual student answers are not included in this demo.",
+                11.5f, theme.muted, false), 5);
+        ui.addTop(content, privacy, 10);
+    }
+
+    private void addDemoToolCard(String title, String subtitle, String target) {
+        LinearLayout card = ui.interactiveCard();
+        card.addView(ui.text(title, 14.5f, theme.ink, true));
+        ui.addTop(card, ui.text(subtitle, 11, theme.muted, false), 4);
+        card.setOnClickListener(v -> {
+            ui.haptic(v);
+            demoPage = target;
+            renderDemoWorkspace();
+        });
+        ui.addTop(content, card, 8);
+    }
+
+    private void renderDemoTools() {
+        ui.sectionHeader(content, "TEACHING WORKSPACE", "Try the available faculty tools");
+        addDemoToolCard("Assignments", "View examples and create a local sample", "Assignments");
+        addDemoToolCard("Announcements", "Draft a class notice locally", "Announcements");
+        addDemoToolCard("Lesson Plan", "Edit an example lesson outline", "Lesson Plan");
+        addDemoToolCard("Resources", "Browse sample learning resources", "Resources");
+        addDemoToolCard("Reports", "Review demo reporting data", "Reports");
+        addDemoToolCard("Tasks", "Create private reminders on this device", "Tasks");
+
+        ui.sectionHeader(content, "APPEARANCE", "");
+        LinearLayout themes = ui.row(Gravity.CENTER_VERTICAL);
+        String[] modes = {"system", "light", "dark"};
+        String[] labels = {"System", "Light", "Dark"};
+        for (int i = 0; i < modes.length; i++) {
+            final String mode = modes[i];
+            boolean active = mode.equals(themeMode);
+            TextView chip = ui.text(labels[i], 11.5f, active ? theme.onAccent : theme.muted, active);
+            chip.setGravity(Gravity.CENTER);
+            chip.setMinHeight(dp(40));
+            chip.setBackground(active
+                    ? theme.rounded(this, theme.accent, Color.TRANSPARENT, 8)
+                    : theme.interactiveRounded(this, theme.surfaceAlt, Color.TRANSPARENT, 8));
+            chip.setClickable(true);
+            chip.setOnClickListener(v -> {
+                themeMode = mode;
+                preferences.edit().putString(KEY_THEME_MODE, mode).apply();
+                applyTheme();
+                renderDemoWorkspace();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            if (i > 0) p.leftMargin = dp(6);
+            themes.addView(chip, p);
+        }
+        ui.addTop(content, themes, 8);
+
+        LinearLayout account = ui.card();
+        account.addView(ui.text(demoAccount.teacherName, 15, theme.ink, true));
+        ui.addTop(account, ui.text(demoAccount.username + " · " + demoAccount.subjectCode,
+                11.5f, theme.accent, true), 4);
+        ui.addTop(account, ui.text("Subject access: " + demoAccount.subject,
+                11.5f, theme.muted, false), 4);
+        ui.addTop(account, ui.text("This is a temporary evaluation identity, not a college account.",
+                10.5f, theme.muted, false), 5);
+        ui.addTop(content, account, 14);
+    }
+
+    private void showDemoEntry(String title, String fieldLabel, String preferenceKey) {
+        EditText value = ui.input("Enter " + fieldLabel.toLowerCase(Locale.ENGLISH), InputType.TYPE_CLASS_TEXT);
+        ui.showBottomSheet(title, "Demo only · saved locally on this device", form -> {
+            form.addView(ui.microLabel(fieldLabel.toUpperCase(Locale.ENGLISH)));
+            ui.addTop(form, value, 6);
+        }, "Save", sheet -> {
+            String text = value.getText().toString().trim();
+            if (text.isEmpty()) {
+                toast("Enter a value.");
+                return;
+            }
+            sheet.dismiss();
+            appendDemoLine(preferenceKey, text);
+            renderDemoWorkspace();
+            toast("Saved in this demo account only.");
+        });
+    }
+
+    private void renderDemoAssignments() {
+        ui.sectionHeader(content, "ASSIGNMENTS", "Sample content · " + demoAccount.subjectCode);
+        for (String item : Arrays.asList("Unit 1 Practice Set", "Numerical Methods Quiz", "Tutorial Sheet 02")) {
+            LinearLayout card = ui.card();
+            card.addView(ui.text(item, 14, theme.ink, true));
+            ui.addTop(card, ui.text("Published sample · 25 marks · Due next week", 11, theme.muted, false), 4);
+            ui.addTop(content, card, 8);
+        }
+        for (String item : demoLines(demoKey("assignments"))) {
+            LinearLayout card = ui.card();
+            card.addView(ui.text(item, 14, theme.ink, true));
+            ui.addTop(card, ui.badge("LOCAL DEMO DRAFT", theme.accent, theme.accentBg), 6);
+            ui.addTop(content, card, 8);
+        }
+        TextView add = ui.button("Create sample assignment", true);
+        ui.addTop(content, add, 12);
+        add.setOnClickListener(v -> showDemoEntry("New assignment", "Title", demoKey("assignments")));
+    }
+
+    private void renderDemoAnnouncements() {
+        ui.sectionHeader(content, "ANNOUNCEMENTS", "Drafts are local to this device");
+        LinearLayout sample = ui.card();
+        sample.addView(ui.text("Unit test preparation", 14, theme.ink, true));
+        ui.addTop(sample, ui.text("Please revise the first two units before the next class. Bring your questions for discussion.",
+                11.5f, theme.muted, false), 5);
+        ui.addTop(sample, ui.badge("SAMPLE NOTICE", theme.accent, theme.accentBg), 8);
+        ui.addTop(content, sample, 8);
+        for (String item : demoLines(demoKey("announcements"))) {
+            LinearLayout card = ui.card();
+            card.addView(ui.text(item, 13, theme.ink, true));
+            ui.addTop(card, ui.badge("LOCAL DRAFT", theme.accent, theme.accentBg), 6);
+            ui.addTop(content, card, 8);
+        }
+        TextView add = ui.button("Draft announcement", true);
+        ui.addTop(content, add, 12);
+        add.setOnClickListener(v -> showDemoEntry("New announcement", "Headline", demoKey("announcements")));
+    }
+
+    private void renderDemoLessonPlan() {
+        ui.sectionHeader(content, "LESSON PLAN", demoAccount.subjectCode);
+        EditText objectives = ui.multiInput("Learning objectives", 2);
+        EditText topics = ui.multiInput("Topics covered", 3);
+        EditText homework = ui.multiInput("Homework & follow-up", 2);
+        objectives.setText(preferences.getString(demoKey("lesson_objectives"), "Understand the key concepts and solve guided examples."));
+        topics.setText(preferences.getString(demoKey("lesson_topics"), "Introduction, core definitions, worked examples."));
+        homework.setText(preferences.getString(demoKey("lesson_homework"), "Complete the practice set before the next lecture."));
+        content.addView(ui.microLabel("OBJECTIVES"));
+        ui.addTop(content, objectives, 5);
+        ui.addTop(content, ui.microLabel("TOPICS COVERED"), 12);
+        ui.addTop(content, topics, 5);
+        ui.addTop(content, ui.microLabel("HOMEWORK"), 12);
+        ui.addTop(content, homework, 5);
+        TextView save = ui.button("Save lesson plan", true);
+        ui.addTop(content, save, 14);
+        save.setOnClickListener(v -> {
+            preferences.edit()
+                    .putString(demoKey("lesson_objectives"), objectives.getText().toString())
+                    .putString(demoKey("lesson_topics"), topics.getText().toString())
+                    .putString(demoKey("lesson_homework"), homework.getText().toString())
+                    .apply();
+            toast("Lesson plan saved locally for this demo account.");
+        });
+    }
+
+    private void renderDemoResources() {
+        ui.sectionHeader(content, "RESOURCES", "Sample learning materials");
+        String[][] resources = {
+                {"Lecture notes", "PDF notes for the current unit"},
+                {"Practice questions", "A sample question bank for revision"},
+                {"Reference links", "Suggested reading and learning resources"}
+        };
+        for (String[] resource : resources) {
+            LinearLayout card = ui.card();
+            card.addView(ui.text(resource[0], 14, theme.ink, true));
+            ui.addTop(card, ui.text(resource[1], 11.5f, theme.muted, false), 4);
+            ui.addTop(card, ui.badge("SAMPLE RESOURCE", theme.accent, theme.accentBg), 7);
+            ui.addTop(content, card, 8);
+        }
+    }
+
+    private void renderDemoReports() {
+        ui.sectionHeader(content, "REPORTS", "Fictional evaluation data");
+        LinearLayout metrics = ui.row(Gravity.CENTER_VERTICAL);
+        metrics.addView(ui.compactMetricCell("3", "SESSIONS", theme.ink), ui.metricCellParams(false));
+        metrics.addView(ui.compactMetricCell("4.6", "AVG SCORE", theme.accent), ui.metricCellParams(true));
+        metrics.addView(ui.compactMetricCell("32", "RESPONSES", theme.amberText), ui.metricCellParams(true));
+        content.addView(metrics);
+        LinearLayout info = ui.card();
+        info.addView(ui.text("Sample CSV report", 14, theme.ink, true));
+        ui.addTop(info, ui.text("The live reporting flow will use verified faculty membership and Firestore data after institutional provisioning.",
+                11.5f, theme.muted, false), 5);
+        ui.addTop(content, info, 10);
+    }
+
+    private void renderDemoTasks() {
+        ui.sectionHeader(content, "PRIVATE TASKS", "Stored per demo username on this device");
+        List<String> tasks = demoLines(demoKey("tasks"));
+        for (int i = 0; i < tasks.size(); i++) {
+            final String item = tasks.get(i);
+            LinearLayout row = ui.card();
+            row.addView(ui.text(item, 13, theme.ink, false),
+                    new LinearLayout.LayoutParams(0, -2, 1f));
+            ImageView done = ui.iconButton(R.drawable.ic_check, theme.accent, "Complete task");
+            done.setOnClickListener(v -> {
+                List<String> updated = demoLines(demoKey("tasks"));
+                updated.remove(item);
+                preferences.edit().putString(demoKey("tasks"), TextUtils.join("\n", updated)).apply();
+                renderDemoWorkspace();
+            });
+            row.addView(done, ui.params(dp(44), dp(44)));
+            ui.addTop(content, row, 8);
+        }
+        TextView add = ui.button("Add reminder", true);
+        ui.addTop(content, add, 12);
+        add.setOnClickListener(v -> showDemoEntry("New reminder", "Task", demoKey("tasks")));
+    }
+
     // -------------------------------------------------------------------------
     // Shell, Header & Bottom Navigation
     // -------------------------------------------------------------------------
 
     private void renderWorkspace() {
+        if (demoModeActive) {
+            renderDemoWorkspace();
+            return;
+        }
         LinearLayout shell = ui.column();
         shell.setBackgroundColor(theme.bg);
         applySystemInsets(shell);
